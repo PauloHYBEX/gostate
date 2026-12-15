@@ -340,7 +340,7 @@ export default function DashboardPage() {
                   </h2>
                 </div>
                 <span className="font-mono text-xs font-semibold tabular-nums" style={{ color: 'var(--success)' }}>
-                  {Math.round((overview.cache?.hit_rate ?? 0) * 100)}% hit-rate
+                  {Number(overview.cache?.hit_rate ?? 0).toFixed(1)}% hit-rate
                 </span>
               </div>
               <div className="grid grid-cols-3 gap-2 text-xs">

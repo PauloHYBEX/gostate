@@ -990,7 +990,7 @@ export default function ArtifactsPage() {
             <div className="card-muted flex items-center justify-between p-3">
               <span style={{ color: 'var(--text-muted)' }}>Cache Hit-Rate</span>
               <span className="font-mono font-bold" style={{ color: 'var(--success)' }}>
-                {Math.round((overviewRes?.data?.cache?.hit_rate ?? 0) * 100)}% ({overviewRes?.data?.cache?.keys ?? 0} chaves)
+                {Number(overviewRes?.data?.cache?.hit_rate ?? 0).toFixed(1)}% ({overviewRes?.data?.cache?.keys ?? 0} chaves)
               </span>
             </div>
           </div>
