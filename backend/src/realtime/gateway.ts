@@ -1,3 +1,11 @@
+import { executionProject, canAccessProject } from '../shared/middleware/project-scope';
+import { resolveAndDispatch } from '../shared/dispatch';
+import { drainExecutionQueue, recomputeAgentCapacity, syncBatchStatus } from '../modules/execution-engine/queue-dispatcher';
+import { recordAgentOutcome } from '../modules/execution-engine/load-balancer';
+import { scheduleEphemeralDestroyWithVideoFlush } from '../modules/container-runtime/ephemeral-orchestrator';
+import { resolveInspectUrlResult } from '../modules/qa-authoring/application/selector-inspector.service';
+import { emitPulseUpdate } from '../modules/stats/pulse.routes';
+import { createSocketRateLimiter } from '../platform/rate-limits';
 import { Server as HttpServer } from 'http';
 import { Server as SocketServer, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
@@ -7,15 +15,29 @@ import { getDb } from '../db/schema';
 import { fireWebhooksFromGateway } from '../modules/executions/executions.routes';
 import { parseJSON } from '../shared/utils';
 import { appendExecLog } from '../shared/exec-logs';
+import { resolveCorsOrigin } from '../platform/env-config';
 
 let io: SocketServer;
 
 export function initSocket(server: HttpServer): SocketServer {
-  const socketCorsOrigin = process.env.CORS_ORIGIN || '*';
+  const socketCorsOrigin = resolveCorsOrigin(process.env.CORS_ORIGIN);
   io = new SocketServer(server, {
     cors: { origin: socketCorsOrigin, methods: ['GET', 'POST'] },
     transports: ['polling', 'websocket'],
   });
+
+  const broadcast = io.emit.bind(io);
+  (io as any).emit = (event: string, ...args: any[]) => {
+    if (event.startsWith('exec:') || event.startsWith('plan:') || event.startsWith('batch:')) {
+      const data = args[0] || {};
+      const id = data.execId || data.id;
+      let projectId = data.project_id || (id && !event.startsWith('batch:') ? executionProject(id) : undefined);
+      if (data.planId) projectId = (getDb().prepare('SELECT project_id FROM test_plans WHERE id=?').get(data.planId) as any)?.project_id;
+      const target = io.to(['role:admin', ...(projectId ? [`project:${projectId}`] : [])]);
+      return target.emit(event, ...args);
+    }
+    return broadcast(event, ...args);
+  };
 
   io.use((socket: Socket, next) => {
     const token = socket.handshake.auth?.token || socket.handshake.headers?.authorization?.replace('Bearer ', '');
@@ -24,11 +46,13 @@ export function initSocket(server: HttpServer): SocketServer {
     if (agentToken) {
       const db = getDb();
       const hash = crypto.createHash('sha256').update(agentToken).digest('hex');
-      const agent = db.prepare('SELECT id, name FROM agents WHERE token_hash = ?').get(hash) as any;
+      const agent = db.prepare('SELECT id, name, host_type FROM agents WHERE token_hash = ?').get(hash) as any;
       if (!agent) { next(new Error('Token de agente inválido')); return; }
       (socket as any).agentId = agent.id;
       (socket as any).agentName = agent.name;
       (socket as any).isAgent = true;
+      (socket as any).isEphemeral = Boolean(socket.handshake.auth?.ephemeral) || agent.host_type === 'ephemeral';
+      (socket as any).targetExecId = typeof socket.handshake.auth?.targetExecId === 'string' ? socket.handshake.auth.targetExecId : null;
       next();
       return;
     }
@@ -36,7 +60,9 @@ export function initSocket(server: HttpServer): SocketServer {
     if (!token) { next(new Error('Token não fornecido')); return; }
     try {
       const payload = jwt.verify(token, JWT_SECRET) as any;
-      (socket as any).user = payload;
+      const current = getDb().prepare('SELECT id,email,name,role FROM users WHERE id=? AND active=1').get(payload.id) as any;
+      if (!current) { next(new Error('Usuário inativo ou removido')); return; }
+      (socket as any).user = current;
       next();
     } catch {
       next(new Error('Token inválido'));
@@ -49,65 +75,60 @@ export function initSocket(server: HttpServer): SocketServer {
     if (isAgent) {
       const agentId = (socket as any).agentId;
       const agentName = (socket as any).agentName;
-      console.log(`[Socket] Agente conectado: ${agentName} (${agentId})`);
+      const isEphemeral = Boolean((socket as any).isEphemeral);
+      const targetExecId = (socket as any).targetExecId as string | null;
+      const allowAgentEvent = createSocketRateLimiter(60, 120);
+      console.log(`[Socket] Agente conectado: ${agentName} (${agentId})${isEphemeral ? ' [ephemeral]' : ''}`);
 
       socket.join(`agent:${agentId}`);
+      const ownsExecution = (execId: string) => (getDb().prepare('SELECT agent_id FROM executions WHERE id=?').get(execId) as any)?.agent_id === agentId;
 
       const db = getDb();
 
-      // On reconnect: reset running executions (truly interrupted), but re-dispatch queued ones from last 30min
+      // On reconnect: reset running/paused executions (truly interrupted), then drain queue
       const stuckRunning = db.prepare(
-        "SELECT COUNT(*) as n FROM executions WHERE agent_id = ? AND status = 'running'"
-      ).get(agentId) as any;
-      if ((stuckRunning?.n ?? 0) > 0) {
-        console.log(`[Socket] Agente ${agentName} reconectado — resetando ${stuckRunning.n} execuções running presas`);
-        db.prepare("UPDATE executions SET status = 'error', logs = COALESCE(logs,'') || '\n[AGENTE RECONECTOU — EXECUÇÃO INTERROMPIDA]' WHERE agent_id = ? AND status = 'running'").run(agentId);
+        "SELECT id, batch_id FROM executions WHERE agent_id = ? AND status IN ('running', 'paused')"
+      ).all(agentId) as Array<{ id: string; batch_id: string | null }>;
+      if (stuckRunning.length > 0) {
+        console.log(`[Socket] Agente ${agentName} reconectado — resetando ${stuckRunning.length} execuções running presas`);
+        db.prepare("UPDATE executions SET status = 'error', finished_at = COALESCE(finished_at, datetime('now')), logs = COALESCE(logs,'') || '\n[AGENTE RECONECTOU — EXECUÇÃO INTERROMPIDA]' WHERE agent_id = ? AND status IN ('running', 'paused')").run(agentId);
         io.emit('exec:update', { agentId });
+        const batches = new Set(stuckRunning.map((r) => r.batch_id).filter(Boolean) as string[]);
+        for (const batchId of batches) syncBatchStatus(db, io, batchId);
       }
 
-      // Re-dispatch queued executions from last 30 min
-      const queuedExecs = db.prepare(`
-        SELECT e.id, e.test_case_id, e.script_id, e.video_enabled, e.screenshot_enabled, e.browsers
-        FROM executions e
-        WHERE e.agent_id = ? AND e.status = 'queued'
-          AND (julianday('now') - julianday(e.created_at)) * 1440 <= 30
-        ORDER BY e.created_at ASC
-      `).all(agentId) as any[];
+      // Re-dispatch queued executions already assigned to this agent (or ephemeral targetExecId)
+      const queuedExecs = targetExecId
+        ? (db.prepare("SELECT * FROM executions WHERE id = ? AND status = 'queued'").all(targetExecId) as any[])
+        : (db.prepare(`
+            SELECT * FROM executions
+            WHERE agent_id = ? AND status = 'queued'
+              AND (julianday('now') - julianday(created_at)) * 1440 <= 30
+            ORDER BY created_at ASC
+          `).all(agentId) as any[]);
 
       if (queuedExecs.length > 0) {
-        console.log(`[Socket] Agente ${agentName} reconectado — redespatching ${queuedExecs.length} execuções queued`);
+        console.log(`[Socket] Agente ${agentName} conectado — despachando ${queuedExecs.length} execução(ões)`);
         for (const exec of queuedExecs) {
-          let scriptContent = '';
-          let tcSteps: any[] = [];
-          if (exec.script_id) {
-            const script = db.prepare('SELECT content FROM scripts WHERE id = ?').get(exec.script_id) as any;
-            if (script) scriptContent = script.content || '';
-          }
-          if (exec.test_case_id) {
-            const tc = db.prepare('SELECT steps FROM test_cases WHERE id = ?').get(exec.test_case_id) as any;
-            if (tc) tcSteps = parseJSON<any[]>(tc.steps, []);
-          }
-          const browsers = parseJSON<string[]>(exec.browsers, ['chromium']);
-          socket.emit('exec:dispatch', {
-            execId: exec.id,
-            test_case_id: exec.test_case_id || null,
-            script_id: exec.script_id || null,
-            scriptContent,
-            steps: tcSteps,
-            framework: 'playwright',
-            language: 'js',
-            browsers,
-            videoEnabled: !!exec.video_enabled,
-            screenshotEnabled: exec.screenshot_enabled !== 0,
-            timeout: 60000,
-            backendUrl: process.env.BACKEND_URL || 'http://localhost:4000',
-          });
-          console.log(`[Socket] Re-dispatch: ${exec.id} → agente ${agentName}`);
+          db.prepare("UPDATE executions SET agent_id = ?, status = 'running', started_at = COALESCE(started_at, datetime('now')) WHERE id = ? AND status = 'queued'").run(agentId, exec.id);
+          resolveAndDispatch(db, io, { ...exec, agent_id: agentId });
+          console.log(`[Socket] Dispatch: ${exec.id} → agente ${agentName}`);
         }
       }
 
-      db.prepare("UPDATE agents SET status = ?, last_heartbeat = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?").run('online', agentId);
-      io.emit('agent:online', { agentId, agentName });
+      db.prepare("UPDATE agents SET status = 'online', last_heartbeat = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?").run(agentId);
+      const cap = recomputeAgentCapacity(db, io, agentId);
+      const agentInfo = db.prepare('SELECT host_type, max_concurrent, active_slots FROM agents WHERE id = ?').get(agentId) as any;
+      if (!isEphemeral) {
+        io.emit('agent:online', {
+          agentId,
+          agentName,
+          host_type: agentInfo?.host_type || 'docker',
+          max_concurrent: cap?.maxConcurrent ?? agentInfo?.max_concurrent ?? 3,
+          active_slots: cap?.activeSlots ?? agentInfo?.active_slots ?? 0,
+        });
+        drainExecutionQueue(db, io);
+      }
 
       // Heartbeat timeout: mark offline if no heartbeat for 45s (handles Docker stop without clean TCP close)
       let heartbeatTimer = setTimeout(() => markOffline(), 45000);
@@ -116,20 +137,112 @@ export function initSocket(server: HttpServer): SocketServer {
         const current = db.prepare('SELECT status FROM agents WHERE id = ?').get(agentId) as any;
         if (current && current.status !== 'offline') {
           console.log(`[Socket] Agente ${agentName} sem heartbeat — marcando offline`);
-          db.prepare('UPDATE agents SET status = ? WHERE id = ?').run('offline', agentId);
-          db.prepare("UPDATE executions SET status = 'error', logs = logs || '\n[AGENTE TIMEOUT]' WHERE agent_id = ? AND status IN ('running','paused','queued')").run(agentId);
+          const affectedBatches = db.prepare(
+            "SELECT DISTINCT batch_id FROM executions WHERE agent_id = ? AND batch_id IS NOT NULL AND status IN ('running','paused','queued')"
+          ).all(agentId) as Array<{ batch_id: string }>;
+          db.prepare("UPDATE agents SET status = 'offline', active_slots = 0 WHERE id = ?").run(agentId);
+          db.prepare("UPDATE executions SET status = 'error', finished_at = COALESCE(finished_at, datetime('now')), logs = COALESCE(logs, '') || '\n[AGENTE TIMEOUT]' WHERE agent_id = ? AND status IN ('running','paused')").run(agentId);
+          db.prepare("UPDATE executions SET agent_id = NULL WHERE agent_id = ? AND status = 'queued'").run(agentId);
+          for (const b of affectedBatches) syncBatchStatus(db, io, b.batch_id);
           io.emit('agent:offline', { agentId, agentName });
           io.emit('exec:update', { agentId });
+          emitPulseUpdate(db, io);
+          drainExecutionQueue(db, io);
         }
       }
 
-      socket.on('agent:heartbeat', () => {
-          db.prepare("UPDATE agents SET last_heartbeat = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE id = ?").run(agentId);
+      socket.on('agent:heartbeat', (payload?: {
+        activeSlots?: number;
+        maxConcurrent?: number;
+        queuedCount?: number;
+        memoryMb?: number;
+        cpuLoad?: number;
+        ephemeral?: boolean;
+        targetExecId?: string;
+        platform?: string;
+        hostType?: string;
+        browsers?: string[];
+      }) => {
+        const currentAgent = db.prepare('SELECT id, name, max_concurrent, capabilities, system_metrics, host_type, draining FROM agents WHERE id = ?').get(agentId) as any;
+        const dbActive = (db.prepare("SELECT COUNT(*) as n FROM executions WHERE agent_id = ? AND status IN ('running', 'paused')").get(agentId) as any)?.n ?? 0;
+        const reportedSlots = typeof payload?.activeSlots === 'number' && Number.isFinite(payload.activeSlots)
+          ? Math.max(dbActive, Math.floor(payload.activeSlots))
+          : dbActive;
+        const maxConcurrent = Math.max(1, Number(currentAgent?.max_concurrent || payload?.maxConcurrent || 3));
+        const nextStatus = reportedSlots >= maxConcurrent ? 'busy' : 'online';
+
+        const prevMetrics = parseJSON<Record<string, any>>(currentAgent?.system_metrics, {});
+        const nextMetrics = {
+          ...prevMetrics,
+          ...(typeof payload?.queuedCount === 'number' ? { queuedCount: payload.queuedCount } : {}),
+          ...(typeof payload?.memoryMb === 'number' ? { memoryMb: payload.memoryMb } : {}),
+          ...(typeof payload?.cpuLoad === 'number' ? { cpuLoad: payload.cpuLoad } : {}),
+          ...(typeof payload?.ephemeral === 'boolean' ? { ephemeral: payload.ephemeral } : {}),
+          ...(typeof payload?.platform === 'string' ? { platform: payload.platform } : {}),
+        };
+
+        const caps = parseJSON<Record<string, any>>(currentAgent?.capabilities, {});
+        if (Array.isArray(payload?.browsers) && payload.browsers.length > 0) {
+          caps.browsers = payload.browsers;
+        }
+        if (typeof payload?.platform === 'string') {
+          caps.os = payload.platform;
+        }
+
+        db.prepare(`
+          UPDATE agents
+          SET last_heartbeat = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+              active_slots = ?,
+              status = ?,
+              host_type = COALESCE(?, host_type),
+              system_metrics = ?,
+              capabilities = ?
+          WHERE id = ?
+        `).run(
+          reportedSlots,
+          nextStatus,
+          typeof payload?.hostType === 'string' ? payload.hostType : null,
+          JSON.stringify(nextMetrics),
+          JSON.stringify(caps),
+          agentId,
+        );
+
+        io.emit('agent:capacity', {
+          agentId,
+          agentName,
+          status: nextStatus,
+          activeSlots: reportedSlots,
+          maxConcurrent,
+          draining: Boolean(currentAgent?.draining),
+          systemMetrics: nextMetrics,
+        });
+        emitPulseUpdate(db, io);
+
         clearTimeout(heartbeatTimer);
         heartbeatTimer = setTimeout(() => markOffline(), 45000);
       });
 
+      socket.on('agent:ephemeral_done', (data: { execId?: string; status?: string } | null) => {
+        if (!data?.execId || !ownsExecution(data.execId)) return;
+        void scheduleEphemeralDestroyWithVideoFlush(db, io, data.execId, `ephemeral_done_${data.status || 'completed'}`);
+      });
+
+      socket.on('agent:inspect_url:result', (payload: any) => {
+        if (payload && typeof payload === 'object') {
+          resolveInspectUrlResult(payload);
+        }
+      });
+
+      socket.on('exec:live', (data: { execId?: string; image?: string } | null) => {
+        if (!allowAgentEvent()) return;
+        if (typeof data?.execId !== 'string' || typeof data.image !== 'string' ||
+            data.image.length > 400000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(data.image) ||
+            !ownsExecution(data.execId)) return;
+        io.to(`exec:${data.execId}`).volatile.emit('exec:live', { execId: data.execId, image: data.image });
+      });
+
       socket.on('exec:log', (data: { execId: string; line: string }) => {
+        if (!allowAgentEvent() || !ownsExecution(data.execId)) return;
         // Strip ANSI escape codes before storing
         const cleanLine = data.line.replace(/\x1B\[[0-9;]*[mGKHFABCDsuJn]|\x1B\([A-Z]|\x1B=/g, '');
         appendExecLog(data.execId, cleanLine);
@@ -138,6 +251,7 @@ export function initSocket(server: HttpServer): SocketServer {
 
       // Live step events from agent — relay to frontend and save to DB
       socket.on('exec:step', (data: { execId: string; event: string; stepIndex?: number; name?: string; status?: string; duration?: number; error?: string; timestamp?: number }) => {
+        if (!allowAgentEvent() || !ownsExecution(data.execId)) return;
         // Relay to all frontend clients
         io.emit('exec:step', data);
 
@@ -164,22 +278,24 @@ export function initSocket(server: HttpServer): SocketServer {
 
       // Pause/resume confirmations from agent — relay to frontend
       socket.on('exec:paused', (data: { execId: string }) => {
+        if (!ownsExecution(data.execId)) return;
         io.emit('exec:paused', data);
       });
       socket.on('exec:resumed', (data: { execId: string }) => {
+        if (!ownsExecution(data.execId)) return;
         io.emit('exec:resumed', data);
       });
 
       // Fallback: agent emits status via socket when HTTP PATCH /status fails
       // (e.g. backendUrl resolved to localhost inside Docker)
-      socket.on('exec:status', (data: { execId: string; status: string; logs?: string; duration_ms?: number; steps?: any[] }) => {
+      socket.on('exec:status', (data: { execId: string; status: string; logs?: string; duration_ms?: number; steps?: any[]; api_metrics?: any[] }) => {
         try {
-          const { execId, status, logs = '', duration_ms = 0, steps = [] } = data;
+          const { execId, status, logs = '', duration_ms = 0, steps = [], api_metrics } = data;
           const validStatuses = ['running', 'paused', 'passed', 'failed', 'error', 'cancelled'];
           if (!execId || !validStatuses.includes(status)) return;
 
-          const execution = db.prepare('SELECT id, agent_id, status FROM executions WHERE id = ?').get(execId) as any;
-          if (!execution) return;
+          const execution = db.prepare('SELECT id, agent_id, batch_id, status, execution_mode, ephemeral_container_id FROM executions WHERE id = ?').get(execId) as any;
+          if (!execution || execution.agent_id !== agentId || ['passed','failed','error','cancelled'].includes(execution.status)) return;
 
           console.log(`[Socket] exec:status fallback — ${execId}: ${execution.status} → ${status} (agente: ${agentName})`);
 
@@ -189,13 +305,15 @@ export function initSocket(server: HttpServer): SocketServer {
           if (status === 'running') {
             db.prepare(`UPDATE executions SET status = 'running', started_at = COALESCE(started_at, ?) WHERE id = ?`).run(now, execId);
           } else if (isTerminal) {
+            const serializedApiMetrics = Array.isArray(api_metrics) ? JSON.stringify(api_metrics) : null;
             db.prepare(`
               UPDATE executions
               SET status = ?, logs = COALESCE(?, logs), duration_ms = COALESCE(?, duration_ms),
+                  api_metrics = COALESCE(?, api_metrics),
                   finished_at = COALESCE(finished_at, ?),
                   started_at = COALESCE(started_at, ?)
               WHERE id = ?
-            `).run(status, logs || null, duration_ms || null, now, now, execId);
+            `).run(status, logs || null, duration_ms || null, serializedApiMetrics, now, now, execId);
 
             // Save step results if provided
             if (steps && steps.length > 0) {
@@ -210,10 +328,17 @@ export function initSocket(server: HttpServer): SocketServer {
               }
             }
 
-            // Free the agent
             if (execution.agent_id) {
-              db.prepare("UPDATE agents SET status = 'online' WHERE id = ?").run(execution.agent_id);
+              recordAgentOutcome(execution.agent_id, status as 'passed' | 'failed' | 'error' | 'cancelled');
+              recomputeAgentCapacity(db, io, execution.agent_id);
             }
+            if (execution.batch_id) {
+              syncBatchStatus(db, io, execution.batch_id);
+            }
+            if (execution.execution_mode === 'ephemeral' || execution.ephemeral_container_id) {
+              void scheduleEphemeralDestroyWithVideoFlush(db, io, execId, `exec_${status}`);
+            }
+            drainExecutionQueue(db, io);
 
             io.emit('exec:finished', { id: execId, status });
           }
@@ -245,16 +370,30 @@ export function initSocket(server: HttpServer): SocketServer {
       socket.on('disconnect', () => {
         clearTimeout(heartbeatTimer);
         console.log(`[Socket] Agente desconectado: ${agentName}`);
-        db.prepare('UPDATE agents SET status = ? WHERE id = ?').run('offline', agentId);
-        db.prepare("UPDATE executions SET status = 'error', logs = logs || '\n[AGENTE DESCONECTADO]' WHERE agent_id = ? AND status IN ('running','paused','queued')").run(agentId);
+        const affectedBatches = db.prepare(
+          "SELECT DISTINCT batch_id FROM executions WHERE agent_id = ? AND batch_id IS NOT NULL AND status IN ('running','paused','queued')"
+        ).all(agentId) as Array<{ batch_id: string }>;
+        db.prepare("UPDATE agents SET status = 'offline', active_slots = 0 WHERE id = ?").run(agentId);
+        db.prepare("UPDATE executions SET status = 'error', finished_at = COALESCE(finished_at, datetime('now')), logs = COALESCE(logs, '') || '\n[AGENTE DESCONECTADO]' WHERE agent_id = ? AND status IN ('running','paused')").run(agentId);
+        db.prepare("UPDATE executions SET agent_id = NULL WHERE agent_id = ? AND status = 'queued'").run(agentId);
+        for (const b of affectedBatches) syncBatchStatus(db, io, b.batch_id);
         io.emit('agent:offline', { agentId, agentName });
         io.emit('exec:update', { agentId });
+        drainExecutionQueue(db, io);
       });
     } else {
       const user = (socket as any).user;
+      socket.join(`user:${user.id}`);
+      if (user.role === 'admin') socket.join('role:admin');
+      else {
+        const memberships = getDb().prepare('SELECT project_id FROM project_members WHERE user_id=?').all(user.id) as any[];
+        for (const m of memberships) socket.join(`project:${m.project_id}`);
+      }
+      const allowed = (id:string, write=false) => { const current = getDb().prepare('SELECT id,role FROM users WHERE id=? AND active=1').get(user.id) as any; return !!current && canAccessProject(current, executionProject(id), write); };
       console.log(`[Socket] Cliente conectado: ${user?.email}`);
 
       socket.on('exec:watch', (execId: string) => {
+        if (!allowed(execId)) return;
         socket.join(`exec:${execId}`);
         // Send current script content back to the watcher
         const db2 = getDb();
@@ -270,6 +409,7 @@ export function initSocket(server: HttpServer): SocketServer {
 
       // Relay code patch from frontend to the agent
       socket.on('exec:code_patch', (data: { execId: string; content: string }) => {
+        if (!allowed(data.execId, true)) return;
         const db2 = getDb();
         const execution = db2.prepare('SELECT agent_id FROM executions WHERE id = ?').get(data.execId) as any;
         if (execution?.agent_id) {
@@ -279,6 +419,7 @@ export function initSocket(server: HttpServer): SocketServer {
 
       // Forward pause/resume commands from frontend to the agent running the execution
       socket.on('exec:pause', (data: { execId: string }) => {
+        if (!allowed(data.execId, true)) return;
         const db2 = getDb();
         const execution = db2.prepare('SELECT agent_id FROM executions WHERE id = ?').get(data.execId) as any;
         if (execution?.agent_id) {
@@ -288,6 +429,7 @@ export function initSocket(server: HttpServer): SocketServer {
         }
       });
       socket.on('exec:resume', (data: { execId: string }) => {
+        if (!allowed(data.execId, true)) return;
         const db2 = getDb();
         const execution = db2.prepare('SELECT agent_id FROM executions WHERE id = ?').get(data.execId) as any;
         if (execution?.agent_id) {

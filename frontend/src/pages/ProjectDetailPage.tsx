@@ -1,688 +1,300 @@
 import { useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { projectsApi, suitesApi, testcasesApi, executionsApi, agentsApi, environmentsApi } from '../lib/api';
-import { formatDate, statusBadgeClass, statusLabel } from '../lib/utils';
-import { ArrowLeft, Plus, ChevronDown, ChevronRight, Trash2, TestTube2, Loader2, FolderOpen, Play, Pencil, PlayCircle, ClipboardList, Layers, Users, Tag, Search, X, ArrowRightLeft, Copy, CheckSquare, Square, ArrowRight } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useParams, createSearchParams } from 'react-router-dom';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  BookOpen,
+  ChevronLeft,
+  ClipboardList,
+  Code2,
+  GitBranch,
+  Globe2,
+  Image as ImageIcon,
+  Layers,
+  Loader2,
+  Pencil,
+  PlayCircle,
+  Users,
+} from 'lucide-react';
+import { projectWorkspacePaths } from '../components/ProjectWorkspace';
+import { useAuth } from '../contexts/AuthContext';
+import { api, projectsApi, suitesApi } from '../lib/api';
 
 export default function ProjectDetailPage() {
-  const { projectId } = useParams<{ projectId: string }>();
-  const navigate = useNavigate();
-  const qc = useQueryClient();
-  const [openSuites, setOpenSuites] = useState<Set<string>>(new Set());
-  const [showSuiteForm, setShowSuiteForm] = useState(false);
-  const [suiteName, setSuiteName] = useState('');
-  const [showTcForm, setShowTcForm] = useState<string | null>(null);
-  const [tcTitle, setTcTitle] = useState('');
+  const { projectId = '' } = useParams();
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [draft, setDraft] = useState<{ name: string; description: string } | null>(null);
 
-  const { data: projData } = useQuery({ queryKey: ['project', projectId], queryFn: () => projectsApi.get(projectId!) });
-  const { data: suitesData, isLoading } = useQuery({ queryKey: ['suites', projectId], queryFn: () => suitesApi.list(projectId!) });
+  const projectQuery = useQuery({
+    queryKey: ['project', projectId],
+    queryFn: () => projectsApi.get(projectId),
+    enabled: Boolean(projectId),
+  });
+  const project = projectQuery.data?.data?.project;
 
-  const project = projData?.data?.project;
-  const suites: any[] = suitesData?.data?.suites || [];
+  const suitesQuery = useQuery({
+    queryKey: ['project-suites', projectId],
+    queryFn: () => suitesApi.list(projectId),
+    enabled: Boolean(project),
+  });
+  const suitesCount: number = suitesQuery.data?.data?.suites?.length ?? 0;
 
-  const createSuite = useMutation({
-    mutationFn: () => suitesApi.create(projectId!, { name: suiteName }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['suites', projectId] }); setShowSuiteForm(false); setSuiteName(''); },
+  const archiveQuery = useQuery({
+    queryKey: ['qa-catalog-available', projectId],
+    queryFn: async () =>
+      (await api.head('/api/projects/' + encodeURIComponent(projectId) + '/qa-catalog')).status === 200,
+    enabled: Boolean(project),
+    retry: false,
   });
 
-  const deleteSuite = useMutation({
-    mutationFn: (id: string) => suitesApi.remove(projectId!, id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['suites', projectId] }),
-  });
-
-  const updateSuite = useMutation({
-    mutationFn: ({ id, name }: { id: string; name: string }) => suitesApi.update(projectId!, id, { name }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['suites', projectId] }),
-  });
-
-  const createTc = useMutation({
-    mutationFn: (suiteId: string) => testcasesApi.create(suiteId, { title: tcTitle, steps: [], tags: [] }),
-    onSuccess: (_, suiteId) => { qc.invalidateQueries({ queryKey: ['testcases', suiteId] }); setShowTcForm(null); setTcTitle(''); },
-  });
-
-  const deleteTc = useMutation({
-    mutationFn: ({ suiteId, tcId }: { suiteId: string; tcId: string }) => testcasesApi.remove(suiteId, tcId),
-    onSuccess: (_r, vars) => qc.invalidateQueries({ queryKey: ['testcases', vars.suiteId] }),
-  });
-
-  const moveTc = useMutation({
-    mutationFn: ({ suiteId, tcId, targetSuiteId }: { suiteId: string; tcId: string; targetSuiteId: string }) =>
-      testcasesApi.move(suiteId, tcId, targetSuiteId),
-    onSuccess: (_r, vars) => {
-      qc.invalidateQueries({ queryKey: ['testcases', vars.suiteId] });
-      qc.invalidateQueries({ queryKey: ['testcases', vars.targetSuiteId] });
-      qc.invalidateQueries({ queryKey: ['suites', projectId] });
+  const update = useMutation({
+    mutationFn: (values: { name: string; description: string }) => projectsApi.update(projectId, values),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['project', projectId] }),
+        queryClient.invalidateQueries({ queryKey: ['projects'] }),
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] }),
+      ]);
+      setDraft(null);
     },
   });
 
-  const duplicateTc = useMutation({
-    mutationFn: ({ suiteId, tcId, targetSuiteId }: { suiteId: string; tcId: string; targetSuiteId?: string }) =>
-      testcasesApi.duplicate(suiteId, tcId, targetSuiteId),
-    onSuccess: (_r, vars) => {
-      qc.invalidateQueries({ queryKey: ['testcases', vars.targetSuiteId || vars.suiteId] });
-      qc.invalidateQueries({ queryKey: ['suites', projectId] });
+  const search = createSearchParams({ projectId }).toString();
+
+  const modules = [
+    {
+      title: 'Casos de Teste',
+      description: 'Editor guiado sem código, fluxo visual e Playwright.',
+      to: { pathname: '/app/test-cases', search },
+      Icon: ClipboardList,
     },
-  });
-
-  const [runModal, setRunModal] = useState<{ tcId: string; title: string } | null>(null);
-  const [runSuiteModal, setRunSuiteModal] = useState<{ suiteId: string; suiteName: string } | null>(null);
-  const [tagFilter, setTagFilter] = useState('');
-  const [searchFilter, setSearchFilter] = useState('');
-  const [bulkSelected, setBulkSelected] = useState<Set<string>>(new Set());
-  const [bulkSuiteCtx, setBulkSuiteCtx] = useState<string | null>(null); // which suite the selection belongs to
-
-  const toggleBulkSelect = (tcId: string, suiteId: string) => {
-    setBulkSuiteCtx(suiteId);
-    setBulkSelected(prev => {
-      const n = new Set(prev);
-      if (n.has(tcId)) { n.delete(tcId); if (n.size === 0) setBulkSuiteCtx(null); }
-      else { n.add(tcId); }
-      return n;
-    });
-  };
-
-  const clearBulk = () => { setBulkSelected(new Set()); setBulkSuiteCtx(null); };
-
-  const toggleSuite = (id: string) => {
-    setOpenSuites(prev => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
-  };
+    {
+      title: 'Suítes & Coleções',
+      description: `${suitesCount} ${suitesCount === 1 ? 'suíte cadastrada' : 'suítes cadastradas'} neste projeto.`,
+      to: { pathname: projectWorkspacePaths.collections, search },
+      Icon: Layers,
+    },
+    {
+      title: 'Planos de Teste',
+      description: 'Execute baterias completas com paralelismo configurável.',
+      to: { pathname: projectWorkspacePaths.plans, search },
+      Icon: Activity,
+    },
+    {
+      title: 'Execuções',
+      description: 'Histórico, lotes em andamento, logs e trace viewer.',
+      to: { pathname: '/executions', search },
+      Icon: PlayCircle,
+    },
+    {
+      title: 'Ambientes',
+      description: 'URLs base, variáveis de ambiente e perfis de execução.',
+      to: { pathname: projectWorkspacePaths.environments, search },
+      Icon: Globe2,
+    },
+    {
+      title: 'Scripts',
+      description: 'Scripts Playwright dedicados vinculados ao projeto.',
+      to: { pathname: '/scripts', search },
+      Icon: Code2,
+    },
+    {
+      title: 'Equipe & Acessos',
+      description: 'Controle os membros e papéis autorizados no projeto.',
+      to: { pathname: projectWorkspacePaths.team, search },
+      Icon: Users,
+    },
+    {
+      title: 'CI/CD & Evidências',
+      description: 'Integre pipelines YAML/JUnit e revise screenshots.',
+      to: { pathname: '/app/cicd', search },
+      Icon: GitBranch,
+    },
+  ];
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center gap-3">
-        <button onClick={() => navigate('/projects')} className="btn-ghost p-2"><ArrowLeft className="w-4 h-4" /></button>
-        <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{project?.name || '...'}</h1>
-          {project?.description && <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{project.description}</p>}
-        </div>
-        <div className="flex items-center gap-2 ml-auto">
-          <button
-            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors border"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-            onClick={() => navigate(`/projects/${projectId}/members`)}
-          >
-            <Users className="w-4 h-4" /> Membros
-          </button>
-          <button
-            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors border"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-            onClick={() => navigate(`/projects/${projectId}/environments`)}
-          >
-            <Layers className="w-4 h-4" /> Ambientes
-          </button>
-          <button
-            className="flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium transition-colors border"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-            onClick={() => navigate(`/projects/${projectId}/plans`)}
-          >
-            <ClipboardList className="w-4 h-4" /> Test Plans
-          </button>
-          <button className="btn-primary flex items-center gap-2" onClick={() => setShowSuiteForm(!showSuiteForm)}>
-            <Plus className="w-4 h-4" /> Nova Suite
-          </button>
-        </div>
-      </div>
+    <div className="page-shell page-transition">
+      <Link
+        to="/projects"
+        className="inline-flex items-center gap-1 text-sm font-medium transition-colors hover:text-[var(--primary)]"
+        style={{ color: 'var(--text-muted)' }}
+      >
+        <ChevronLeft size={16} aria-hidden="true" />
+        <span>Voltar para Projetos</span>
+      </Link>
 
-      {/* Bulk actions toolbar */}
-      {bulkSelected.size > 0 && (
-        <div className="flex items-center gap-3 px-4 py-2.5 rounded-xl border" style={{ background: 'var(--surface-2)', borderColor: 'var(--primary)' }}>
-          <CheckSquare className="w-4 h-4 text-blue-400 flex-shrink-0" />
-          <span className="text-sm font-medium" style={{ color: 'var(--text)' }}>
-            {bulkSelected.size} caso{bulkSelected.size !== 1 ? 's' : ''} selecionado{bulkSelected.size !== 1 ? 's' : ''}
-          </span>
-          <div className="flex items-center gap-2 ml-auto">
-            {/* Move bulk to another suite */}
-            {bulkSuiteCtx && suites.filter(s => s.id !== bulkSuiteCtx).length > 0 && (
-              <div className="relative group/bulk-move">
+      {projectQuery.isPending && (
+        <div role="status" className="card p-6 flex items-center gap-2 text-sm" style={{ color: 'var(--text-muted)' }}>
+          <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" style={{ color: 'var(--primary)' }} aria-hidden="true" />
+          <span>Carregando projeto...</span>
+        </div>
+      )}
+
+      {projectQuery.isError && (
+        <div role="alert" className="card p-6 flex items-center gap-2.5 text-sm" style={{ color: 'var(--error)' }}>
+          <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden="true" />
+          <span>Projeto indisponível ou sem permissão de acesso.</span>
+        </div>
+      )}
+
+      {project && (
+        <>
+          <header className="page-header">
+            <div className="min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                Contexto do Projeto
+              </p>
+              <h1 className="mt-0.5">{project.name}</h1>
+              {project.description && (
+                <p className="mt-1 break-words text-sm" style={{ color: 'var(--text-muted)' }}>
+                  {project.description}
+                </p>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {user?.role !== 'viewer' && !draft && (
                 <button
-                  className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition-colors"
-                  style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    update.reset();
+                    setDraft({ name: project.name, description: project.description ?? '' });
+                  }}
                 >
-                  <ArrowRight className="w-3.5 h-3.5" /> Mover para
+                  <Pencil size={15} aria-hidden="true" />
+                  <span>Editar projeto</span>
                 </button>
-                <div
-                  className="absolute right-0 top-full mt-1 hidden group-hover/bulk-move:block z-30 rounded-lg border shadow-xl min-w-[180px] overflow-hidden"
-                  style={{ background: 'var(--surface-2)', borderColor: 'var(--border)' }}
-                >
-                  {suites.filter(s => s.id !== bulkSuiteCtx).map((s: any) => (
-                    <button
-                      key={s.id}
-                      className="w-full text-left px-3 py-2 text-xs hover:bg-white/5 transition-colors truncate"
-                      style={{ color: 'var(--text)' }}
-                      onClick={async () => {
-                        for (const tcId of Array.from(bulkSelected)) {
-                          await moveTc.mutateAsync({ suiteId: bulkSuiteCtx!, tcId, targetSuiteId: s.id });
-                        }
-                        clearBulk();
-                      }}
-                    >{s.name}</button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {/* Delete bulk */}
-            <button
-              className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border border-red-500/30 text-red-400 hover:bg-red-500/10 transition-colors"
-              onClick={async () => {
-                if (!confirm(`Excluir ${bulkSelected.size} caso${bulkSelected.size !== 1 ? 's' : ''} de teste?`)) return;
-                for (const tcId of Array.from(bulkSelected)) {
-                  await deleteTc.mutateAsync({ suiteId: bulkSuiteCtx!, tcId });
+              )}
+              <Link className="btn-primary" to={{ pathname: '/executions', search }}>
+                <PlayCircle size={15} aria-hidden="true" />
+                <span>Ver Execuções</span>
+              </Link>
+            </div>
+          </header>
+
+          {draft && (
+            <form
+              className="card grid gap-4 p-4 sm:p-5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (draft.name.trim()) {
+                  update.mutate({ name: draft.name.trim(), description: draft.description.trim() });
                 }
-                clearBulk();
               }}
             >
-              <Trash2 className="w-3.5 h-3.5" /> Excluir
-            </button>
-            <button
-              className="text-xs px-2 py-1.5 rounded-lg transition-colors"
-              style={{ color: 'var(--text-muted)' }}
-              onClick={clearBulk}
-            >
-              <X className="w-3.5 h-3.5 inline mr-1" />Cancelar
-            </button>
-          </div>
-        </div>
-      )}
+              <div>
+                <label htmlFor="edit-project-name" className="block text-xs font-semibold mb-1.5">
+                  Nome do projeto
+                </label>
+                <input
+                  id="edit-project-name"
+                  className="input"
+                  required
+                  maxLength={100}
+                  value={draft.name}
+                  onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+                />
+              </div>
 
-      {/* Search + tag filter bar */}
-      <div className="flex items-center gap-2 flex-wrap">
-        <div className="relative flex-1 min-w-48">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
-          <input
-            className="input w-full text-sm pl-8 py-1.5"
-            placeholder="Buscar casos de teste..."
-            value={searchFilter}
-            onChange={e => setSearchFilter(e.target.value)}
-          />
-          {searchFilter && (
-            <button className="absolute right-2 top-1/2 -translate-y-1/2" onClick={() => setSearchFilter('')}>
-              <X className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
-            </button>
+              <div>
+                <label htmlFor="edit-project-desc" className="block text-xs font-semibold mb-1.5">
+                  Descrição
+                </label>
+                <textarea
+                  id="edit-project-desc"
+                  className="input resize-y"
+                  rows={3}
+                  value={draft.description}
+                  onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+                />
+              </div>
+
+              {update.isError && (
+                <p role="alert" className="text-sm font-medium" style={{ color: 'var(--error)' }}>
+                  Não foi possível salvar as alterações do projeto.
+                </p>
+              )}
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={update.isPending || !draft.name.trim()}
+                >
+                  {update.isPending ? 'Salvando...' : 'Salvar alterações'}
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  disabled={update.isPending}
+                  onClick={() => setDraft(null)}
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
           )}
-        </div>
-        <div className="relative">
-          <Tag className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
-          <input
-            className="input text-sm pl-8 py-1.5 w-40"
-            placeholder="Filtrar por tag"
-            value={tagFilter}
-            onChange={e => setTagFilter(e.target.value.toLowerCase())}
-          />
-          {tagFilter && (
-            <button className="absolute right-2 top-1/2 -translate-y-1/2" onClick={() => setTagFilter('')}>
-              <X className="w-3.5 h-3.5" style={{ color: 'var(--text-muted)' }} />
-            </button>
-          )}
-        </div>
-      </div>
 
-      {showSuiteForm && (
-        <div className="card p-4 flex gap-2">
-          <input className="input flex-1" placeholder="Nome da suite *" value={suiteName} onChange={e => setSuiteName(e.target.value)} autoFocus />
-          <button className="btn-primary flex items-center gap-1" disabled={!suiteName.trim() || createSuite.isPending} onClick={() => createSuite.mutate()}>
-            {createSuite.isPending && <Loader2 className="w-3 h-3 animate-spin" />} Criar
-          </button>
-          <button className="btn-ghost" onClick={() => setShowSuiteForm(false)}>Cancelar</button>
-        </div>
-      )}
-
-      {isLoading ? (
-        <div className="flex justify-center py-12"><Loader2 className="w-6 h-6 animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
-      ) : suites.length === 0 ? (
-        <div className="card p-12 text-center">
-          <FolderOpen className="w-10 h-10 mx-auto mb-3" style={{ color: 'var(--text-muted)' }} />
-          <p className="font-medium" style={{ color: 'var(--text)' }}>Nenhuma suite ainda</p>
-          <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>Suites organizam seus casos de teste em grupos lógicos</p>
-          <button
-            className="btn-primary mt-4 flex items-center gap-2 mx-auto text-sm"
-            onClick={() => setShowSuiteForm(true)}
-          >
-            <Plus className="w-4 h-4" /> Criar primeira suite
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-2">
-          {suites.map((suite) => (
-            <SuiteItem
-              key={suite.id}
-              suite={suite}
-              open={openSuites.has(suite.id)}
-              onToggle={() => toggleSuite(suite.id)}
-              onDelete={() => { if (confirm('Excluir suite?')) deleteSuite.mutate(suite.id); }}
-              showTcForm={showTcForm === suite.id}
-              onShowTcForm={() => setShowTcForm(showTcForm === suite.id ? null : suite.id)}
-              tcTitle={tcTitle}
-              onTcTitle={setTcTitle}
-              onCreateTc={() => createTc.mutate(suite.id)}
-              onDeleteTc={(tcId: string) => { if (confirm('Excluir caso de teste?')) deleteTc.mutate({ suiteId: suite.id, tcId }); }}
-              onMoveTc={(tcId: string, targetSuiteId: string) => moveTc.mutate({ suiteId: suite.id, tcId, targetSuiteId })}
-              onDuplicateTc={(tcId: string, targetSuiteId?: string) => duplicateTc.mutate({ suiteId: suite.id, tcId, targetSuiteId })}
-              otherSuites={suites.filter(s => s.id !== suite.id)}
-              onRename={(id: string, name: string) => updateSuite.mutate({ id, name })}
-              onRunTc={(tcId: string, title: string) => setRunModal({ tcId, title })}
-              onRunSuite={() => setRunSuiteModal({ suiteId: suite.id, suiteName: suite.name })}
-              onEditTc={(tcId: string) => navigate(`/suites/${suite.id}/testcases/${tcId}/editor`)}
-              creating={createTc.isPending}
-              tagFilter={tagFilter}
-              searchFilter={searchFilter}
-              bulkSelected={bulkSelected}
-              bulkSuiteCtx={bulkSuiteCtx}
-              onBulkToggle={toggleBulkSelect}
-            />
-          ))}
-        </div>
-      )}
-      {runModal && (
-        <RunModal
-          tcId={runModal.tcId}
-          title={runModal.title}
-          projectId={projectId}
-          onClose={() => setRunModal(null)}
-        />
-      )}
-      {runSuiteModal && (
-        <RunSuiteModal
-          suiteId={runSuiteModal.suiteId}
-          suiteName={runSuiteModal.suiteName}
-          onClose={() => setRunSuiteModal(null)}
-        />
-      )}
-    </div>
-  );
-}
-
-function RunModal({ tcId, title, onClose, projectId }: { tcId: string; title: string; onClose: () => void; projectId?: string }) {
-  const navigate = useNavigate();
-  const { data } = useQuery({ queryKey: ['agents'], queryFn: () => agentsApi.list() });
-  const { data: envsData } = useQuery({
-    queryKey: ['environments', projectId],
-    queryFn: () => environmentsApi.list(projectId!),
-    enabled: !!projectId,
-  });
-  const agents: any[] = (data?.data?.agents || []).filter((a: any) => a.status !== 'offline');
-  const envs: any[] = envsData?.data?.items || [];
-  const [agentId, setAgentId] = useState('');
-  const [browsers, setBrowsers] = useState('chromium');
-  const [video, setVideo] = useState(false);
-  const [screenshot, setScreenshot] = useState(true);
-  const [envId, setEnvId] = useState('');
-
-  const run = useMutation({
-    mutationFn: () => executionsApi.create({
-      test_case_id: tcId,
-      browsers: [browsers],
-      video_enabled: video,
-      screenshot_enabled: screenshot,
-      timeout: 60000,
-      environment_id: envId || undefined,
-    }),
-    onSuccess: (res) => { onClose(); navigate(`/executions/${res.data.execution.id}`); },
-  });
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
-      <div className="card p-6 w-full max-w-md mx-4 space-y-4" style={{ background: 'var(--surface-2)' }} onClick={e => e.stopPropagation()}>
-        <div>
-          <h3 className="text-base font-bold" style={{ color: 'var(--text)' }}>Disparar Execução</h3>
-          <p className="text-sm mt-1 truncate" style={{ color: 'var(--text-muted)' }}>{title}</p>
-        </div>
-
-        <div className="space-y-3">
-          <div>
-            <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-muted)' }}>Agente</label>
-            <select className="input" value={agentId} onChange={e => setAgentId(e.target.value)}>
-              <option value="">Auto (qualquer disponível)</option>
-              {agents.map((a: any) => (
-                <option key={a.id} value={a.id}>{a.name} — {a.status}</option>
-              ))}
-            </select>
-            {agents.length === 0 && (
-              <p className="text-xs text-yellow-400 mt-1">Nenhum agente online. Inicie um agente remoto primeiro.</p>
+          {/* Contextual Archive / Evidence quick callout if available */}
+          <div className="flex flex-wrap items-center gap-2">
+            <Link className="btn-secondary" to="/app/evidence">
+              <ImageIcon size={15} aria-hidden="true" />
+              <span>Centro de Evidências</span>
+            </Link>
+            {archiveQuery.data ? (
+              <Link className="btn-secondary" to={`/projects/${projectId}/catalog`}>
+                <BookOpen size={15} aria-hidden="true" />
+                <span>Acervo QA do Projeto</span>
+              </Link>
+            ) : (
+              <Link className="btn-secondary" to="/app/qa-hub">
+                <BookOpen size={15} aria-hidden="true" />
+                <span>Abrir QA Hub</span>
+              </Link>
             )}
           </div>
 
-          <div>
-            <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-muted)' }}>Browser</label>
-            <select className="input" value={browsers} onChange={e => setBrowsers(e.target.value)}>
-              <option value="chromium">Chromium</option>
-              <option value="firefox">Firefox</option>
-              <option value="webkit">WebKit (Safari)</option>
-            </select>
-          </div>
-
-          {envs.length > 0 && (
-            <div>
-              <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-muted)' }}>Ambiente</label>
-              <select className="input" value={envId} onChange={e => setEnvId(e.target.value)}>
-                <option value="">Nenhum (sem variáveis de ambiente)</option>
-                {envs.map((e: any) => (
-                  <option key={e.id} value={e.id}>{e.name} ({e.variables?.length || 0} vars)</option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" checked={video} onChange={e => setVideo(e.target.checked)} className="w-4 h-4 rounded accent-blue-500" />
-            <span className="text-sm" style={{ color: 'var(--text)' }}>Gravar vídeo da execução</span>
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" checked={screenshot} onChange={e => setScreenshot(e.target.checked)} className="w-4 h-4 rounded accent-blue-500" />
-            <span className="text-sm" style={{ color: 'var(--text)' }}>Capturar screenshots automáticos</span>
-          </label>
-        </div>
-
-        {run.isError && (
-          <p className="text-xs text-red-400">{(run.error as any)?.response?.data?.error || 'Erro ao disparar execução'}</p>
-        )}
-
-        <div className="flex gap-2 pt-1">
-          <button className="btn-primary flex items-center gap-2 flex-1 justify-center" disabled={run.isPending} onClick={() => run.mutate()}>
-            {run.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-            {run.isPending ? 'Disparando...' : 'Executar'}
-          </button>
-          <button className="btn-ghost" onClick={onClose}>Cancelar</button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function RunSuiteModal({ suiteId, suiteName, onClose }: { suiteId: string; suiteName: string; onClose: () => void }) {
-  const navigate = useNavigate();
-  const { data: agentsData } = useQuery({ queryKey: ['agents'], queryFn: () => agentsApi.list() });
-  const { data: tcsData } = useQuery({ queryKey: ['testcases', suiteId], queryFn: () => testcasesApi.list(suiteId) });
-  const agents: any[] = (agentsData?.data?.agents || []).filter((a: any) => a.status !== 'offline');
-  const tcs: any[] = tcsData?.data?.test_cases || [];
-  const [browsers, setBrowsers] = useState('chromium');
-  const [video, setVideo] = useState(false);
-  const [screenshot, setScreenshot] = useState(true);
-  const [running, setRunning] = useState(false);
-  const [results, setResults] = useState<{ id: string; title: string }[]>([]);
-  const [error, setError] = useState('');
-
-  const handleRun = async () => {
-    if (tcs.length === 0) return;
-    setRunning(true);
-    setError('');
-    const created: { id: string; title: string }[] = [];
-    try {
-      for (const tc of tcs) {
-        const res = await executionsApi.create({
-          test_case_id: tc.id,
-          browsers: [browsers],
-          video_enabled: video,
-          screenshot_enabled: screenshot,
-          timeout: 60000,
-        });
-        created.push({ id: res.data.execution.id, title: tc.title });
-      }
-      setResults(created);
-    } catch (err: any) {
-      setError(err?.response?.data?.error || 'Erro ao disparar execuções');
-    } finally {
-      setRunning(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={onClose}>
-      <div className="card p-6 w-full max-w-md mx-4 space-y-4" style={{ background: 'var(--surface-2)' }} onClick={e => e.stopPropagation()}>
-        <div>
-          <h3 className="text-base font-bold" style={{ color: 'var(--text)' }}>Executar Suite</h3>
-          <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>{suiteName} · {tcs.length} caso{tcs.length !== 1 ? 's' : ''} de teste</p>
-        </div>
-
-        {results.length === 0 ? (
-          <>
-            <div className="space-y-3">
-              <div>
-                <label className="block text-xs font-medium mb-1.5" style={{ color: 'var(--text-muted)' }}>Browser</label>
-                <select className="input" value={browsers} onChange={e => setBrowsers(e.target.value)}>
-                  <option value="chromium">Chromium</option>
-                  <option value="firefox">Firefox</option>
-                  <option value="webkit">WebKit (Safari)</option>
-                </select>
-              </div>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" checked={video} onChange={e => setVideo(e.target.checked)} className="w-4 h-4 rounded accent-blue-500" />
-                <span className="text-sm" style={{ color: 'var(--text)' }}>Gravar vídeo das execuções</span>
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input type="checkbox" checked={screenshot} onChange={e => setScreenshot(e.target.checked)} className="w-4 h-4 rounded accent-blue-500" />
-                <span className="text-sm" style={{ color: 'var(--text)' }}>Capturar screenshots automáticos</span>
-              </label>
-              {agents.length === 0 && (
-                <p className="text-xs text-yellow-400">Nenhum agente online. Inicie um agente primeiro.</p>
-              )}
-              {tcs.length === 0 && (
-                <p className="text-xs text-slate-500">Esta suite não possui casos de teste.</p>
-              )}
-            </div>
-            {error && <p className="text-xs text-red-400">{error}</p>}
-            <div className="flex gap-2 pt-1">
-              <button
-                className="btn-primary flex items-center gap-2 flex-1 justify-center"
-                disabled={running || tcs.length === 0}
-                onClick={handleRun}
-              >
-                {running ? <Loader2 className="w-4 h-4 animate-spin" /> : <PlayCircle className="w-4 h-4" />}
-                {running ? 'Disparando...' : `Executar ${tcs.length} caso${tcs.length !== 1 ? 's' : ''}`}
-              </button>
-              <button className="btn-ghost" onClick={onClose}>Cancelar</button>
-            </div>
-          </>
-        ) : (
-          <>
-            <div className="space-y-1.5">
-              <p className="text-xs mb-2" style={{ color: 'var(--text-muted)' }}>{results.length} execução{results.length !== 1 ? 'ões' : ''} criadas:</p>
-              {results.map((r) => (
-                <button
-                  key={r.id}
-                  className="w-full text-left px-3 py-2 rounded-lg text-sm hover:text-blue-400 transition-colors flex items-center gap-2"
-                  style={{ color: 'var(--text)' }}
-                  onMouseEnter={e => (e.currentTarget.style.background = 'var(--surface-2)')}
-                  onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
-                  onClick={() => { onClose(); navigate(`/executions/${r.id}`); }}
+          {/* Visible Module Grid — No hidden submenus */}
+          <section aria-labelledby="project-modules-title" className="space-y-3">
+            <h2 id="project-modules-title" className="text-sm font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+              Módulos do projeto
+            </h2>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              {modules.map((mod) => (
+                <Link
+                  key={mod.title}
+                  to={mod.to}
+                  className="card p-4 flex flex-col justify-between gap-3 transition-colors hover:border-[var(--primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
                 >
-                  <PlayCircle className="w-3.5 h-3.5 text-green-400 flex-shrink-0" />
-                  {r.title}
-                  <span className="text-xs ml-auto" style={{ color: 'var(--text-muted)' }}>#{r.id.slice(0, 8)}</span>
-                </button>
-              ))}
-            </div>
-            <div className="flex gap-2 pt-1">
-              <button className="btn-primary flex-1" onClick={() => { onClose(); navigate('/executions'); }}>Ver Execuções</button>
-              <button className="btn-ghost" onClick={onClose}>Fechar</button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function SuiteItem({ suite, open, onToggle, onDelete, onRename, showTcForm, onShowTcForm, tcTitle, onTcTitle, onCreateTc, onDeleteTc, onMoveTc, onDuplicateTc, otherSuites, onRunTc, onRunSuite, onEditTc, creating, tagFilter, searchFilter, bulkSelected, bulkSuiteCtx, onBulkToggle }: any) {
-  const navigate = useNavigate();
-  const { data } = useQuery({
-    queryKey: ['testcases', suite.id],
-    queryFn: () => testcasesApi.list(suite.id),
-    enabled: open,
-  });
-  const allTcs: any[] = data?.data?.test_cases || [];
-  const tcs = allTcs.filter(tc => {
-    const tags: string[] = typeof tc.tags === 'string' ? JSON.parse(tc.tags || '[]') : (tc.tags || []);
-    const matchesTag = !tagFilter || tags.some((t: string) => t.includes(tagFilter));
-    const matchesSearch = !searchFilter || tc.title.toLowerCase().includes(searchFilter.toLowerCase());
-    return matchesTag && matchesSearch;
-  });
-  const isFiltering = !!(tagFilter || searchFilter);
-  const [editingName, setEditingName] = useState(false);
-  const [nameVal, setNameVal] = useState(suite.name);
-
-  const commitRename = () => {
-    if (nameVal.trim() && nameVal.trim() !== suite.name) onRename(suite.id, nameVal.trim());
-    setEditingName(false);
-  };
-
-  return (
-    <div className="card overflow-hidden">
-      <div
-        className="flex items-center gap-3 p-3 transition-colors group"
-        onMouseEnter={e => (e.currentTarget.style.background = 'var(--surface-2)')}
-        onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
-        onClick={() => !editingName && onToggle()}
-        style={{ cursor: 'pointer' }}
-      >
-        <button className="flex-shrink-0" onClick={e => { e.stopPropagation(); onToggle(); }}>
-          {open ? <ChevronDown className="w-4 h-4" style={{ color: 'var(--text-muted)' }} /> : <ChevronRight className="w-4 h-4" style={{ color: 'var(--text-muted)' }} />}
-        </button>
-        {editingName ? (
-          <input
-            className="input flex-1 text-sm py-0.5 px-2 h-7"
-            value={nameVal}
-            autoFocus
-            onChange={e => setNameVal(e.target.value)}
-            onBlur={commitRename}
-            onKeyDown={e => { if (e.key === 'Enter') commitRename(); if (e.key === 'Escape') { setNameVal(suite.name); setEditingName(false); } }}
-            onClick={e => e.stopPropagation()}
-          />
-        ) : (
-          <span className="font-medium text-sm flex-1 cursor-pointer" style={{ color: 'var(--text)' }}>{suite.name}</span>
-        )}
-        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{suite.tc_count || 0} casos</span>
-        <button className="opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-blue-500/10 hover:text-blue-400 transition-all" style={{ color: 'var(--text-muted)' }} title="Renomear suite" onClick={e => { e.stopPropagation(); setEditingName(true); setNameVal(suite.name); }}>
-          <Pencil className="w-3 h-3" />
-        </button>
-        <button className="opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-green-500/10 hover:text-green-400 transition-all" style={{ color: 'var(--text-muted)' }} title="Executar suite inteira" onClick={e => { e.stopPropagation(); onRunSuite(); }}>
-          <PlayCircle className="w-3.5 h-3.5" />
-        </button>
-        <button className="opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-emerald-500/10 hover:text-emerald-400 transition-all" style={{ color: 'var(--text-muted)' }} onClick={e => { e.stopPropagation(); onShowTcForm(); }}>
-          <Plus className="w-3.5 h-3.5" />
-        </button>
-        <button className="opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-red-500/10 hover:text-red-400 transition-all" style={{ color: 'var(--text-muted)' }} onClick={e => { e.stopPropagation(); onDelete(); }}>
-          <Trash2 className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      {showTcForm && (
-        <div className="px-3 pb-3 flex gap-2 border-t" style={{ borderColor: 'var(--border)' }}>
-          <input className="input flex-1 mt-3" placeholder="Título do caso de teste *" value={tcTitle} onChange={e => onTcTitle(e.target.value)} autoFocus />
-          <button className="btn-primary mt-3 flex items-center gap-1" disabled={!tcTitle.trim() || creating} onClick={onCreateTc}>
-            {creating && <Loader2 className="w-3 h-3 animate-spin" />} Criar
-          </button>
-        </div>
-      )}
-
-      {open && (
-        <div className="border-t" style={{ borderColor: 'var(--border)' }}>
-          {tcs.length === 0 ? (
-            <p className="text-sm px-10 py-4" style={{ color: 'var(--text-muted)' }}>
-              {isFiltering ? 'Nenhum resultado para este filtro' : 'Nenhum caso de teste nesta suite'}
-            </p>
-          ) : (
-            tcs.map((tc) => (
-              <div
-                key={tc.id}
-                className="flex items-center gap-3 px-10 py-2.5 transition-colors group border-b last:border-0"
-                style={{ borderColor: 'var(--border)' }}
-                onMouseEnter={e => (e.currentTarget.style.background = 'var(--surface-2)')}
-                onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
-              >
-                <button
-                  className="flex-shrink-0 p-0.5 rounded transition-colors"
-                  style={{ color: bulkSelected.has(tc.id) ? 'var(--primary)' : 'var(--text-muted)', opacity: (bulkSuiteCtx && bulkSuiteCtx !== suite.id) ? 0.3 : 1 }}
-                  title={bulkSelected.has(tc.id) ? 'Desselecionar' : 'Selecionar para ação em massa'}
-                  onClick={e => { e.stopPropagation(); if (!bulkSuiteCtx || bulkSuiteCtx === suite.id) onBulkToggle(tc.id, suite.id); }}
-                >
-                  {bulkSelected.has(tc.id) ? <CheckSquare className="w-3.5 h-3.5" /> : <Square className="w-3.5 h-3.5" />}
-                </button>
-                <span className="text-sm truncate" style={{ color: 'var(--text)' }}>{tc.title}</span>
-                {(() => {
-                  const tags: string[] = typeof tc.tags === 'string' ? JSON.parse(tc.tags || '[]') : (tc.tags || []);
-                  return tags.length > 0 ? (
-                    <div className="flex items-center gap-1 flex-shrink-0 hidden lg:flex">
-                      {tags.slice(0, 3).map((tag: string) => (
-                        <span
-                          key={tag}
-                          className={`text-xs px-1.5 py-0.5 rounded cursor-pointer transition-colors ${
-                            tagFilter === tag
-                              ? 'bg-blue-500/30 text-blue-300 border border-blue-400/40'
-                              : 'bg-blue-500/10 text-blue-400 border border-blue-500/20 hover:bg-blue-500/20'
-                          }`}
-                        >
-                          {tag}
-                        </span>
-                      ))}
-                      {tags.length > 3 && <span className="text-xs" style={{ color: 'var(--text-muted)' }}>+{tags.length - 3}</span>}
-                    </div>
-                  ) : null;
-                })()}
-                <span className="flex-1" />
-                {tc.last_exec_status ? (
-                  <button
-                    className={`${statusBadgeClass(tc.last_exec_status)} text-xs flex-shrink-0 hover:opacity-80 transition-opacity`}
-                    title={`Última execução: ${tc.last_exec_status}${tc.last_exec_at ? ' — ' + formatDate(tc.last_exec_at) : ''}`}
-                    onClick={() => tc.last_exec_id && navigate(`/executions/${tc.last_exec_id}`)}
-                  >
-                    {statusLabel(tc.last_exec_status)}
-                  </button>
-                ) : (
-                  <span className="text-xs flex-shrink-0" style={{ color: 'var(--text-muted)' }}>sem execução</span>
-                )}
-                {tc.exec_count > 0 && (
-                  <span className="text-xs flex-shrink-0" style={{ color: 'var(--text-muted)' }}>{tc.exec_count}x</span>
-                )}
-                <span className="text-xs capitalize flex-shrink-0 hidden lg:block" style={{ color: 'var(--text-muted)' }}>{tc.priority}</span>
-                <button className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-blue-500/10 hover:text-blue-400 transition-all" style={{ color: 'var(--text-muted)' }} title="Editar no-code" onClick={() => onEditTc(tc.id)}>
-                  <Pencil className="w-3 h-3" />
-                </button>
-                <button className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-green-500/10 hover:text-green-400 transition-all" style={{ color: 'var(--text-muted)' }} title="Executar" onClick={() => onRunTc(tc.id, tc.title)}>
-                  <Play className="w-3 h-3" />
-                </button>
-                <button
-                  className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-cyan-500/10 hover:text-cyan-400 transition-all"
-                  style={{ color: 'var(--text-muted)' }}
-                  title="Duplicar caso de teste"
-                  onClick={() => onDuplicateTc(tc.id)}
-                >
-                  <Copy className="w-3 h-3" />
-                </button>
-                {otherSuites.length > 0 && (
-                  <div className="relative group/move">
-                    <button
-                      className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-amber-500/10 hover:text-amber-400 transition-all"
-                      style={{ color: 'var(--text-muted)' }}
-                      title="Mover para outra suite"
-                    >
-                      <ArrowRightLeft className="w-3 h-3" />
-                    </button>
-                    <div
-                      className="absolute right-0 top-full mt-0.5 hidden group-hover/move:block z-30 rounded-lg border shadow-xl min-w-[160px] overflow-hidden"
-                      style={{ background: 'var(--surface-2)', borderColor: 'var(--border)' }}
-                    >
-                      <p className="px-3 py-1.5 text-xs font-semibold border-b" style={{ color: 'var(--text-muted)', borderColor: 'var(--border)' }}>Mover para</p>
-                      {otherSuites.map((s: any) => (
-                        <button
-                          key={s.id}
-                          className="w-full text-left px-3 py-2 text-xs hover:bg-white/5 transition-colors truncate"
-                          style={{ color: 'var(--text)' }}
-                          onClick={() => onMoveTc(tc.id, s.id)}
-                        >
-                          {s.name}
-                        </button>
-                      ))}
+                  <div className="flex items-start gap-3">
+                    <span className="section-icon h-9 w-9">
+                      <mod.Icon className="w-4 h-4" aria-hidden="true" />
+                    </span>
+                    <div className="min-w-0">
+                      <h3 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+                        {mod.title}
+                      </h3>
+                      <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                        {mod.description}
+                      </p>
                     </div>
                   </div>
-                )}
-                <button className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-red-500/10 hover:text-red-400 transition-all" style={{ color: 'var(--text-muted)' }} onClick={() => onDeleteTc(tc.id)}>
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              </div>
-            ))
-          )}
-        </div>
+                  <span
+                    className="inline-flex items-center gap-1 text-xs font-semibold"
+                    style={{ color: 'var(--primary)' }}
+                  >
+                    <span>Acessar</span>
+                    <ArrowRight size={13} aria-hidden="true" />
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        </>
       )}
     </div>
   );

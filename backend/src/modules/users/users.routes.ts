@@ -1,3 +1,4 @@
+import { getIo } from '../../realtime/gateway';
 import { Router, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
@@ -55,6 +56,7 @@ router.get('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
 });
 
 router.put('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
+  try { getIo().in(`user:${req.params.id}`).disconnectSockets(true); } catch {}
   const parse = UpdateUserSchema.safeParse(req.body);
   if (!parse.success) {
     res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() });
@@ -81,6 +83,7 @@ router.put('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
 });
 
 router.delete('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
+  try { getIo().in(`user:${req.params.id}`).disconnectSockets(true); } catch {}
   if (req.params.id === req.user!.id) {
     res.status(400).json({ error: 'Não é possível excluir seu próprio usuário' });
     return;

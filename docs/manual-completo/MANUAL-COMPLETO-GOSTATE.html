@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <title>Manual Completo goState — Wave 3</title>
+  <style>
+    @page { size: A4; margin: 16mm 14mm 16mm 14mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+      color: #0f172a;
+      background: #ffffff;
+      line-height: 1.55;
+      font-size: 10.5pt;
+      margin: 0;
+      padding: 0;
+    }
+    .cover {
+      background: linear-gradient(135deg, #0b1220 0%, #162447 55%, #2448bf 100%);
+      color: #f8fafc;
+      padding: 42px 36px;
+      border-radius: 12px;
+      margin-bottom: 24px;
+      page-break-after: always;
+    }
+    .cover .eyebrow {
+      font-size: 9pt;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: #a1b6ff;
+      font-weight: 700;
+      margin-bottom: 10px;
+    }
+    .cover h1 {
+      font-size: 26pt;
+      line-height: 1.15;
+      margin: 0 0 12px 0;
+      color: #ffffff;
+    }
+    .cover p {
+      font-size: 11pt;
+      color: #cbd5e1;
+      max-width: 560px;
+      margin: 0 0 24px 0;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 10px;
+      margin-top: 18px;
+    }
+    .kpi-card {
+      background: rgba(255,255,255,0.08);
+      border: 1px solid rgba(161,182,255,0.28);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .kpi-card .val { font-size: 16pt; font-weight: 700; color: #ffffff; }
+    .kpi-card .lbl { font-size: 8pt; color: #cbd5e1; margin-top: 2px; }
+    h2 {
+      font-size: 14.5pt;
+      color: #1e3a8a;
+      border-bottom: 2px solid #dbeafe;
+      padding-bottom: 5px;
+      margin-top: 24px;
+      margin-bottom: 10px;
+      page-break-after: avoid;
+    }
+    h3 {
+      font-size: 11.5pt;
+      color: #0f172a;
+      margin-top: 16px;
+      margin-bottom: 6px;
+      page-break-after: avoid;
+    }
+    p, li { color: #1e293b; }
+    code {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 9pt;
+      background: #f1f5f9;
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: #1e3a8a;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 12px 0 18px 0;
+      font-size: 9.2pt;
+      page-break-inside: avoid;
+    }
+    th {
+      background: #1e3a8a;
+      color: #ffffff;
+      text-align: left;
+      padding: 7px 9px;
+      font-weight: 600;
+    }
+    td {
+      border: 1px solid #cbd5e1;
+      padding: 6px 9px;
+      vertical-align: top;
+    }
+    tr:nth-child(even) td { background: #f8fafc; }
+    .figure {
+      margin: 12px 0 18px 0;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #f8fafc;
+      page-break-inside: avoid;
+    }
+    .figure img {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 410px;
+      object-fit: contain;
+      background: #0f172a;
+    }
+    .figure.mobile img {
+      max-height: 360px;
+    }
+    .figure .cap {
+      padding: 7px 11px;
+      font-size: 8.8pt;
+      color: #334155;
+      border-top: 1px solid #e2e8f0;
+      font-weight: 500;
+    }
+    .gif-badge {
+      display: inline-block;
+      background: #2448bf;
+      color: #fff;
+      font-size: 7.5pt;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-right: 6px;
+      text-transform: uppercase;
+    }
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      page-break-inside: avoid;
+    }
+  </style>
+</head>
+<body>
+  <section class="cover">
+    <div class="eyebrow">Plataforma de Automação, Observabilidade &amp; QA</div>
+    <h1>goState — Documentação Completa &amp; Relatório Wave 3</h1>
+    <p>Manual técnico e operacional cobrindo criação guiada sem código, inspetor de seletores ao vivo, validação assistida por IA, canvas visual espacial, containers efêmeros autodestrutivos com vídeo .webm, QA Hub Essence, CI/CD e resultados de stress e carga.</p>
+    <div class="kpi-grid">
+      <div class="kpi-card"><div class="val">68 / 70 / 504</div><div class="lbl">Specs / Rodadas / Evidências Essence</div></div>
+      <div class="kpi-card"><div class="val">234.6 req/s</div><div class="lbl">Vazão leitura (0% 5xx)</div></div>
+      <div class="kpi-card"><div class="val">8/8</div><div class="lbl">Lote paralelo Playwright</div></div>
+      <div class="kpi-card"><div class="val">0 órfãos</div><div class="lbl">Auto-destruição efêmera c/ .webm</div></div>
+    </div>
+    <p style="margin-top:26px;font-size:9pt;color:#94a3b8;">Gerado automaticamente a partir do ambiente ao vivo Kiri Compose · 2026-12-15T23:28:23.841Z</p>
+  </section>
+
+  <h2>1. Arquitetura e Serviços</h2>
+  <table>
+    <thead><tr><th>Serviço</th><th>Porta</th><th>Stack</th><th>Responsabilidade Principal</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Backend API &amp; Gateway</strong></td><td><code>:4000</code></td><td>Node.js, Express, TypeScript, SQLite (WAL + mmap), Socket.IO</td><td>Compilação determinística, fila paralela, balanceamento de carga, Engine API Docker (<code>/var/run/docker.sock</code>), CI/CD, QA Hub e Autoria/IA.</td></tr>
+      <tr><td><strong>Portal Principal</strong></td><td><code>:5173</code></td><td>React 18, Vite, TanStack Query, Tailwind CSS, React Flow, Nginx</td><td>Dashboard real-time, autoria guiada + Essence 1-clique, inspetor DOM, canvas visual, execução paralela, vídeo .webm e CI/CD.</td></tr>
+      <tr><td><strong>Console Administrativo</strong></td><td><code>:4001</code></td><td>React 18, Vite, TanStack Query, Nginx</td><td>Gestão de agentes, containers/imagens/templates Kiri, usuários, auditoria, rate limits e provedor de IA configurável.</td></tr>
+      <tr><td><strong>Agente Executor</strong></td><td>Interno</td><td>Node.js, Playwright Chromium, Socket.IO Client</td><td>Semáforo multi-slot, modo efêmero one-shot, inspetor de seletores Chromium, stream JPEG 350ms e upload de vídeo <code>.webm</code>.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>2. Dashboard Operacional (Dark &amp; Light Mode)</h2>
+  <p>O portal adota a paleta Cobalt com contraste WCAG AA nos temas escuro e claro, busca global indexada via <code>Ctrl+K</code> (<code>GET /api/search</code>) e atualização de telemetria em tempo real via <code>GET /api/pulse</code> + WebSocket único compartilhado.</p>
+  <div class="two-col">
+    <div class="figure"><img src="assets/png/01-dashboard-dark.png" alt="Dashboard Dark" /><div class="cap">Dashboard Operacional — Tema Escuro</div></div>
+    <div class="figure"><img src="assets/png/02-dashboard-light.png" alt="Dashboard Light" /><div class="cap">Dashboard Operacional — Tema Claro</div></div>
+  </div>
+
+  <h2>3. Autoria Guiada, Rotinas Essence QA, Inspetor de Seletores e IA</h2>
+  <p>Analistas e QAs criam casos completos a partir de modelos em português, rotinas pré-mapeadas do acervo Essence (1-clique), captura real de seletores com pontuação de resiliência (<code>0–100</code>) e auditoria automática com correções aplicadas em 1 clique.</p>
+  <div class="two-col">
+    <div class="figure"><img src="assets/png/03-guided-inspector.png" alt="Inspetor de Seletores" /><div class="cap">Construtor Guiado &amp; Inspetor de Seletores Reais</div></div>
+    <div class="figure"><img src="assets/png/04-quality-ai-drawer.png" alt="Qualidade e IA" /><div class="cap">Auditoria de Qualidade &amp; Validação Cognitiva/IA</div></div>
+  </div>
+  <div class="figure"><img src="assets/01-criacao-guiada-seletores-ia.gif" alt="GIF Criação Guiada" /><div class="cap"><span class="gif-badge">GIF Animado</span> Fluxo completo: Rotinas Essence, Inspetor de Seletores e Qualidade/IA (<code>assets/01-criacao-guiada-seletores-ia.gif</code>)</div></div>
+
+  <h2>4. Fluxo Visual Espacial (Estilo Orange Data Mining)</h2>
+  <p>O editor de fluxograma organiza blocos em categorias compactas, exibe badges inline de validação diretamente nos nós e acopla um inspetor lateral sincronizado para ajustes rápidos de URL, seletores e condicionais.</p>
+  <div class="figure"><img src="assets/png/05-visual-canvas.png" alt="Canvas Visual" /><div class="cap">Fluxo Visual com paleta categorizada, badges inline e inspetor acoplado</div></div>
+
+  <h2>5. Containers Efêmeros Autodestrutivos, Stream Ao Vivo e Vídeo .webm</h2>
+  <p>Execuções efêmeras criam containers isolados <code>gostate-eph-*</code> via Engine API com <code>no-new-privileges:true</code> e <code>PidsLimit: 256</code>. O agente transmite frames ao vivo (<code>exec:live</code>) e garante o flush completo do vídeo <code>.webm</code> e screenshots antes da auto-destruição imediata do container.</p>
+  <div class="two-col">
+    <div class="figure"><img src="assets/png/06-ephemeral-video-player.png" alt="Player Video WebM" /><div class="cap">ExecutionDetailPage: seletor Stream Ao Vivo | Vídeo Gravado (.webm) | Screenshots</div></div>
+    <div class="figure"><img src="assets/png/07-portal-containers.png" alt="Portal Containers" /><div class="cap">Monitoramento de Containers, Imagens e Histórico Efêmero (/app/containers)</div></div>
+  </div>
+  <div class="figure"><img src="assets/02-execucao-efemera-video-ao-vivo.gif" alt="GIF Execução Efêmera" /><div class="cap"><span class="gif-badge">GIF Animado</span> Disparo efêmero com gravação .webm, stream e consolidação de vídeo (<code>assets/02-execucao-efemera-video-ao-vivo.gif</code>)</div></div>
+
+  <h2>6. Hub QA Essence, Re-execução com Base Editável e Central de Evidências</h2>
+  <p>Todos os <strong>68 casos</strong> importados de <code>essence-qa-automation/qa-playwright</code> possuem <code>automation_base</code> executável e status <code>active</code>. Re-execuções com base original reproduzem aprovação, enquanto alterações na base (ex.: <code>simulateRegression: true</code>) permitem validar falhas alternativas em Chromium real.</p>
+  <div class="two-col">
+    <div class="figure"><img src="assets/png/08-qa-hub-lightbox.png" alt="QA Hub Lightbox" /><div class="cap">QA Hub Essence (68 specs, 70 runs, 504 evidências) e Lightbox</div></div>
+    <div class="figure"><img src="assets/png/09-rerun-altered-base.png" alt="Base Alterada" /><div class="cap">Re-execução com Base Alterada extraindo falha controlada em Chromium</div></div>
+  </div>
+  <div class="figure"><img src="assets/png/10-evidence-center.png" alt="Central de Evidências" /><div class="cap">Central de Evidências com carregamento sob demanda (IntersectionObserver) e filtro de efêmeras</div></div>
+  <div class="figure"><img src="assets/03-reexecucao-base-paralela-evidencias.gif" alt="GIF Re-execução e Evidências" /><div class="cap"><span class="gif-badge">GIF Animado</span> QA Hub, Re-execução com Base, Lote Paralelo e Evidências (<code>assets/03-reexecucao-base-paralela-evidencias.gif</code>)</div></div>
+
+  <h2>7. Integrações CI/CD, JUnit XML e Badges SVG</h2>
+  <p>Tokens escopados (<code>ci:trigger</code>, <code>read:reports</code>), snippets para 7 plataformas CI/CD, retorno JUnit XML (<code>/api/cicd/batches/:id/junit.xml</code>) e badge público SVG (<code>/api/cicd/badges/:projectId.svg</code>).</p>
+  <div class="figure"><img src="assets/png/11-cicd-hub.png" alt="CI/CD Hub" /><div class="cap">Central de Pipelines CI/CD, geração de tokens e endpoints JUnit/SVG</div></div>
+
+  <h2>8. Console Administrativo (:4001), IA Configurável e Operação</h2>
+  <p>O portal Admin centraliza telemetria de cache e rate limits, estratégia de balanceamento de carga (<code>weighted_least_loaded</code>, <code>round_robin</code>, <code>resource_aware</code>), gestão Kiri/Docker e o painel <strong>Validação com IA Configurável</strong> com teste de conectividade.</p>
+  <div class="two-col">
+    <div class="figure"><img src="assets/png/12-admin-dashboard.png" alt="Admin Dashboard" /><div class="cap">Admin Dashboard — Telemetria, Cache e Rate Limits</div></div>
+    <div class="figure"><img src="assets/png/13-admin-ai-config.png" alt="Admin IA Config" /><div class="cap">Admin — Validação com IA Configurável e Teste de Conexão</div></div>
+  </div>
+  <div class="figure"><img src="assets/png/14-admin-containers.png" alt="Admin Containers" /><div class="cap">Admin — Containers Gerenciados, Imagens, Templates e Execuções Efêmeras</div></div>
+  <div class="figure"><img src="assets/04-admin-ia-containers-operacao.gif" alt="GIF Admin" /><div class="cap"><span class="gif-badge">GIF Animado</span> Operação Admin: Dashboard, Containers Kiri e Validação com IA (<code>assets/04-admin-ia-containers-operacao.gif</code>)</div></div>
+
+  <h2>9. Benchmarks Verificados de Stress, Carga e Vídeo Efêmero (Wave 3)</h2>
+  <table>
+    <thead><tr><th>Cenário</th><th>Volume</th><th>Taxa de Sucesso / 5xx</th><th>Latência / Duração</th></tr></thead>
+    <tbody>
+      <tr><td>Rajada de Autoria &amp; IA</td><td>36 requisições simultâneas</td><td>36/36 2xx · <strong>0 5xx</strong></td><td>p50 105.77 ms · p95 606.03 ms · 58.75 req/s</td></tr>
+      <tr><td>Rajada de Leitura</td><td>120 requisições simultâneas</td><td>120/120 2xx · <strong>0 5xx</strong></td><td>p50 230.49 ms · p95 457.04 ms · 234.6 req/s</td></tr>
+      <tr><td>Lote Paralelo Playwright</td><td>8 testes concorrentes (3x slots)</td><td><strong>8/8 aprovados</strong></td><td>Wall 12224 ms · Média 3951 ms/caso</td></tr>
+      <tr><td>Containers Efêmeros + Vídeo .webm</td><td>2 containers simultâneos</td><td>100% aprovados · <strong>0 órfãos</strong></td><td>Wall 6270 ms · Auto-destruídos: true</td></tr>
+      <tr><td>Suíte de Testes Unitários/Integração</td><td>19 backend + 7 agent (Node v22)</td><td><strong>26/26 aprovados (100%)</strong></td><td>4 builds TS/Vite com exit 0</td></tr>
+    </tbody>
+  </table>
+
+  <h2>10. Segurança e Responsividade Mobile (360px)</h2>
+  <p>Headers <code>X-Content-Type-Options: nosniff</code>, <code>X-Frame-Options: SAMEORIGIN</code>, <code>Referrer-Policy</code>, compressão <code>gzip</code> e zero overflow horizontal em <code>1920x1080</code>, <code>1366x768</code> e <code>360x800</code> (0 erros de console e 0 exceções de página).</p>
+  <div class="figure mobile"><img src="assets/png/15-mobile-360.png" alt="Mobile 360px" /><div class="cap">Portal Principal em viewport mobile 360x800 sem overflow horizontal</div></div>
+
+  <p style="margin-top:16px;font-size:8.5pt;color:#64748b;">GIFs gerados em <code>docs/manual-completo/assets/</code>: GIF_BUILT:C:\\Users\\paulo\\Documents\\GitHub\\Hybex\\gostate\\docs\\manual-completo\\assets\\01-criacao-guiada-seletores-ia.gif:584836:5 | GIF_BUILT:C:\\Users\\paulo\\Documents\\GitHub\\Hybex\\gostate\\docs\\manual-completo\\assets\\02-execucao-efemera-video-ao-vivo.gif:521767:5 | GIF_BUILT:C:\\Users\\paulo\\Documents\\GitHub\\Hybex\\gostate\\docs\\manual-completo\\assets\\03-reexecucao-base-paralela-evidencias.gif:611537:5 | GIF_BUILT:C:\\Users\\paulo\\Documents\\GitHub\\Hybex\\gostate\\docs\\manual-completo\\assets\\04-admin-ia-containers-operacao.gif:428506:4</p>
+</body>
+</html>

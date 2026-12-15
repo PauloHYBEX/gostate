@@ -62,10 +62,11 @@ RUN npm run build
 # Runtime environment defaults (override via docker-compose or -e flags)
 ENV NODE_ENV=production
 ENV AGENT_MAX_CONCURRENT=3
+ENV AGENT_HOST_TYPE=docker
 ENV BACKEND_URL=http://host.docker.internal:4000
 
 # Healthcheck: verify Node.js process is actually running
-HEALTHCHECK --interval=30s --timeout=10s --start-period=20s --retries=3 \
-  CMD node -e "try{var c=require('fs').readFileSync('/proc/1/cmdline','utf8');c.includes('node')?process.exit(0):process.exit(1)}catch(e){process.exit(1)}"
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+  CMD node -e "try{const stamp=Number(require('fs').readFileSync('/tmp/gostate-agent/.heartbeat','utf8'));process.exit(Date.now()-stamp<45000?0:1)}catch(e){process.exit(1)}"
 
 CMD ["node", "dist/agent.js"]

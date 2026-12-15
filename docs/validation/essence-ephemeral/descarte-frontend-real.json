@@ -1,0 +1,8 @@
+{
+  "observedAt": "2026-12-09T16:42:53.6312744+00:00",
+  "removed": true,
+  "cleanupAt": "2026-12-09T16:42:52.857Z",
+  "executionId": "14f5a409-3cb2-47a3-869a-cdb730507717",
+  "policySeconds": 300,
+  "image": "gostate-essence-web:5a61b4421eaa8b4c0fdf2969ba911b8481ef8db4"
+}

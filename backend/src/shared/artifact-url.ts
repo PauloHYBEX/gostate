@@ -1,0 +1,24 @@
+import jwt from 'jsonwebtoken';
+import { normalizeRelativePath, signQaMediaToken } from '../modules/qa-hub/qa-sync.service';
+
+const secret = () => process.env.JWT_SECRET || 'gostate-dev-secret-change-in-production';
+
+export function signArtifactUrl<T extends { execution_id: string; filename: string; url: string }>(artifact: T): T {
+  const baseUrl = artifact.url.split('?')[0];
+  if (baseUrl.startsWith('/api/qa-hub/media/')) {
+    const relPath = normalizeRelativePath(decodeURIComponent(baseUrl.slice('/api/qa-hub/media/'.length)));
+    const token = signQaMediaToken(relPath);
+    return { ...artifact, url: `${baseUrl}?media_token=${encodeURIComponent(token)}` };
+  }
+
+  const token = jwt.sign({ scope: 'artifact', executionId: artifact.execution_id, filename: artifact.filename }, secret(), { expiresIn: '1h' });
+  return { ...artifact, url: `${baseUrl}?artifact_token=${encodeURIComponent(token)}` };
+}
+
+export function verifyArtifactToken(token: unknown, executionId: string, filename: string): boolean {
+  try {
+    if (typeof token !== 'string') return false;
+    const payload = jwt.verify(token, secret()) as any;
+    return payload.scope === 'artifact' && payload.executionId === executionId && payload.filename === filename;
+  } catch { return false; }
+}

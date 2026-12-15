@@ -1,0 +1,124 @@
+# goState — Full Stack VPS Deployment
+# Uso a partir da raiz do projeto:
+#   docker compose -f deploy/docker-compose.vps.yml --env-file .env.vps up -d --build
+#
+# Variáveis esperadas em .env.vps:
+#   JWT_SECRET=<hex-64-chars>
+#   ADMIN_EMAIL=admin@suaempresa.com
+#   ADMIN_PASSWORD=<senha-forte>
+#   DEFAULT_AGENT_TOKEN=<token-agente>
+#   CORS_ORIGIN=https://gostate.suaempresa.com        # ou http://SEU_IP_VPS:5173
+#   BACKEND_URL=https://gostate.suaempresa.com        # URL pública usada nos links/CI/CD
+#   FRONTEND_PORT=80                                  # ex: 80 ou 5173
+#   ADMIN_PORT=4001                                   # ex: 4001 (ou bind 127.0.0.1:4001 atrás de reverse proxy)
+#   BACKEND_BIND=127.0.0.1:4000:4000                  # exponha 4000:4000 apenas se agentes externos conectarem direto
+
+services:
+  backend:
+    image: gostate-backend:${GOSTATE_TAG:-vps}
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_BIND:-127.0.0.1:4000:4000}"
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
+      CORS_ORIGIN: ${CORS_ORIGIN:?CORS_ORIGIN is required (e.g. https://gostate.suaempresa.com)}
+      BACKEND_URL: ${BACKEND_URL:?BACKEND_URL is required (e.g. https://gostate.suaempresa.com)}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@gostate.dev}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}
+      DEFAULT_AGENT_TOKEN: ${DEFAULT_AGENT_TOKEN:?DEFAULT_AGENT_TOKEN is required}
+      ARTIFACT_RETENTION_DAYS: ${ARTIFACT_RETENTION_DAYS:-30}
+      QA_WORKSPACE_PATH: ${QA_WORKSPACE_PATH:-/qa-source}
+      AUTO_SYNC_QA: ${AUTO_SYNC_QA:-true}
+      TZ: ${TZ:-America/Sao_Paulo}
+    volumes:
+      - gostate_vps_data:/app/data
+      - ${QA_HOST_PATH:-../essence-qa-automation/qa-playwright}:/qa-source:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('http').get('http://localhost:4000/api/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "5"
+
+  frontend:
+    image: gostate-frontend:${GOSTATE_TAG:-vps}
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE: ${VITE_API_BASE:-}
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_BIND:-0.0.0.0}:${FRONTEND_PORT:-80}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  admin:
+    image: gostate-admin:${GOSTATE_TAG:-vps}
+    build:
+      context: ../admin
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE: ${VITE_API_BASE:-}
+    restart: unless-stopped
+    ports:
+      - "${ADMIN_BIND:-127.0.0.1}:${ADMIN_PORT:-4001}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  agent:
+    image: gostate-agent:${GOSTATE_TAG:-vps}
+    build:
+      context: ../agent
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    shm_size: '2gb'
+    environment:
+      AGENT_TOKEN: ${DEFAULT_AGENT_TOKEN:?DEFAULT_AGENT_TOKEN is required}
+      BACKEND_URL: ${INTERNAL_BACKEND_URL:-http://backend:4000}
+      NODE_ENV: production
+      AGENT_MAX_CONCURRENT: ${AGENT_MAX_CONCURRENT:-4}
+      AGENT_HOST_TYPE: ${AGENT_HOST_TYPE:-vps-docker}
+      PLAYWRIGHT_BROWSERS_PATH: /root/.cache/ms-playwright
+      TZ: ${TZ:-America/Sao_Paulo}
+      LANG: C.UTF-8
+    depends_on:
+      backend:
+        condition: service_healthy
+    deploy:
+      replicas: ${AGENT_REPLICAS:-1}
+      resources:
+        limits:
+          memory: ${AGENT_MEMORY_LIMIT:-2G}
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "20m"
+        max-file: "3"
+
+volumes:
+  gostate_vps_data:
+    name: ${GOSTATE_DATA_VOLUME:-gostate_vps_data}

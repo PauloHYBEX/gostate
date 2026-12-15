@@ -2,23 +2,30 @@ services:
 
   # ── Backend ──────────────────────────────────────────────────────────────────
   backend:
+    image: gostate-backend:local
     build:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
     ports:
-      - "4000:4000"
+      - "127.0.0.1:4000:4000"
     environment:
       NODE_ENV: production
       PORT: 4000
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
-      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:5173,http://localhost:4001}
       BACKEND_URL: ${BACKEND_URL:-http://localhost:4000}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@gostate.dev}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}
-      DEFAULT_AGENT_TOKEN: ${DEFAULT_AGENT_TOKEN:-}
+      DEFAULT_AGENT_TOKEN: ${DEFAULT_AGENT_TOKEN:?DEFAULT_AGENT_TOKEN is required}
+      ARTIFACT_RETENTION_DAYS: ${ARTIFACT_RETENTION_DAYS:-30}
+      QA_WORKSPACE_PATH: ${QA_WORKSPACE_PATH:-/qa-source}
+      AUTO_SYNC_QA: ${AUTO_SYNC_QA:-true}
+      TZ: ${TZ:-America/Sao_Paulo}
     volumes:
       - backend_data:/app/data
+      - ../essence-qa-automation/qa-playwright:/qa-source:ro
+      - /var/run/docker.sock:/var/run/docker.sock
     healthcheck:
       test: ["CMD", "node", "-e", "require('http').get('http://localhost:4000/api/health', r => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"]
       interval: 30s
@@ -28,44 +35,49 @@ services:
 
   # ── Frontend ─────────────────────────────────────────────────────────────────
   frontend:
+    image: gostate-frontend:local
     build:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        VITE_API_BASE: ${VITE_API_BASE:-http://localhost:4000}
+        VITE_API_BASE: ${VITE_API_BASE:-}
     restart: unless-stopped
     ports:
-      - "5173:80"
+      - "127.0.0.1:5173:80"
     depends_on:
       backend:
         condition: service_healthy
 
   # ── Admin ────────────────────────────────────────────────────────────────────
   admin:
+    image: gostate-admin:local
     build:
       context: ./admin
       dockerfile: Dockerfile
       args:
-        VITE_API_BASE: ${VITE_API_BASE:-http://localhost:4000}
+        VITE_API_BASE: ${VITE_API_BASE:-}
     restart: unless-stopped
     ports:
-      - "4001:80"
+      - "127.0.0.1:4001:80"
     depends_on:
       backend:
         condition: service_healthy
 
   # ── Agent (opcional — pode escalar com múltiplos containers) ─────────────────
   agent:
+    image: gostate-agent:local
     build:
       context: ./agent
       dockerfile: Dockerfile
     restart: unless-stopped
+    init: true
     shm_size: '2gb'
     environment:
       AGENT_TOKEN: ${DEFAULT_AGENT_TOKEN:?DEFAULT_AGENT_TOKEN is required for agent}
       BACKEND_URL: ${INTERNAL_BACKEND_URL:-http://backend:4000}
       NODE_ENV: production
       AGENT_MAX_CONCURRENT: ${AGENT_MAX_CONCURRENT:-3}
+      AGENT_HOST_TYPE: ${AGENT_HOST_TYPE:-docker}
       PLAYWRIGHT_BROWSERS_PATH: /root/.cache/ms-playwright
       TZ: ${TZ:-America/Sao_Paulo}
       LANG: C.UTF-8
@@ -77,3 +89,4 @@ services:
 
 volumes:
   backend_data:
+    name: ${GOSTATE_DATA_VOLUME:-${COMPOSE_PROJECT_NAME:-gostate}_backend_data}

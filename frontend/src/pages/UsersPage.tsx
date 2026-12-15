@@ -54,8 +54,8 @@ export default function UsersPage() {
   };
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="page-shell-wide">
+      <div className="page-header">
         <div>
           <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>Usuários</h1>
           <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{users.length} usuário{users.length !== 1 ? 's' : ''} cadastrado{users.length !== 1 ? 's' : ''}</p>

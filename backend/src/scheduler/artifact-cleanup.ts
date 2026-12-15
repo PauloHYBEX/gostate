@@ -1,21 +1,19 @@
 import fs from 'fs';
 import path from 'path';
 import { getDb } from '../db/schema';
+import { getPlatformSettings } from '../platform/env-config';
 
 const ARTIFACTS_DIR = path.join(__dirname, '..', '..', 'data', 'artifacts');
 const LOGS_DIR = path.join(__dirname, '..', '..', 'data', 'logs');
-
-const DEFAULT_RETENTION_DAYS = 30;
 
 /**
  * Cleans up artifacts and logs for executions older than the retention period.
  * Called once daily by the cron runner.
  */
 export function cleanupOldArtifacts(): void {
-  const retentionDays = parseInt(process.env.ARTIFACT_RETENTION_DAYS || String(DEFAULT_RETENTION_DAYS), 10);
-  const cutoffDate = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
-
   const db = getDb();
+  const retentionDays = getPlatformSettings(db).artifact_retention_days;
+  const cutoffDate = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000).toISOString();
 
   const oldExecs = db.prepare(`
     SELECT id FROM executions

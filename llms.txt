@@ -1,16 +1,19 @@
 # goState
-> Plataforma escalável para orquestração, execução e acompanhamento de testes automatizados E2E com Playwright.
+> Central de QA com editor visual determinístico e scripts Playwright opcionais. Sem dependência de IA para criar/executar testes.
 
-## Core Files
-- `backend/src/server.ts`: Inicialização da API Express e servidor WebSocket.
-- `backend/src/shared/dispatch.ts`: Motor principal responsável por alocar os testes no agente via WebSocket (`io.to('agent:id')`).
-- `backend/src/db/schema.ts`: Estrutura do banco de dados SQLite (`better-sqlite3`) e mecanismo de migrações automáticas.
-- `agent/src/agent.ts`: Lógica do agente executor. Conecta no Backend via Socket.IO, gera script do Playwright a partir dos passos e devolve os logs em tempo real.
-- `docker-compose.yml`: Topologia final de implantação em produção.
-- `.env`: Segredos globais do sistema e roteamento CORS.
+## Fontes atuais
+- README.md e docs/README.md: operação e documentação.
+- docs/REVISAO-2026-12-08.md: diagnóstico, resultados e limites atuais.
+- backend/src/shared/test-compiler.ts: compilação única de listas e Canvas, validação de APIs e métricas.
+- backend/src/shared/dispatch.ts: resolução de script, ambiente e despacho Socket.IO.
+- backend/src/db/schema.ts: SQLite e migrações; backend/data/gostate.db no desenvolvimento.
+- agent/src/agent.ts: execução de scripts compilados e publicação de evidências.
+- iniciar-kiri.ps1 e docker-compose.yml: operação local no Kiri; portas em loopback.
 
-## Key Concepts
-- **Execution Dispatch**: Execuções são despachadas ativamente (`exec:dispatch`) apenas quando um Agente tem slots disponíveis (controlado por Semaphore `AGENT_MAX_CONCURRENT`).
-- **Log Streaming**: Os logs do Playwright sobem via WebSocket (`agent.log`) e são persistidos fisicamente em `.log` no filesystem, evitando gargalos de I/O no SQLite (Database locked errors).
-- **Graceful Degradation**: Falhas em migrações adicionais não param o Boot da aplicação, registram erro mas iniciam o banco com os serviços críticos disponíveis.
-- **Isolamento Total**: Todos os `secrets` e senhas/tokens são armazenados hasheados via `bcrypt` e `crypto.sha256`.
+## Regras de interpretação
+- Um backend SQLite com agentes não equivale a alta disponibilidade distribuída.
+- Eventos de log usam exec:log. A fila do agente é em memória.
+- Senhas de usuários e tokens de agentes são hasheados; variáveis de ambientes e configurações de integrações NÃO têm criptografia em repouso.
+- Regex de script não é sandbox. Executar somente código confiável em agentes dedicados.
+- Arquivos .env, logs e dados locais não devem ser versionados nem expostos.
+- docs/SECURITY-ANALYSIS-REPORT.md e PROGRESS.md são históricos e não substituem a verificação atual.

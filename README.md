@@ -1,89 +1,83 @@
 # goState
-> Plataforma escalável para orquestração, execução e acompanhamento de testes automatizados E2E com Playwright.
 
-goState centraliza o fluxo de automação em um só lugar: projetos, casos de teste, scripts, execuções, agentes remotos, integrações e histórico. Foi desenhado com uma arquitetura moderna e baseada em eventos, permitindo executar testes assíncronos e em larga escala.
+Plataforma unificada de automação Playwright, observabilidade em tempo real, containers efêmeros autodestrutivos, Hub QA Essence e governança administrativa.
 
-## Quick Start (Docker - Produção Mínima Recomendada)
+---
 
-A maneira mais segura e rápida de rodar o ambiente completo.
+## Visão Geral & Arquitetura
 
-1. **Clone o repositório** e entre na pasta:
-```bash
-git clone https://github.com/seu-user/gostate.git
-cd gostate
+O ecossistema é composto por 4 serviços orquestrados via Kiri/Docker Compose:
+
+| Serviço | Porta | Stack | Função |
+|---|---|---|---|
+| **Backend API & Gateway** | `4000` | Node.js, Express, TypeScript, SQLite (WAL + mmap), Socket.IO | API REST, compilador determinístico de passos, balanceamento de frota, orquestrador efêmero (`/var/run/docker.sock`), CI/CD, QA Hub e Autoria/IA. |
+| **Portal Principal** | `5173` | React 18, Vite, TanStack Query, Tailwind CSS, React Flow, Nginx | Centro de comando QA, criação guiada sem código, rotinas Essence 1-clique, inspetor DOM, canvas visual, execução paralela, vídeo `.webm`, QA Hub e CI/CD. |
+| **Console Administrativo** | `4001` | React 18, Vite, TanStack Query, Nginx | Gestão de agentes, containers/imagens/templates Kiri, usuários, auditoria, rate limits e provedor de IA configurável. |
+| **Agente Executor** | Interno | Node.js, Playwright Chromium, Socket.IO Client | Semáforo dinâmico multi-slot (`AGENT_MAX_CONCURRENT`), modo efêmero one-shot (`AGENT_EPHEMERAL_ONCE`), inspetor ao vivo e stream JPEG + vídeo `.webm`. |
+
+---
+
+## Início Rápido (Kiri Compose no Windows)
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\iniciar-kiri.ps1
 ```
 
-2. **Crie os arquivos de ambiente** (Obrigatório)
-Crie um arquivo `.env` na raiz (veja a seção [Configuração](#configuração) para mais detalhes):
-```env
-# URL externa (browser chamando API)
-VITE_API_BASE=http://localhost:4000
-# URL interna (agente dentro do docker)
-INTERNAL_BACKEND_URL=http://backend:4000
-# CORS
-CORS_ORIGIN=http://localhost:5173
+O inicializador gera um `.env` local seguro caso ainda não exista, constrói as quatro imagens e sobe o stack:
 
-DEFAULT_AGENT_TOKEN=gostate-dev-agent-token-local-compose-2024
+- **Portal Principal:** http://localhost:5173
+- **Console Admin:** http://localhost:4001
+- **Healthcheck API:** http://localhost:4000/api/health
+
+> As credenciais iniciais do administrador são lidas de `ADMIN_EMAIL` e `ADMIN_PASSWORD` no `.env` local (nunca versionado). O volume `gostate_backend_data` preserva o SQLite e os artefatos.
+
+Comandos operacionais úteis:
+
+```powershell
+kiri compose ps
+kiri compose logs --tail 50 backend agent
+kiri compose stop
+powershell -NoProfile -ExecutionPolicy Bypass -File .\iniciar-kiri.ps1 -NoBuild
 ```
 
-3. **Suba o sistema:**
-```bash
-docker compose up -d --build
+Para deploy em VPS ou escala de agentes, consulte os manifests em [`deploy/`](deploy/).
+
+---
+
+## Principais Recursos
+
+- **Autoria Guiada, Rotinas Essence & Inspetor de Seletores:** criação sem código em português, scaffolding em 1 clique de fluxos Essence mapeados (`GET /api/qa-authoring/essence-routines`), captura real de seletores no Chromium com pontuação `0–100` (`POST /api/qa-authoring/inspect-selectors`) e auditoria determinística + IA configurável (`validate-case` / `ai-validate`).
+- **Fluxo Visual Espacial:** editor React Flow categorizado com badges inline de validação nos nós e inspetor lateral acoplado.
+- **Execução Paralela & Containers Efêmeros Autodestrutivos:** lotes paralelos (`1x–10x`) distribuídos por balanceamento (`weighted_least_loaded`, `round_robin`, `resource_aware`), containers isolados `gostate-eph-*` com `no-new-privileges:true`, stream JPEG ao vivo (`exec:live`), consolidação de vídeo `.webm` e auto-destruição imediata.
+- **Hub QA Essence & Re-execução com Base Editável:** sincronização idempotente de `qa-playwright` (`7` sprints, `68` specs, `70` rodadas, `504` evidências, `21` docs e `13` componentes), Lightbox com zoom e modal **Alterar Base & Re-executar** para validar aprovação fiel ou regressão simulada.
+- **CI/CD & Observabilidade:** tokens com escopo (`ci:trigger`, `read:reports`), disparo via API (`POST /api/cicd/trigger`), relatórios JUnit XML, badges SVG públicos e proteção por rate limiting + Helmet + Nginx gzip/immutable.
+
+---
+
+## Documentação Completa, GIFs e PDF
+
+- **Manual Completo (Markdown):** [docs/manual-completo/MANUAL-COMPLETO-GOSTATE.md](docs/manual-completo/MANUAL-COMPLETO-GOSTATE.md)
+- **Manual Completo (HTML):** [docs/manual-completo/MANUAL-COMPLETO-GOSTATE.html](docs/manual-completo/MANUAL-COMPLETO-GOSTATE.html)
+- **PDF Consolidado:** [docs/goState-Documentacao-Completa.pdf](docs/goState-Documentacao-Completa.pdf)
+- **Relatório de Stress & Carga (Wave 3):** [docs/validation/STRESS-LOAD-REPORT.md](docs/validation/STRESS-LOAD-REPORT.md)
+- **Design System:** [design-system/gostate/MASTER.md](design-system/gostate/MASTER.md)
+
+---
+
+## Builds, Testes e Scripts de Verificação
+
+```powershell
+# Builds dos 4 pacotes
+npm.cmd run build --prefix backend
+npm.cmd run build --prefix frontend
+npm.cmd run build --prefix admin
+npm.cmd run build --prefix agent
+
+# Testes automatizados (Node 22 LTS para ABI nativa do better-sqlite3)
+node --test backend/tests/*.test.cjs
+node --test agent/tests/*.test.cjs
+
+# Campanha de stress/carga + geração de manual, 4 GIFs animados e PDF (stack Kiri ativa)
+node scripts/stress-load-suite.mjs
+node scripts/generate-full-docs-and-pdf.mjs
 ```
-
-O banco SQLite será criado automaticamente e semeado com um administrador e um agente local padrão.
-
-## Acesso Inicial
-
-| URL | O que é |
-|-----|---------|
-| http://localhost:5173 | Frontend principal (Gerenciador de Testes) |
-| http://localhost:4001 | Painel Administrativo (Gerenciador de Agentes e Configurações) |
-| http://localhost:4000 | API Backend |
-
-**Credenciais padrão de Admin:** 
-- Email: `admin@gostate.dev` 
-- Senha: `Admin@123`
-
-## Features
-
-- **Construtor Visual e Scripting:** Crie testes arrastando passos (Clicks, Gotos) ou digitando diretamente scripts Playwright.
-- **Isolamento de Agentes:** Rode os testes de forma segura em agentes remotos conectados via WebSockets (Socket.IO).
-- **Log Streaming em Tempo Real:** Acompanhe a execução do teste como se estivesse na máquina hospedeira.
-- **Artefatos Automáticos:** Capturas de tela e vídeos são gravados por execução.
-- **Agendamentos (Cron):** Dispare execuções automaticamente e em paralelo (escalável até N agentes).
-
-## Configuração
-
-Principais variáveis de ambiente no arquivo `.env` global:
-
-| Variável | Descrição | Padrão Recomendado |
-|----------|-------------|---------|
-| `VITE_API_BASE` | URL do backend para acesso via Browser | `http://localhost:4000` |
-| `INTERNAL_BACKEND_URL` | URL do backend para a rede do Docker (usada pelo Agent) | `http://backend:4000` |
-| `CORS_ORIGIN` | Domínio do frontend para CORS | `http://localhost:5173` |
-| `ADMIN_EMAIL` | Email do administrador padrão | `admin@gostate.dev` |
-| `ADMIN_PASSWORD` | Senha do administrador padrão | `Admin@123` |
-| `JWT_SECRET` | Chave de segurança para tokens (OBRIGATÓRIO EM PROD) | — |
-| `ARTIFACT_RETENTION_DAYS` | Dias antes de deletar logs e vídeos | `30` |
-
-## Estrutura do Monorepo
-
-```
-gostate/
-├── backend/    Express + better-sqlite3 + Socket.IO   (motor, API)
-├── frontend/   React + Vite + TailwindCSS             (usuário)
-├── admin/      React + Vite + TailwindCSS             (sistema)
-├── agent/      Node.js + Playwright                   (executor isolado)
-├── docs/       Documentações (API, Arquitetura)
-└── data/       Volume persistente do Docker (Banco de dados e artefatos)
-```
-
-## Documentation
-
-- [API Reference](./docs/api.md)
-- [Architecture & Flow](./docs/architecture.md)
-
-## License
-
-MIT

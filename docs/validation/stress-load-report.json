@@ -1,0 +1,70 @@
+{
+  "executedAt": "2026-12-15T23:21:59.103Z",
+  "apiUrl": "http://127.0.0.1:4000",
+  "authoringBurst": {
+    "total": 36,
+    "status2xx": 36,
+    "status4xx": 0,
+    "status5xx": 0,
+    "errorRate5xxPct": 0,
+    "wallMs": 613,
+    "rps": 58.75,
+    "minMs": 73.04,
+    "p50Ms": 105.77,
+    "p95Ms": 606.03,
+    "p99Ms": 609.49,
+    "maxMs": 609.49
+  },
+  "readBurst": {
+    "total": 120,
+    "status2xx": 120,
+    "status4xx": 0,
+    "status5xx": 0,
+    "errorRate5xxPct": 0,
+    "wallMs": 512,
+    "rps": 234.6,
+    "minMs": 78.22,
+    "p50Ms": 230.49,
+    "p95Ms": 457.04,
+    "p99Ms": 478.05,
+    "maxMs": 482.2
+  },
+  "parallelExecutionBurst": {
+    "batchId": "ba04624b-982a-4fd5-917a-e8a3747d5e61",
+    "status": "completed",
+    "total": 8,
+    "passed": 8,
+    "failed": 0,
+    "wallMs": 12224,
+    "avgExecDurationMs": 3951
+  },
+  "ephemeralVideoBurst": {
+    "simultaneousCount": 2,
+    "wallMs": 6270,
+    "runs": [
+      {
+        "execId": "60d49817-ef70-4b22-8396-ef64b1bc55c6",
+        "ephemeralName": "gostate-eph-60d49817-ebb1",
+        "status": "passed",
+        "durationMs": 5671,
+        "liveFramesReceived": 1,
+        "videoArtifacts": 1,
+        "screenshotArtifacts": 2
+      },
+      {
+        "execId": "9abd22ff-dbf9-4483-a831-16052974fe27",
+        "ephemeralName": "gostate-eph-9abd22ff-1932",
+        "status": "passed",
+        "durationMs": 5869,
+        "liveFramesReceived": 1,
+        "videoArtifacts": 1,
+        "screenshotArtifacts": 2
+      }
+    ],
+    "orphansRemaining": 0,
+    "allDestroyed": true
+  },
+  "cleanup": {
+    "stressProjectDeleted": 200
+  }
+}

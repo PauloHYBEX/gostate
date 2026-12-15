@@ -33,7 +33,7 @@ function getErrorMessage(error: any): string {
 const TYPES = [
   {
     value: 'discord', label: 'Discord',
-    color: 'text-indigo-400', bg: 'bg-indigo-500/10 border-indigo-500/20',
+    color: 'text-sky-400', bg: 'bg-sky-500/10 border-sky-500/20',
     urlPlaceholder: 'https://discord.com/api/webhooks/ID/TOKEN',
     docUrl: 'https://support.discord.com/hc/en-us/articles/228383668',
     steps: [
@@ -386,8 +386,8 @@ export default function IntegrationsPage() {
   const selectedType = typeInfo(form.type);
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex items-center justify-between gap-4">
+    <div className="page-shell-wide">
+      <div className="page-header">
         <div>
           <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>Integrações</h1>
           <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
@@ -469,7 +469,7 @@ export default function IntegrationsPage() {
                   <div key={i} className="flex items-start gap-3">
                     <span
                       className="flex-shrink-0 w-5 h-5 rounded-full text-xs font-bold flex items-center justify-center mt-0.5"
-                      style={{ background: 'var(--primary)', color: '#fff' }}
+                      style={{ background: 'var(--action)', color: '#fff' }}
                     >
                       {i + 1}
                     </span>
@@ -480,7 +480,7 @@ export default function IntegrationsPage() {
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Rótulo *</label>
               <input
@@ -518,8 +518,8 @@ export default function IntegrationsPage() {
               <p className="text-xs font-semibold flex items-center gap-1.5" style={{ color: '#fb923c' }}>
                 <Mail className="w-3.5 h-3.5" /> Configuração SMTP
               </p>
-              <div className="grid grid-cols-3 gap-2">
-                <div className="col-span-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="sm:col-span-2">
                   <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Host *</label>
                   <input className="input text-xs" placeholder="smtp.gmail.com" value={form.smtp_config.host}
                     onChange={e => setForm(f => ({ ...f, smtp_config: { ...f.smtp_config, host: e.target.value } }))} />
@@ -530,7 +530,7 @@ export default function IntegrationsPage() {
                     onChange={e => setForm(f => ({ ...f, smtp_config: { ...f.smtp_config, port: Number(e.target.value) } }))} />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
                   <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Usuário *</label>
                   <input className="input text-xs" placeholder="seu@email.com" value={form.smtp_config.user}
@@ -549,7 +549,7 @@ export default function IntegrationsPage() {
                   </div>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
                   <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Remetente (from) *</label>
                   <input className="input text-xs" placeholder="goState &lt;alerts@empresa.com&gt;" value={form.smtp_config.from}
@@ -561,7 +561,7 @@ export default function IntegrationsPage() {
                     onChange={e => setForm(f => ({ ...f, smtp_config: { ...f.smtp_config, to: e.target.value } }))} />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                 <div>
                   <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Prefixo do assunto</label>
                   <input className="input text-xs" placeholder="[goState]" value={form.smtp_config.subject_prefix}
@@ -699,7 +699,7 @@ export default function IntegrationsPage() {
               const intgProject = projects.find((p: any) => p.id === intg.project_id);
 
               const typeGradient: Record<string, string> = {
-                discord: 'from-indigo-600/30 to-indigo-900/60',
+                discord: 'from-sky-600/30 to-sky-900/60',
                 slack: 'from-green-600/30 to-green-900/60',
                 mattermost: 'from-blue-400/20 to-blue-900/50',
                 teams: 'from-blue-600/30 to-blue-900/60',
@@ -715,14 +715,14 @@ export default function IntegrationsPage() {
                 github: 'from-slate-500/30 to-slate-900/60',
               };
               const typeBorderColor: Record<string, string> = {
-                discord: '#6366f150',
+                discord: '#0284c750',
                 slack: '#22c55e50',
                 mattermost: '#60a5fa50',
                 teams: '#3b82f650',
                 telegram: '#0ea5e950',
                 pagerduty: '#10b98150',
                 opsgenie: '#fb923c50',
-                datadog: '#a855f750',
+                datadog: '#14b8a650',
                 grafana: '#f9731650',
                 linear: '#06b6d450',
                 webhook: '#64748b50',
@@ -731,16 +731,16 @@ export default function IntegrationsPage() {
                 github: '#94a3b850',
               };
               const typeIconBg: Record<string, string> = {
-                discord: 'rgba(99,102,241,0.2)',
+                discord: 'rgba(14,165,233,0.2)',
                 slack: 'rgba(34,197,94,0.2)',
                 mattermost: 'rgba(96,165,250,0.2)',
                 teams: 'rgba(59,130,246,0.2)',
                 telegram: 'rgba(14,165,233,0.2)',
                 pagerduty: 'rgba(16,185,129,0.2)',
                 opsgenie: 'rgba(251,146,60,0.2)',
-                datadog: 'rgba(168,85,247,0.2)',
+                datadog: 'rgba(20,184,166,0.2)',
                 grafana: 'rgba(249,115,22,0.2)',
-                linear: 'rgba(139,92,246,0.2)',
+                linear: 'rgba(6,182,212,0.2)',
                 webhook: 'rgba(100,116,139,0.2)',
                 smtp: 'rgba(249,115,22,0.2)',
                 jira: 'rgba(37,99,235,0.2)',
@@ -901,7 +901,7 @@ export default function IntegrationsPage() {
               </div>
 
               {/* Label + Webhook URL */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Rótulo</label>
                   <input className="input text-sm" value={editForm.label} onChange={e => setEditForm((f: any) => ({ ...f, label: e.target.value }))} />
@@ -920,8 +920,8 @@ export default function IntegrationsPage() {
                   <p className="text-xs font-semibold flex items-center gap-1.5" style={{ color: '#fb923c' }}>
                     <Mail className="w-3.5 h-3.5" /> Configuração SMTP
                   </p>
-                  <div className="grid grid-cols-3 gap-3">
-                    <div className="col-span-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div className="sm:col-span-2">
                       <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Host</label>
                       <input className="input text-xs" placeholder="smtp.gmail.com" value={editForm.smtp_config.host || ''}
                         onChange={e => setEditForm((f: any) => ({ ...f, smtp_config: { ...f.smtp_config, host: e.target.value } }))} />
@@ -932,7 +932,7 @@ export default function IntegrationsPage() {
                         onChange={e => setEditForm((f: any) => ({ ...f, smtp_config: { ...f.smtp_config, port: Number(e.target.value) } }))} />
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Usuário</label>
                       <input className="input text-xs" value={editForm.smtp_config.user || ''}
@@ -950,7 +950,7 @@ export default function IntegrationsPage() {
                       </div>
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Remetente (from)</label>
                       <input className="input text-xs" value={editForm.smtp_config.from || ''}
@@ -962,7 +962,7 @@ export default function IntegrationsPage() {
                         onChange={e => setEditForm((f: any) => ({ ...f, smtp_config: { ...f.smtp_config, to: e.target.value } }))} />
                     </div>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Prefixo do assunto</label>
                       <input className="input text-xs" value={editForm.smtp_config.subject_prefix || '[goState]'}

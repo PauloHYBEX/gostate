@@ -1,201 +1,347 @@
-import { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, NavLink, useNavigate } from 'react-router-dom';
-import { Users, Bot, Activity, LogOut, ScrollText, KeyRound, Menu, ChevronRight } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  NavLink,
+  useNavigate,
+} from 'react-router-dom';
+import {
+  LayoutDashboard,
+  Bot,
+  Box,
+  Users,
+  Sliders,
+  ScrollText,
+  KeyRound,
+  LogOut,
+  Menu,
+  ChevronRight,
+  X,
+  Sun,
+  Moon,
+  ExternalLink,
+} from 'lucide-react';
+import { MAIN_PORTAL_URL, AdminUser } from './api';
+import { disconnectSharedAdminSocket } from './lib/socket';
+import { useTheme } from './theme';
+import GoStateLogo from './components/GoStateLogo';
 import LoginPage from './pages/LoginPage';
-import AgentsPage from './pages/AgentsPage';
-import UsersPage from './pages/UsersPage';
 import DashboardPage from './pages/DashboardPage';
+import AgentsPage from './pages/AgentsPage';
+import ContainersPage from './pages/ContainersPage';
+import UsersPage from './pages/UsersPage';
+import ArtifactsPage from './pages/ArtifactsPage';
 import LogsPage from './pages/LogsPage';
 import ApiTokensPage from './pages/ApiTokensPage';
 
-function getUser() {
-  try { return JSON.parse(localStorage.getItem('admin_user') || 'null'); } catch { return null; }
+function getUser(): AdminUser | null {
+  try {
+    return JSON.parse(localStorage.getItem('admin_user') || 'null');
+  } catch {
+    return null;
+  }
 }
 
 function RequireAdmin({ children }: { children: React.ReactNode }) {
+  const token = localStorage.getItem('admin_token');
   const user = getUser();
-  if (!user || user.role !== 'admin') return <Navigate to="/" replace />;
+  if (!token || !user || user.role !== 'admin') {
+    return <Navigate to="/" replace />;
+  }
   return <>{children}</>;
 }
 
-function cn(...classes: (string | undefined | false | null)[]) {
+function cn(...classes: Array<string | undefined | false | null>) {
   return classes.filter(Boolean).join(' ');
 }
 
-// Admin specific SVG Icons (Matching frontend minimal style but using purple instead of blue/green)
-function IconDashboard({ active }: { active: boolean }) {
-  const c = active ? '#8b5cf6' : 'currentColor';
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-      <rect x="1" y="1" width="6" height="6" rx="1.5" fill={c} opacity={active ? 1 : 0.5} />
-      <rect x="9" y="1" width="6" height="6" rx="1.5" fill={c} opacity={active ? 0.6 : 0.3} />
-      <rect x="1" y="9" width="6" height="6" rx="1.5" fill={c} opacity={active ? 0.6 : 0.3} />
-      <rect x="9" y="9" width="6" height="6" rx="1.5" fill={c} opacity={active ? 1 : 0.5} />
-    </svg>
-  );
-}
-
-function IconAgents({ active }: { active: boolean }) {
-  const c = active ? '#8b5cf6' : 'currentColor';
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-      <rect x="2.5" y="3.5" width="11" height="7" rx="1.5" stroke={c} strokeWidth="1.3" opacity={active ? 0.6 : 0.35} />
-      <rect x="4.5" y="5.5" width="3" height="3" rx="0.8" fill={c} opacity={active ? 0.8 : 0.45} />
-      <rect x="9" y="6" width="2.5" height="1" rx="0.5" fill={c} opacity={active ? 0.5 : 0.3} />
-      <rect x="9" y="8" width="1.5" height="1" rx="0.5" fill={c} opacity={active ? 0.4 : 0.25} />
-      <path d="M5.5 10.5v2M8 10.5v2M10.5 10.5v2" stroke={c} strokeWidth="1.2" strokeLinecap="round" opacity={active ? 0.5 : 0.3} />
-      <path d="M4 12.5h8" stroke={c} strokeWidth="1.2" strokeLinecap="round" opacity={active ? 0.4 : 0.25} />
-    </svg>
-  );
-}
-
-function IconUsers({ active }: { active: boolean }) {
-  const c = active ? '#8b5cf6' : 'currentColor';
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-      <circle cx="6" cy="5.5" r="2.5" fill={c} opacity={active ? 0.8 : 0.45} />
-      <path d="M1.5 13c0-2.5 2-4 4.5-4s4.5 1.5 4.5 4" stroke={c} strokeWidth="1.3" strokeLinecap="round" opacity={active ? 0.7 : 0.4} />
-      <circle cx="11.5" cy="5.5" r="1.8" fill={c} opacity={active ? 0.5 : 0.3} />
-      <path d="M13 13c0-1.8-1-3-2.5-3.5" stroke={c} strokeWidth="1.3" strokeLinecap="round" opacity={active ? 0.5 : 0.3} />
-    </svg>
-  );
-}
-
-function IconLogs({ active }: { active: boolean }) {
-  const c = active ? '#8b5cf6' : 'currentColor';
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-      <path d="M8 2L3 4v4c0 3 2.5 5 5 6 2.5-1 5-3 5-6V4L8 2z" stroke={c} strokeWidth="1.3" strokeLinejoin="round" opacity={active ? 0.85 : 0.45} />
-      <path d="M5.5 8l2 2 3-3" stroke={c} strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" opacity={active ? 0.9 : 0.5} />
-    </svg>
-  );
-}
-
-function IconApiTokens({ active }: { active: boolean }) {
-  const c = active ? '#8b5cf6' : 'currentColor';
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-      <circle cx="10" cy="6" r="3.5" stroke={c} strokeWidth="1.3" opacity={active ? 0.8 : 0.4} />
-      <path d="M7.5 8.5L2.5 13.5v-2h-1v-2h1.5l1.5-1.5" stroke={c} strokeWidth="1.3" strokeLinejoin="round" opacity={active ? 0.9 : 0.5} />
-      <circle cx="10.5" cy="5.5" r="0.5" fill={c} opacity={active ? 1 : 0.6} />
-    </svg>
-  );
-}
+const NAV_ITEMS = [
+  { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+  { to: '/agents', icon: Bot, label: 'Agentes & Frota' },
+  { to: '/containers', icon: Box, label: 'Containers & Efêmeros' },
+  { to: '/users', icon: Users, label: 'Usuários' },
+  { to: '/artifacts', icon: Sliders, label: 'Operações & Config' },
+  { to: '/logs', icon: ScrollText, label: 'Auditoria' },
+  { to: '/api-tokens', icon: KeyRound, label: 'API Tokens' },
+];
 
 function Layout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
   const user = getUser();
-  const [collapsed, setCollapsed] = useState(false);
+  const { theme, toggleTheme } = useTheme();
+  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const openMenuBtnRef = useRef<HTMLButtonElement>(null);
+  const closeMenuBtnRef = useRef<HTMLButtonElement>(null);
+
+  const collapsed = desktopCollapsed && !mobileOpen;
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    closeMenuBtnRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMobileOpen(false);
+        openMenuBtnRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileOpen]);
 
   const handleLogout = () => {
+    disconnectSharedAdminSocket();
     localStorage.removeItem('admin_token');
     localStorage.removeItem('admin_user');
     navigate('/');
   };
 
-  const nav = [
-    { to: '/dashboard', Icon: IconDashboard, label: 'Dashboard' },
-    { to: '/agents', Icon: IconAgents, label: 'Agentes' },
-    { to: '/users', Icon: IconUsers, label: 'Usuários' },
-    { to: '/logs', Icon: IconLogs, label: 'Logs' },
-    { to: '/api-tokens', Icon: IconApiTokens, label: 'API Tokens' },
-  ];
-
   return (
-    <div className="flex h-screen overflow-hidden" style={{ background: '#0a0d14' }}>
-      <aside 
+    <div
+      className="flex h-dvh overflow-hidden"
+      style={{ background: 'var(--bg)', color: 'var(--text)' }}
+    >
+      {/* Mobile backdrop */}
+      {mobileOpen && (
+        <div
+          aria-hidden="true"
+          className="fixed inset-0 z-20 bg-slate-950/60 md:hidden"
+          onClick={() => setMobileOpen(false)}
+        />
+      )}
+
+      {/* Sidebar */}
+      <aside
+        id="admin-primary-nav"
+        aria-label="Navegação administrativa"
         className={cn(
-          'flex flex-col h-full border-r transition-all duration-300 ease-in-out flex-shrink-0',
-          collapsed ? 'w-14' : 'w-56'
-        )} 
-        style={{ background: '#0d1117', borderColor: '#1e2a3a' }}
+          'fixed inset-y-0 left-0 z-30 flex h-full flex-shrink-0 flex-col border-r transition-all duration-200 ease-out motion-reduce:transition-none md:relative',
+          mobileOpen ? 'flex' : 'hidden md:flex',
+          collapsed ? 'w-14' : 'w-60'
+        )}
+        style={{ background: 'var(--surface-1)', borderColor: 'var(--border)' }}
       >
-        <div className={cn('flex items-center h-14 border-b flex-shrink-0 px-3', collapsed ? 'justify-center' : 'gap-2')} style={{ borderColor: '#1e2a3a' }}>
-          <svg viewBox="0 0 64 64" width="32" height="32" className="flex-shrink-0" xmlns="http://www.w3.org/2000/svg">
-            <defs>
-              <linearGradient id="adm-g" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#c4b5fd"/>
-                <stop offset="100%" stopColor="#8b5cf6"/>
-              </linearGradient>
-              <linearGradient id="adm-s" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#c4b5fd"/>
-                <stop offset="100%" stopColor="#8b5cf6"/>
-              </linearGradient>
-            </defs>
-            <rect width="64" height="64" rx="13" fill="#0b1120"/>
-            <rect x="13" y="13" width="38" height="38" rx="11" fill="none" stroke="url(#adm-g)" strokeWidth="3.5"/>
-            <rect x="20" y="22" width="24" height="5" rx="2.5" fill="url(#adm-s)" opacity="0.95"/>
-            <rect x="20" y="30" width="18" height="5" rx="2.5" fill="url(#adm-s)" opacity="0.78"/>
-            <rect x="20" y="38" width="12" height="5" rx="2.5" fill="url(#adm-s)" opacity="0.58"/>
-          </svg>
+        {/* Brand bar */}
+        <div
+          className={cn(
+            'flex h-14 flex-shrink-0 items-center border-b px-3',
+            collapsed ? 'justify-center' : 'gap-2.5'
+          )}
+          style={{ borderColor: 'var(--border)' }}
+        >
+          {!collapsed && <GoStateLogo size={28} className="shrink-0" />}
           {!collapsed && (
-            <div className="flex-1 min-w-0 truncate">
-              <span className="text-base tracking-tight text-white block leading-none">
+            <div className="min-w-0 flex-1">
+              <span className="block truncate text-[15px] tracking-tight" style={{ color: 'var(--text)' }}>
                 go<span className="font-bold">State</span>
               </span>
-              <span className="text-[10px] font-medium leading-none mt-0.5 tracking-wider uppercase text-purple-400">Admin</span>
+              <span
+                className="block text-[10px] font-semibold uppercase tracking-wider leading-none"
+                style={{ color: 'var(--primary)' }}
+              >
+                Admin
+              </span>
             </div>
           )}
+
           <button
-            onClick={() => setCollapsed(!collapsed)}
-            className="p-1 rounded transition-colors hover:bg-white/5 flex-shrink-0 text-slate-500 hover:text-slate-300"
+            ref={closeMenuBtnRef}
+            type="button"
+            aria-label="Fechar menu"
+            onClick={() => {
+              setMobileOpen(false);
+              openMenuBtnRef.current?.focus();
+            }}
+            className="btn-ghost !p-1.5 md:hidden"
           >
-            {collapsed ? <ChevronRight className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            <X className="h-5 w-5" aria-hidden="true" />
+          </button>
+
+          <button
+            type="button"
+            aria-label={collapsed ? 'Expandir barra lateral' : 'Recolher barra lateral'}
+            aria-expanded={!collapsed}
+            onClick={() => setDesktopCollapsed((v) => !v)}
+            className="hidden md:inline-flex items-center justify-center rounded-md p-1.5 transition-colors hover:bg-[var(--surface-3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+            style={{ color: 'var(--text-muted)' }}
+          >
+            {collapsed ? (
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Menu className="h-4 w-4" aria-hidden="true" />
+            )}
           </button>
         </div>
 
-        <nav className="flex-1 p-2 space-y-0.5 overflow-y-auto">
-          {nav.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) =>
-                cn(
-                  'flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition-all duration-150 group',
-                  collapsed && 'justify-center px-0',
-                  !isActive && 'hover:bg-white/5'
-                )
-              }
-              style={({ isActive }) => isActive 
-                ? { background: 'rgba(139,92,246,0.15)', color: '#a78bfa', fontWeight: 500 } 
-                : { color: '#94a3b8' }
-              }
-              title={collapsed ? item.label : undefined}
-            >
-              {({ isActive }) => (
-                <>
-                  <span className="flex-shrink-0"><item.Icon active={isActive} /></span>
-                  {!collapsed && <span>{item.label}</span>}
-                </>
-              )}
-            </NavLink>
-          ))}
+        {/* Navigation links */}
+        <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-3">
+          {!collapsed && (
+            <p className="eyebrow px-2.5 pb-1">
+              Administração
+            </p>
+          )}
+          {NAV_ITEMS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                aria-label={item.label}
+                title={collapsed ? item.label : undefined}
+                onClick={() => setMobileOpen(false)}
+                className={({ isActive }) =>
+                  cn(
+                    'flex items-center gap-2.5 rounded-lg py-2 text-[13px] transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]',
+                    collapsed ? 'justify-center px-0' : 'px-3',
+                    !isActive && 'hover:bg-[var(--surface-3)] hover:text-[var(--text)]'
+                  )
+                }
+                style={({ isActive }) =>
+                  isActive
+                    ? {
+                        background: 'var(--sidebar-active-bg)',
+                        color: 'var(--sidebar-active-text)',
+                        fontWeight: 600,
+                      }
+                    : { color: 'var(--text-muted)' }
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <Icon
+                      className="h-4 w-4 shrink-0"
+                      style={{ color: isActive ? 'var(--primary)' : 'currentColor' }}
+                      aria-hidden="true"
+                    />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </>
+                )}
+              </NavLink>
+            );
+          })}
         </nav>
 
-        <div className="p-2 border-t" style={{ borderColor: '#1e2a3a' }}>
+        {/* Footer: Portal link, User card, Theme toggle, Logout */}
+        <div className="space-y-1.5 border-t p-2.5" style={{ borderColor: 'var(--border)' }}>
+          <a
+            href={MAIN_PORTAL_URL}
+            title={collapsed ? 'Ir para Portal Principal' : undefined}
+            aria-label="Ir para Portal Principal"
+            className={cn(
+              'flex items-center gap-2.5 rounded-lg py-2 text-[13px] font-medium transition-colors hover:bg-[var(--surface-3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]',
+              collapsed ? 'mx-auto h-10 w-10 justify-center px-0' : 'w-full px-3'
+            )}
+            style={{ color: 'var(--primary)' }}
+          >
+            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {!collapsed && <span className="truncate">Portal Principal</span>}
+          </a>
+
           {!collapsed && (
-            <div className="px-3 py-2 mb-1">
-              <p className="text-xs font-semibold text-white truncate">{user?.name || 'Admin'}</p>
-              <p className="text-xs text-slate-500 truncate">{user?.email}</p>
+            <div className="rounded-lg px-2.5 py-2" style={{ background: 'var(--surface-2)' }}>
+              <p className="truncate text-xs font-semibold" style={{ color: 'var(--text)' }}>
+                {user?.name || 'Administrador'}
+              </p>
+              <p className="mt-0.5 truncate font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                {user?.email}
+              </p>
             </div>
           )}
+
           <button
-            onClick={handleLogout}
+            type="button"
+            onClick={toggleTheme}
+            title={theme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
+            aria-label={theme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
             className={cn(
-              'flex items-center gap-2 rounded-lg text-sm text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-all py-2',
-              collapsed ? 'justify-center w-10 h-10 mx-auto px-0' : 'w-full px-3'
+              'flex items-center gap-2.5 rounded-lg py-2 text-[13px] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]',
+              collapsed ? 'mx-auto h-10 w-10 justify-center px-0' : 'w-full px-3'
             )}
-            title="Sair"
+            style={{ color: 'var(--text-muted)' }}
           >
-            <LogOut className="w-4 h-4 flex-shrink-0" />
+            {theme === 'dark' ? (
+              <Sun className="h-4 w-4 shrink-0" style={{ color: 'var(--warning)' }} aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4 shrink-0" style={{ color: 'var(--primary)' }} aria-hidden="true" />
+            )}
+            {!collapsed && <span>{theme === 'dark' ? 'Tema Claro' : 'Tema Escuro'}</span>}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            title="Sair"
+            aria-label="Sair do painel administrativo"
+            className={cn(
+              'flex items-center gap-2.5 rounded-lg py-2 text-[13px] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--error)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--error)]',
+              collapsed ? 'mx-auto h-10 w-10 justify-center px-0' : 'w-full px-3'
+            )}
+            style={{ color: 'var(--text-muted)' }}
+          >
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
             {!collapsed && <span>Sair</span>}
           </button>
         </div>
       </aside>
 
-      <main className="flex-1 overflow-y-auto page-transition" style={{ background: '#0a0d14' }}>
-        {children}
-      </main>
+      {/* Main Content */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* Mobile Top Bar */}
+        <header
+          className="flex h-14 shrink-0 items-center justify-between gap-3 border-b px-3 md:hidden"
+          style={{ background: 'var(--surface-1)', borderColor: 'var(--border)' }}
+        >
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              ref={openMenuBtnRef}
+              type="button"
+              aria-label="Abrir menu"
+              aria-controls="admin-primary-nav"
+              aria-expanded={mobileOpen}
+              onClick={() => setMobileOpen(true)}
+              className="btn-ghost !p-2"
+            >
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </button>
+            <GoStateLogo size={26} className="shrink-0" />
+            <span className="truncate text-sm font-semibold" style={{ color: 'var(--text)' }}>
+              goState <span style={{ color: 'var(--primary)' }}>Admin</span>
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Tema Claro' : 'Tema Escuro'}
+              className="btn-ghost !p-2"
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-4 w-4" style={{ color: 'var(--warning)' }} aria-hidden="true" />
+              ) : (
+                <Moon className="h-4 w-4" style={{ color: 'var(--primary)' }} aria-hidden="true" />
+              )}
+            </button>
+            <a
+              href={MAIN_PORTAL_URL}
+              aria-label="Ir para Portal Principal"
+              className="btn-ghost !p-2"
+              style={{ color: 'var(--primary)' }}
+            >
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            </a>
+          </div>
+        </header>
+
+        <main
+          className="min-w-0 flex-1 overflow-y-auto page-transition"
+          style={{ background: 'var(--bg)' }}
+        >
+          {children}
+        </main>
+      </div>
     </div>
   );
 }
@@ -214,13 +360,85 @@ export default function App() {
       <Routes>
         <Route
           path="/"
-          element={token ? <Navigate to="/dashboard" replace /> : <LoginPage onLogin={() => setToken(localStorage.getItem('admin_token'))} />}
+          element={
+            token && getUser()?.role === 'admin' ? (
+              <Navigate to="/dashboard" replace />
+            ) : (
+              <LoginPage onLogin={() => setToken(localStorage.getItem('admin_token'))} />
+            )
+          }
         />
-        <Route path="/dashboard" element={<RequireAdmin><Layout><DashboardPage /></Layout></RequireAdmin>} />
-        <Route path="/agents" element={<RequireAdmin><Layout><AgentsPage /></Layout></RequireAdmin>} />
-        <Route path="/users" element={<RequireAdmin><Layout><UsersPage /></Layout></RequireAdmin>} />
-        <Route path="/logs" element={<RequireAdmin><Layout><LogsPage /></Layout></RequireAdmin>} />
-        <Route path="/api-tokens" element={<RequireAdmin><Layout><ApiTokensPage /></Layout></RequireAdmin>} />
+        <Route
+          path="/dashboard"
+          element={
+            <RequireAdmin>
+              <Layout>
+                <DashboardPage />
+              </Layout>
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/agents"
+          element={
+            <RequireAdmin>
+              <Layout>
+                <AgentsPage />
+              </Layout>
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/containers"
+          element={
+            <RequireAdmin>
+              <Layout>
+                <ContainersPage />
+              </Layout>
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/users"
+          element={
+            <RequireAdmin>
+              <Layout>
+                <UsersPage />
+              </Layout>
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/artifacts"
+          element={
+            <RequireAdmin>
+              <Layout>
+                <ArtifactsPage />
+              </Layout>
+            </RequireAdmin>
+          }
+        />
+        <Route path="/operations" element={<Navigate to="/artifacts" replace />} />
+        <Route
+          path="/logs"
+          element={
+            <RequireAdmin>
+              <Layout>
+                <LogsPage />
+              </Layout>
+            </RequireAdmin>
+          }
+        />
+        <Route
+          path="/api-tokens"
+          element={
+            <RequireAdmin>
+              <Layout>
+                <ApiTokensPage />
+              </Layout>
+            </RequireAdmin>
+          }
+        />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

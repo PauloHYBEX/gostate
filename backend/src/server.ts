@@ -3,6 +3,9 @@ import { createApp } from './app';
 import { initSocket, getIo } from './realtime/gateway';
 import { startCronRunner } from './scheduler/cron-runner';
 import { getDb } from './db/schema';
+import { getPlatformSettings } from './platform/env-config';
+import { resolveQaWorkspacePath, syncQaWorkspace } from './modules/qa-hub/qa-sync.service';
+import { startEphemeralReaper } from './modules/container-runtime/ephemeral-orchestrator';
 
 const PORT = parseInt(process.env.PORT || '4000', 10);
 
@@ -133,6 +136,21 @@ server.listen(PORT, () => {
   startAgentHeartbeatSweep();
   startExecutionWatchdog();
   startDataCleanupTask();
+  startEphemeralReaper(getDb, getIo, 30000);
+  try {
+    const db = getDb();
+    const settings = getPlatformSettings(db);
+    if (settings.auto_sync_qa) {
+      const specsCount = (db.prepare('SELECT COUNT(*) AS n FROM qa_hub_specs').get() as any)?.n ?? 0;
+      const qaPath = resolveQaWorkspacePath(db);
+      if (specsCount === 0 && qaPath) {
+        const res = syncQaWorkspace(db, { workspacePath: qaPath });
+        console.log(`[goState Backend] AUTO_SYNC_QA concluído: ${res.specs} specs, ${res.runs} runs, ${res.evidences} evidências`);
+      }
+    }
+  } catch (err: any) {
+    console.warn('[goState Backend] AUTO_SYNC_QA ignorado:', err?.message || err);
+  }
 });
 
 server.on('error', (err) => {

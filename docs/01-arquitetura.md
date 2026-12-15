@@ -21,7 +21,7 @@ O goState é composto por quatro serviços independentes que se comunicam via HT
              │ Socket.IO (exec:dispatch / agent:heartbeat)
              ▼
 ┌──────────────────────────────────────────────────────────┐
-│                   AGENTE  (Docker)                       │
+│                   AGENTE  (Kiri)                       │
 │   Node.js + Playwright Test Runner                       │
 │   Recebe execuções, roda testes, devolve status/logs     │
 └──────────────────────────────────────────────────────────┘
@@ -50,7 +50,7 @@ O goState é composto por quatro serviços independentes que se comunicam via HT
 ### Agente
 - **Runtime:** Node.js 20
 - **Testes:** `@playwright/test`
-- **Deploy:** Docker (imagem baseada em `node:20-slim`)
+- **Deploy:** Kiri (imagem OCI baseada em `node:20-slim`, com Chromium instalado)
 
 ## Fluxo de Dados — Criação e Execução de Teste
 
@@ -105,3 +105,9 @@ gostate/
 │   └── src/agent.ts
 └── docs/             # Esta documentação
 ```
+
+## Avaliação atual
+
+Arquitetura viável para uma instância interna. Backend é o único escritor SQLite; agentes executam fora dele. O compilador determinístico em `backend/src/shared/test-compiler.ts` gera scripts para listas e Canvas, resolve variáveis no agente e inclui expectativas de API. A fila do agente é em memória e não oferece garantias de entrega de uma fila durável. Não executar múltiplos backends sobre este SQLite.
+
+O arquivo de banco fica em `backend/data/gostate.db` no desenvolvimento e `/app/data/gostate.db` no container. A retenção de artefatos é configurável; a limpeza de colunas pesadas de execuções e auditoria ainda usa prazos fixos no servidor.

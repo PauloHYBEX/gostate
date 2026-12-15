@@ -1,3 +1,5 @@
+> Plano histórico de maio/2026. Não é o parecer atual; consulte REVISAO-2026-12-08.md.
+
 # Plano de Análise de Segurança — goState
 
 **Data:** 2026-05-18

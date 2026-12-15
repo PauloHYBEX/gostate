@@ -1,0 +1,24 @@
+{
+  "mode": "simulação",
+  "executionId": "9d0875c9-9c7b-46aa-a68e-4c8e05eddc1f",
+  "status": "passed",
+  "scenarios": [
+    {
+      "id": "2127-CT01",
+      "status": "passed"
+    },
+    {
+      "id": "2127-CT02",
+      "status": "passed"
+    },
+    {
+      "id": "2127-CT03",
+      "status": "passed"
+    },
+    {
+      "id": "2127-CT04",
+      "status": "passed"
+    }
+  ],
+  "artifactCount": 5
+}

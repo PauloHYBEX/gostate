@@ -24,17 +24,23 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const timers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   const dismiss = useCallback((id: string) => {
-    setToasts(prev => prev.filter(t => t.id !== id));
+    setToasts((prev) => prev.filter((t) => t.id !== id));
     const t = timers.current.get(id);
-    if (t) { clearTimeout(t); timers.current.delete(id); }
+    if (t) {
+      clearTimeout(t);
+      timers.current.delete(id);
+    }
   }, []);
 
-  const toast = useCallback((type: ToastType, message: string) => {
-    const id = Math.random().toString(36).slice(2);
-    setToasts(prev => [...prev.slice(-4), { id, type, message }]);
-    const t = setTimeout(() => dismiss(id), 4000);
-    timers.current.set(id, t);
-  }, [dismiss]);
+  const toast = useCallback(
+    (type: ToastType, message: string) => {
+      const id = Math.random().toString(36).slice(2);
+      setToasts((prev) => [...prev.slice(-4), { id, type, message }]);
+      const t = setTimeout(() => dismiss(id), 4000);
+      timers.current.set(id, t);
+    },
+    [dismiss]
+  );
 
   const ctx: ToastCtx = {
     toast,
@@ -45,36 +51,47 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   };
 
   const ICONS = {
-    success: <CheckCircle2 className="w-4 h-4 text-green-400 flex-shrink-0" />,
-    error: <XCircle className="w-4 h-4 text-red-400 flex-shrink-0" />,
-    warning: <AlertCircle className="w-4 h-4 text-yellow-400 flex-shrink-0" />,
-    info: <Info className="w-4 h-4 text-blue-400 flex-shrink-0" />,
+    success: <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--success)' }} aria-hidden="true" />,
+    error: <XCircle className="w-4 h-4 shrink-0" style={{ color: 'var(--error)' }} aria-hidden="true" />,
+    warning: <AlertCircle className="w-4 h-4 shrink-0" style={{ color: 'var(--warning)' }} aria-hidden="true" />,
+    info: <Info className="w-4 h-4 shrink-0" style={{ color: 'var(--primary)' }} aria-hidden="true" />,
   };
 
-  const COLORS = {
-    success: 'border-green-500/30 bg-green-500/5',
-    error: 'border-red-500/30 bg-red-500/5',
-    warning: 'border-yellow-500/30 bg-yellow-500/5',
-    info: 'border-blue-500/30 bg-blue-500/5',
+  const ACCENTS = {
+    success: 'var(--success)',
+    error: 'var(--error)',
+    warning: 'var(--warning)',
+    info: 'var(--primary)',
   };
 
   return (
     <ToastContext.Provider value={ctx}>
       {children}
-      <div className="fixed bottom-5 right-5 z-[9999] flex flex-col gap-2 pointer-events-none" style={{ maxWidth: 360 }}>
-        {toasts.map(t => (
+      <div
+        role="status"
+        aria-live="polite"
+        className="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none max-w-[calc(100vw-2rem)] sm:max-w-[360px]"
+      >
+        {toasts.map((t) => (
           <div
             key={t.id}
-            className={`flex items-center gap-3 px-4 py-3 rounded-xl border shadow-xl pointer-events-auto animate-in fade-in slide-in-from-bottom-2 duration-200 ${COLORS[t.type]}`}
-            style={{ background: 'var(--surface-2)', backdropFilter: 'blur(12px)' }}
+            className="flex items-center gap-3 px-4 py-3 rounded-xl border shadow-card pointer-events-auto"
+            style={{
+              background: 'var(--surface-1)',
+              borderColor: `color-mix(in srgb, ${ACCENTS[t.type]} 45%, var(--border))`,
+              color: 'var(--text)',
+            }}
           >
             {ICONS[t.type]}
-            <p className="text-sm text-slate-200 flex-1">{t.message}</p>
+            <p className="text-sm flex-1 leading-snug">{t.message}</p>
             <button
-              className="p-0.5 rounded hover:bg-white/10 text-slate-500 hover:text-white transition-colors flex-shrink-0"
+              type="button"
+              aria-label="Fechar notificação"
+              className="p-1 rounded-md hover:bg-[var(--surface-3)] transition-colors flex-shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+              style={{ color: 'var(--text-muted)' }}
               onClick={() => dismiss(t.id)}
             >
-              <X className="w-3.5 h-3.5" />
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
           </div>
         ))}

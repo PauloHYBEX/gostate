@@ -1,941 +1,1225 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Bot, Plus, Trash2, RefreshCw, Copy, CheckCircle2, Loader2, Wifi, WifiOff, AlertTriangle, Settings2, Terminal, Activity, Cloud, Monitor, Server, Package, ChevronRight, ChevronLeft, Rocket, X, PlugZap } from 'lucide-react';
-import { agentsApi } from '../api';
+import {
+  Bot,
+  Plus,
+  Trash2,
+  RefreshCw,
+  Copy,
+  CheckCircle2,
+  Loader2,
+  Wifi,
+  WifiOff,
+  AlertTriangle,
+  Terminal,
+  Activity,
+  Monitor,
+  Server,
+  Package,
+  Cpu,
+  Pencil,
+  Check,
+  X,
+  PauseCircle,
+  PlayCircle,
+  KeyRound,
+  PlugZap,
+  Box,
+} from 'lucide-react';
+import {
+  agentsApi,
+  AgentRecord,
+  HostType,
+  ProvisionCommands,
+} from '../api';
+import { useThrottledQueryInvalidation } from '../lib/socket';
+import { ToastBanner, ToastState } from '../components/Toast';
+
+type WizardTab = 'kiri' | 'docker' | 'vps' | 'node';
+
+const HOST_PROFILES: {
+  id: WizardTab;
+  title: string;
+  subtitle: string;
+  badge: string;
+  icon: typeof Monitor;
+}[] = [
+  {
+    id: 'kiri',
+    title: 'Kiri (Windows / Local)',
+    subtitle: 'Ideal para rodar no próprio computador Windows com PowerShell.',
+    badge: 'Local',
+    icon: Monitor,
+  },
+  {
+    id: 'docker',
+    title: 'Docker / Compose',
+    subtitle: 'Container isolado com browsers Playwright prontos para uso.',
+    badge: 'Container',
+    icon: Package,
+  },
+  {
+    id: 'vps',
+    title: 'VPS Linux Remota',
+    subtitle: 'Servidor dedicado Ubuntu/Debian via bash + serviço systemd.',
+    badge: 'Cloud / SSH',
+    icon: Server,
+  },
+  {
+    id: 'node',
+    title: 'Node.js Nativo',
+    subtitle: 'Execução direta via Node 20+ em Linux, macOS ou Windows.',
+    badge: 'Nativo',
+    icon: Terminal,
+  },
+];
+
+const BROWSER_OPTIONS = [
+  { id: 'chromium', label: 'Chromium' },
+  { id: 'firefox', label: 'Firefox' },
+  { id: 'webkit', label: 'WebKit (Safari)' },
+];
 
 function formatDate(d: string | null | undefined) {
   if (!d) return '—';
   const normalized = d.includes('T') ? d : d.replace(' ', 'T') + 'Z';
   try {
-    return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(normalized));
-  } catch { return d; }
+    return new Intl.DateTimeFormat('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).format(new Date(normalized));
+  } catch {
+    return d;
+  }
 }
 
 function timeSince(d: string | null | undefined) {
-  if (!d) return null;
+  if (!d) return 'nunca conectado';
   const normalized = d.includes('T') ? d : d.replace(' ', 'T') + 'Z';
-  const diff = Math.round((Date.now() - new Date(normalized).getTime()) / 1000);
+  const diff = Math.max(0, Math.round((Date.now() - new Date(normalized).getTime()) / 1000));
   if (diff < 60) return `${diff}s atrás`;
   if (diff < 3600) return `${Math.floor(diff / 60)}min atrás`;
-  return `${Math.floor(diff / 3600)}h atrás`;
+  if (diff < 86400) return `${Math.floor(diff / 3600)}h atrás`;
+  return `${Math.floor(diff / 86400)}d atrás`;
 }
 
-type DeployConfig = {
-  backend_url?: string;
-  docker_image?: string;
-  node_env?: string;
-  extra_env?: string;
-  notes?: string;
-  max_concurrent?: number;
-};
+function defaultBackendUrlFor(hostType: HostType): string {
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const isLocal = origin.includes('localhost') || origin.includes('127.0.0.1');
+  if (hostType === 'docker') {
+    return isLocal ? 'http://host.docker.internal:4000' : origin || 'http://host.docker.internal:4000';
+  }
+  if (hostType === 'vps') {
+    return isLocal ? 'http://SEU_IP_OU_DOMINIO:4000' : origin;
+  }
+  return isLocal ? 'http://localhost:4000' : origin;
+}
 
-type InstallCommands = {
-  docker_bash: string;
-  docker_powershell: string;
-  npm_powershell: string;
-  npm_bash: string;
-  docker_compose: string;
-};
+function buildFallbackCommands(
+  agent: AgentRecord,
+  token: string,
+  backendUrl: string
+): ProvisionCommands {
+  const slug = (agent.name || 'agent').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const maxC = agent.max_concurrent || 3;
+  const dockerUrl = backendUrl
+    .replace('localhost', 'host.docker.internal')
+    .replace('127.0.0.1', 'host.docker.internal');
 
-type EnvType = 'docker-linux' | 'docker-windows' | 'npm-linux' | 'npm-windows' | 'compose';
+  return {
+    kiri_powershell: `cd agent\n$env:AGENT_TOKEN="${token}"\n$env:BACKEND_URL="${backendUrl}"\n$env:AGENT_MAX_CONCURRENT="${maxC}"\n$env:AGENT_HOST_TYPE="kiri"\nnpm.cmd run start`,
+    docker_compose: `services:\n  agent-${slug}:\n    build: ./agent\n    restart: unless-stopped\n    environment:\n      AGENT_TOKEN: ${token}\n      BACKEND_URL: ${dockerUrl}\n      AGENT_MAX_CONCURRENT: ${maxC}\n      AGENT_HOST_TYPE: docker\n    extra_hosts:\n      - "host.docker.internal:host-gateway"`,
+    docker_bash: `docker build -t gostate-agent-${slug} ./agent && \\\ndocker run -d --name agent-${slug} --restart unless-stopped \\\n  --add-host=host.docker.internal:host-gateway \\\n  -e AGENT_TOKEN="${token}" \\\n  -e BACKEND_URL="${dockerUrl}" \\\n  -e AGENT_MAX_CONCURRENT="${maxC}" \\\n  gostate-agent-${slug}`,
+    docker_powershell: `docker build -t gostate-agent-${slug} ./agent; \`\ndocker run -d --name agent-${slug} --restart unless-stopped \`\n  --add-host=host.docker.internal:host-gateway \`\n  -e "AGENT_TOKEN=${token}" \`\n  -e "BACKEND_URL=${dockerUrl}" \`\n  -e "AGENT_MAX_CONCURRENT=${maxC}" \`\n  gostate-agent-${slug}`,
+    vps_bash: `curl -fsSL https://get.docker.com | sh\ngit clone <REPO_URL> gostate && cd gostate/agent\ndocker build -t gostate-agent-${slug} .\ndocker run -d --name agent-${slug} --restart unless-stopped \\\n  -e AGENT_TOKEN="${token}" \\\n  -e BACKEND_URL="${backendUrl}" \\\n  -e AGENT_MAX_CONCURRENT="${maxC}" \\\n  -e AGENT_HOST_TYPE=vps \\\n  gostate-agent-${slug}`,
+    vps_systemd: `[Unit]\nDescription=goState Agent (${agent.name})\nAfter=network.target\n\n[Service]\nType=simple\nWorkingDirectory=/opt/gostate/agent\nEnvironment=AGENT_TOKEN=${token}\nEnvironment=BACKEND_URL=${backendUrl}\nEnvironment=AGENT_MAX_CONCURRENT=${maxC}\nEnvironment=AGENT_HOST_TYPE=vps\nExecStart=/usr/bin/npm run start\nRestart=always\nRestartSec=5\n\n[Install]\nWantedBy=multi-user.target`,
+    node_bash: `cd agent\nAGENT_TOKEN="${token}" BACKEND_URL="${backendUrl}" AGENT_MAX_CONCURRENT="${maxC}" npm run start`,
+    node_powershell: `cd agent\n$env:AGENT_TOKEN="${token}"; $env:BACKEND_URL="${backendUrl}"; $env:AGENT_MAX_CONCURRENT="${maxC}"; npm.cmd run start`,
+  };
+}
 
-const ENV_OPTIONS: { id: EnvType; icon: React.ReactNode; title: string; subtitle: string; cmd: keyof InstallCommands }[] = [
-  { id: 'docker-linux',   icon: <Server  className="w-5 h-5" />, title: 'Docker — Linux / VPS / Cloud', subtitle: 'Ubuntu, Debian, EC2, DigitalOcean, Railway, Render…', cmd: 'docker_bash' },
-  { id: 'docker-windows', icon: <Monitor className="w-5 h-5" />, title: 'Docker — Windows',              subtitle: 'Docker Desktop no Windows + PowerShell',          cmd: 'docker_powershell' },
-  { id: 'compose',        icon: <Package className="w-5 h-5" />, title: 'Docker Compose',                subtitle: 'Salve como docker-compose.yml e rode up -d',     cmd: 'docker_compose' },
-  { id: 'npm-linux',      icon: <Terminal className="w-5 h-5" />, title: 'NPM direto — Linux / Mac',      subtitle: 'Node.js já instalado, sem Docker',               cmd: 'npm_bash' },
-  { id: 'npm-windows',    icon: <Terminal className="w-5 h-5" />, title: 'NPM direto — Windows',          subtitle: 'Node.js já instalado, PowerShell',               cmd: 'npm_powershell' },
-];
+function ProvisionWizardModal({
+  initialResult,
+  liveAgents,
+  onClose,
+  onProvisioned,
+}: {
+  initialResult?: {
+    agent: AgentRecord;
+    token: string;
+    commands?: ProvisionCommands;
+    backendUrl?: string;
+  } | null;
+  liveAgents: AgentRecord[];
+  onClose: () => void;
+  onProvisioned: () => void;
+}) {
+  const [step, setStep] = useState<'configure' | 'connect'>(initialResult ? 'connect' : 'configure');
+  const [name, setName] = useState('');
+  const [hostType, setHostType] = useState<HostType>('kiri');
+  const [maxConcurrent, setMaxConcurrent] = useState(3);
+  const [browsers, setBrowsers] = useState<string[]>(['chromium']);
+  const [backendUrl, setBackendUrl] = useState(() => defaultBackendUrlFor('kiri'));
+  const [error, setError] = useState('');
 
-type DeployTarget = 'local' | 'aws-ec2' | 'vps' | 'docker-remote' | 'cloud-paas';
+  const [provisioned, setProvisioned] = useState<{
+    agent: AgentRecord;
+    token: string;
+    commands: ProvisionCommands;
+  } | null>(() => {
+    if (!initialResult) return null;
+    const cmds =
+      initialResult.commands ||
+      buildFallbackCommands(
+        initialResult.agent,
+        initialResult.token,
+        initialResult.backendUrl || defaultBackendUrlFor((initialResult.agent.host_type as HostType) || 'docker')
+      );
+    return { agent: initialResult.agent, token: initialResult.token, commands: cmds };
+  });
 
-const DEPLOY_TARGETS: { id: DeployTarget; icon: React.ReactNode; title: string; subtitle: string }[] = [
-  { id: 'local',         icon: <Monitor className="w-5 h-5" />,  title: 'Local / mesma máquina',      subtitle: 'Docker Desktop ou Node.js na própria máquina do backend' },
-  { id: 'vps',           icon: <Server  className="w-5 h-5" />,  title: 'VPS / Servidor Dedicado',     subtitle: 'DigitalOcean, Hetzner, Linode, servidor próprio com SSH' },
-  { id: 'aws-ec2',       icon: <Cloud   className="w-5 h-5" />,  title: 'AWS EC2 / GCP VM / Azure VM', subtitle: 'Instância de VM na nuvem com acesso SSH' },
-  { id: 'docker-remote', icon: <Package className="w-5 h-5" />,  title: 'Docker remoto (outra máquina)', subtitle: 'Docker Engine acessível via SSH ou Docker Context' },
-  { id: 'cloud-paas',    icon: <Rocket  className="w-5 h-5" />,  title: 'PaaS / Container-as-a-Service', subtitle: 'Railway, Render, Fly.io, Google Cloud Run' },
-];
+  const [activeTab, setActiveTab] = useState<WizardTab>(
+    ((initialResult?.agent?.host_type as WizardTab) || 'kiri')
+  );
+  const [subVariant, setSubVariant] = useState<string>('default');
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
-const SETUP_GUIDES: Record<DeployTarget, React.ReactNode> = {
-  local: (
-    <div className="space-y-2 text-xs">
-      <p className="text-slate-300 font-semibold">Pré-requisitos</p>
-      <ul className="space-y-1 text-slate-400 list-disc list-inside">
-        <li>Docker Desktop instalado e em execução</li>
-        <li>Repositório goState clonado na máquina</li>
-        <li>Backend rodando na porta <code className="text-cyan-300">4000</code></li>
-      </ul>
-      <p className="text-slate-300 font-semibold mt-3">Conectividade</p>
-      <p className="text-slate-400">Use <code className="text-cyan-300">http://host.docker.internal:4000</code> — o Docker Desktop resolve isso automaticamente para o host. Não use <code className="text-red-400">localhost</code> dentro do container.</p>
-      <p className="text-slate-300 font-semibold mt-3">Após atualizar o código do agente</p>
-      <div className="rounded-lg p-3 font-mono space-y-1" style={{ background: '#020409', border: '1px solid #2a3352' }}>
-        <p className="text-green-400"># Rebuild obrigatório após qualquer alteração em agent/src/</p>
-        <p className="text-slate-300">cd agent</p>
-        <p className="text-slate-300">docker-compose down</p>
-        <p className="text-slate-300">docker-compose up -d --build agent</p>
-        <p className="text-green-400 mt-2"># Verificar conexão</p>
-        <p className="text-slate-300">docker-compose logs agent</p>
-      </div>
-      <div className="flex items-start gap-2 rounded-lg px-3 py-2 mt-2" style={{ background: 'rgba(234,179,8,0.07)', border: '1px solid rgba(234,179,8,0.15)' }}>
-        <AlertTriangle className="w-3.5 h-3.5 text-yellow-400 flex-shrink-0 mt-0.5" />
-        <p className="text-yellow-200/70">Se a variável <code>BACKEND_URL</code> estiver definida como <code className="text-red-400">localhost</code> no ambiente do host, ela sobrescreve o valor padrão. Use sempre o valor hardcoded no docker-compose.yml gerado abaixo.</p>
-      </div>
-    </div>
-  ),
-  vps: (
-    <div className="space-y-2 text-xs">
-      <p className="text-slate-300 font-semibold">Pré-requisitos no servidor</p>
-      <div className="rounded-lg p-3 font-mono space-y-1" style={{ background: '#020409', border: '1px solid #2a3352' }}>
-        <p className="text-green-400"># Instalar Docker (Ubuntu/Debian)</p>
-        <p className="text-slate-300">curl -fsSL https://get.docker.com | sh</p>
-        <p className="text-slate-300">sudo usermod -aG docker $USER</p>
-        <p className="text-green-400 mt-2"># Clonar o projeto</p>
-        <p className="text-slate-300">git clone https://github.com/seu-org/gostate.git</p>
-        <p className="text-slate-300">cd gostate/agent</p>
-      </div>
-      <p className="text-slate-300 font-semibold mt-3">Conectividade</p>
-      <p className="text-slate-400">Configure <code className="text-cyan-300">BACKEND_URL</code> com o IP público ou domínio do seu backend: <code className="text-cyan-300">http://SEU_IP:4000</code></p>
-      <div className="flex items-start gap-2 rounded-lg px-3 py-2 mt-2" style={{ background: 'rgba(234,179,8,0.07)', border: '1px solid rgba(234,179,8,0.15)' }}>
-        <AlertTriangle className="w-3.5 h-3.5 text-yellow-400 flex-shrink-0 mt-0.5" />
-        <p className="text-yellow-200/70">Certifique-se que a porta 4000 está aberta no firewall do servidor do backend (<code>ufw allow 4000</code>).</p>
-      </div>
-    </div>
-  ),
-  'aws-ec2': (
-    <div className="space-y-2 text-xs">
-      <p className="text-slate-300 font-semibold">1. Criar instância EC2</p>
-      <ul className="space-y-1 text-slate-400 list-disc list-inside">
-        <li>AMI recomendada: <span className="text-cyan-300">Ubuntu Server 22.04 LTS</span></li>
-        <li>Tipo mínimo: <span className="text-cyan-300">t3.medium</span> (2 vCPU, 4 GB RAM)</li>
-        <li>Para 3+ browsers paralelos: <span className="text-cyan-300">t3.large ou superior</span></li>
-        <li>Security Group: sem inbound necessário (agente apenas faz outbound)</li>
-      </ul>
-      <p className="text-slate-300 font-semibold mt-3">2. Instalar dependências via SSH</p>
-      <div className="rounded-lg p-3 font-mono space-y-1" style={{ background: '#020409', border: '1px solid #2a3352' }}>
-        <p className="text-green-400"># Conectar à instância</p>
-        <p className="text-slate-300">ssh -i sua-chave.pem ubuntu@SEU_IP_EC2</p>
-        <p className="text-green-400 mt-2"># Instalar Docker</p>
-        <p className="text-slate-300">curl -fsSL https://get.docker.com | sh</p>
-        <p className="text-slate-300">sudo usermod -aG docker ubuntu && newgrp docker</p>
-        <p className="text-green-400 mt-2"># Clonar e rodar o agente</p>
-        <p className="text-slate-300">git clone https://github.com/seu-org/gostate.git</p>
-        <p className="text-slate-300">cd gostate/agent</p>
-      </div>
-      <p className="text-slate-300 font-semibold mt-3">3. Conectividade</p>
-      <p className="text-slate-400">Use o IP/DNS público do backend no <code className="text-cyan-300">BACKEND_URL</code>. Se o backend também está na AWS, use o IP privado para evitar custos de tráfego.</p>
-      <div className="flex items-start gap-2 rounded-lg px-3 py-2 mt-2" style={{ background: 'rgba(16,185,129,0.07)', border: '1px solid rgba(16,185,129,0.2)' }}>
-        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 flex-shrink-0 mt-0.5" />
-        <p className="text-emerald-300/70">Dica: use um Security Group de saída irrestrito. O agente só precisa de acesso de saída para o backend e para baixar browsers do Playwright.</p>
-      </div>
-    </div>
-  ),
-  'docker-remote': (
-    <div className="space-y-2 text-xs">
-      <p className="text-slate-300 font-semibold">Opção A — SSH direto para o host remoto</p>
-      <div className="rounded-lg p-3 font-mono space-y-1" style={{ background: '#020409', border: '1px solid #2a3352' }}>
-        <p className="text-green-400"># Copiar a pasta agent/ para o servidor remoto</p>
-        <p className="text-slate-300">scp -r ./agent user@SERVIDOR_IP:~/gostate-agent</p>
-        <p className="text-green-400 mt-2"># Conectar e subir o container</p>
-        <p className="text-slate-300">ssh user@SERVIDOR_IP</p>
-        <p className="text-slate-300">cd ~/gostate-agent</p>
-        <p className="text-slate-300">docker compose up -d   # usa o docker-compose.yml gerado</p>
-      </div>
-      <p className="text-slate-300 font-semibold mt-3">Opção B — Docker Context (sem SSH manual)</p>
-      <div className="rounded-lg p-3 font-mono space-y-1" style={{ background: '#020409', border: '1px solid #2a3352' }}>
-        <p className="text-green-400"># Criar context apontando para o host remoto</p>
-        <p className="text-slate-300">docker context create remoto --docker "host=ssh://user@SERVIDOR_IP"</p>
-        <p className="text-slate-300">docker context use remoto</p>
-        <p className="text-green-400 mt-2"># Subir a partir da máquina local</p>
-        <p className="text-slate-300">cd agent && docker compose up -d</p>
-        <p className="text-slate-300">docker context use default  # voltar ao contexto local</p>
-      </div>
-    </div>
-  ),
-  'cloud-paas': (
-    <div className="space-y-2 text-xs">
-      <p className="text-slate-300 font-semibold">Railway / Render / Fly.io</p>
-      <ul className="space-y-1 text-slate-400 list-disc list-inside">
-        <li>Aponte o serviço para a pasta <code className="text-cyan-300">agent/</code> do repositório</li>
-        <li>O Dockerfile já está configurado — sem configuração extra</li>
-        <li>Defina as variáveis de ambiente no painel do serviço:</li>
-      </ul>
-      <div className="rounded-lg p-3 font-mono space-y-1 mt-1" style={{ background: '#020409', border: '1px solid #2a3352' }}>
-        <p className="text-slate-300">AGENT_TOKEN=<span className="text-cyan-300">[token gerado]</span></p>
-        <p className="text-slate-300">BACKEND_URL=<span className="text-cyan-300">https://seu-backend.railway.app</span></p>
-        <p className="text-slate-300">NODE_ENV=production</p>
-        <p className="text-slate-300">AGENT_MAX_CONCURRENT=2</p>
-      </div>
-      <div className="flex items-start gap-2 rounded-lg px-3 py-2 mt-2" style={{ background: 'rgba(234,179,8,0.07)', border: '1px solid rgba(234,179,8,0.15)' }}>
-        <AlertTriangle className="w-3.5 h-3.5 text-yellow-400 flex-shrink-0 mt-0.5" />
-        <p className="text-yellow-200/70"><strong>Atenção:</strong> PaaS gratuitos podem ter cold starts ou limites de RAM. Playwright com Chromium precisa de <strong>mínimo 1 GB RAM</strong>. Planos free podem não ser suficientes.</p>
-      </div>
-      <p className="text-slate-300 font-semibold mt-3">Google Cloud Run</p>
-      <div className="rounded-lg p-3 font-mono space-y-1" style={{ background: '#020409', border: '1px solid #2a3352' }}>
-        <p className="text-green-400"># Build e push da imagem</p>
-        <p className="text-slate-300">cd agent</p>
-        <p className="text-slate-300">gcloud builds submit --tag gcr.io/SEU_PROJETO/gostate-agent</p>
-        <p className="text-green-400 mt-2"># Deploy com variáveis de ambiente</p>
-        <p className="text-slate-300">gcloud run deploy gostate-agent \</p>
-        <p className="text-slate-300">  --image gcr.io/SEU_PROJETO/gostate-agent \</p>
-        <p className="text-slate-300">  --set-env-vars AGENT_TOKEN=TOKEN,BACKEND_URL=URL \</p>
-        <p className="text-slate-300">  --memory 2Gi --no-allow-unauthenticated</p>
-      </div>
-    </div>
-  ),
-};
-
-function DeployWizard({ agent, token, onClose }: { agent: any; token: string; onClose: () => void }) {
-  const qc = useQueryClient();
-  const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
-  const [target, setTarget] = useState<DeployTarget | null>(null);
-  const [env, setEnv] = useState<EnvType | null>(null);
-  const [backendUrl, setBackendUrl] = useState('http://host.docker.internal:4000');
-  const [commands, setCommands] = useState<InstallCommands | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const [tokenCopied, setTokenCopied] = useState(false);
-
-  const copy = (text: string, setter: (v: boolean) => void) => {
-    navigator.clipboard.writeText(text).then(() => { setter(true); setTimeout(() => setter(false), 2000); });
+  const handleHostChange = (next: HostType) => {
+    setHostType(next);
+    setBackendUrl(defaultBackendUrlFor(next));
   };
 
-  const generate = async () => {
-    if (!env) return;
-    setLoading(true);
-    try {
-      await agentsApi.saveDeployConfig(agent.id, { backend_url: backendUrl, docker_image: 'node:20-slim', node_env: 'production', extra_env: '', notes: target || '' });
-      const res = await agentsApi.getInstallCommand(agent.id);
-      setCommands(res.data.commands);
-      qc.invalidateQueries({ queryKey: ['admin-agents'] });
-      setStep(4);
-    } catch { /* ignore */ }
-    finally { setLoading(false); }
+  const toggleBrowser = (b: string) => {
+    setBrowsers((prev) =>
+      prev.includes(b) ? (prev.length > 1 ? prev.filter((x) => x !== b) : prev) : [...prev, b]
+    );
   };
 
-  // Auto-suggest backend URL based on target
-  const handleTargetSelect = (t: DeployTarget) => {
-    setTarget(t);
-    if (t === 'local') setBackendUrl('http://host.docker.internal:4000');
-    else setBackendUrl('http://SEU_IP_OU_DOMINIO:4000');
+  const provision = useMutation({
+    mutationFn: () =>
+      agentsApi.provision({
+        name: name.trim(),
+        host_type: hostType,
+        max_concurrent: maxConcurrent,
+        browsers,
+        backend_url: backendUrl.trim() || undefined,
+      }),
+    onSuccess: (res) => {
+      const { agent, token, commands } = res.data;
+      setProvisioned({
+        agent,
+        token,
+        commands: commands || buildFallbackCommands(agent, token, backendUrl),
+      });
+      setActiveTab(hostType);
+      setSubVariant('default');
+      setStep('connect');
+      onProvisioned();
+    },
+    onError: (err: any) => {
+      setError(err?.response?.data?.error || 'Falha ao provisionar agente.');
+    },
+  });
+
+  const copyText = (key: string, text: string) => {
+    navigator.clipboard.writeText(text).then(() => {
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2000);
+    });
   };
 
-  const selectedEnv = ENV_OPTIONS.find(e => e.id === env);
-  const currentCmd = commands && selectedEnv ? commands[selectedEnv.cmd] : '';
-  const isCompose = env === 'compose';
-  const TOTAL_STEPS = 4;
+  const liveMatch = provisioned
+    ? liveAgents.find((a) => a.id === provisioned.agent.id)
+    : undefined;
+  const isConnectedNow = liveMatch && liveMatch.status !== 'offline';
 
-  const STEP_LABELS = ['Token', 'Onde rodar', 'Comando', 'Verificar'];
+  const getCommandForTab = (): { title: string; code: string; variants?: { id: string; label: string }[] } => {
+    if (!provisioned) return { title: '', code: '' };
+    const c = provisioned.commands;
+    if (activeTab === 'kiri') {
+      return { title: 'PowerShell — Windows / Kiri Local', code: c.kiri_powershell };
+    }
+    if (activeTab === 'docker') {
+      const variants = [
+        { id: 'default', label: 'docker-compose.yml' },
+        { id: 'bash', label: 'Docker CLI (Linux/macOS)' },
+        { id: 'ps', label: 'Docker CLI (PowerShell)' },
+      ];
+      const code =
+        subVariant === 'bash'
+          ? c.docker_bash
+          : subVariant === 'ps'
+            ? c.docker_powershell
+            : c.docker_compose;
+      return { title: 'Container Docker com Playwright', code, variants };
+    }
+    if (activeTab === 'vps') {
+      const variants = [
+        { id: 'default', label: 'Instalação rápida (bash)' },
+        { id: 'systemd', label: 'Serviço systemd (.service)' },
+      ];
+      const code = subVariant === 'systemd' ? c.vps_systemd : c.vps_bash;
+      return { title: 'VPS Linux Remota (Ubuntu / Debian)', code, variants };
+    }
+    const variants = [
+      { id: 'default', label: 'Linux / macOS (bash)' },
+      { id: 'ps', label: 'Windows (PowerShell)' },
+    ];
+    const code = subVariant === 'ps' ? c.node_powershell : c.node_bash;
+    return { title: 'Node.js Nativo', code, variants };
+  };
+
+  const activeCommand = getCommandForTab();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4" onClick={onClose}>
-      <div className="w-full max-w-2xl rounded-2xl overflow-hidden flex flex-col" style={{ background: '#0d1117', border: '1px solid #2a3352', maxHeight: '92vh' }} onClick={e => e.stopPropagation()}>
-
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="wizard-title"
+        className="card flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b" style={{ borderColor: '#1e2a3a' }}>
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-lg flex items-center justify-center" style={{ background: 'rgba(124,58,237,0.2)' }}>
-              <Rocket className="w-4 h-4 text-cyan-400" />
+        <div
+          className="flex items-center justify-between gap-3 border-b px-5 py-4"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg"
+              style={{ background: 'var(--sidebar-active-bg)', color: 'var(--primary)' }}
+            >
+              <PlugZap className="h-4 w-4" aria-hidden="true" />
             </div>
-            <div>
-              <p className="text-sm font-semibold text-white">Conectar Agente: <span className="text-cyan-300">{agent.name}</span></p>
-              <p className="text-xs text-slate-500">{STEP_LABELS[step - 1]} · Passo {step} de {TOTAL_STEPS}</p>
+            <div className="min-w-0">
+              <span className="eyebrow">
+                {step === 'configure' ? 'Passo 1 de 2 · Configurar nó' : 'Passo 2 de 2 · Conectar agente'}
+              </span>
+              <h2 id="wizard-title" className="truncate text-base font-semibold" style={{ color: 'var(--text)' }}>
+                {step === 'configure'
+                  ? 'Conectar Novo Agente / VPS'
+                  : `Instalar "${provisioned?.agent.name}"`}
+              </h2>
             </div>
           </div>
-          <button className="p-1.5 rounded-lg hover:bg-white/10 transition-colors text-slate-400" onClick={onClose}><X className="w-4 h-4" /></button>
+
+          <button type="button" className="btn-ghost !p-1.5" onClick={onClose} aria-label="Fechar assistente">
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
 
-        {/* Step indicator */}
-        <div className="flex items-center px-6 py-3 gap-1 border-b" style={{ borderColor: '#1e2a3a' }}>
-          {STEP_LABELS.map((label, i) => {
-            const s = i + 1;
-            const active = step === s;
-            const done = step > s;
-            return (
-              <div key={s} className="flex items-center gap-1 flex-1">
-                <div className={`flex items-center gap-1.5 text-xs font-medium ${active ? 'text-cyan-300' : done ? 'text-green-400' : 'text-slate-600'}`}>
-                  <span className={`w-5 h-5 rounded-full flex items-center justify-center text-xs ${active ? 'bg-cyan-500/30 text-cyan-300' : done ? 'bg-green-500/20 text-green-400' : 'bg-slate-800 text-slate-600'}`}>
-                    {done ? '✓' : s}
-                  </span>
-                  <span className="hidden sm:inline">{label}</span>
+        {/* Body */}
+        <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          {step === 'configure' ? (
+            <>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="wiz-name" className="field-label mb-1">
+                    Nome do agente
+                  </label>
+                  <p className="field-hint mb-1.5">Identificação amigável para a frota.</p>
+                  <input
+                    id="wiz-name"
+                    className="input"
+                    placeholder="Ex: kiri-windows-01 ou vps-prod-sp"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    autoFocus
+                  />
                 </div>
-                {i < STEP_LABELS.length - 1 && <div className="flex-1 h-px mx-1" style={{ background: done ? '#22c55e40' : '#1e2a3a' }} />}
+
+                <div>
+                  <label htmlFor="wiz-parallel" className="field-label mb-1">
+                    Execuções paralelas
+                  </label>
+                  <p className="field-hint mb-1.5">Recomendado: 2–4 por vCPU/2 GB RAM.</p>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      className="btn-secondary !min-h-10 !w-10 !px-0 font-bold"
+                      onClick={() => setMaxConcurrent((n) => Math.max(1, n - 1))}
+                      aria-label="Diminuir paralelismo"
+                    >
+                      −
+                    </button>
+                    <input
+                      id="wiz-parallel"
+                      type="number"
+                      min={1}
+                      max={20}
+                      className="input text-center font-mono font-bold tabular-nums"
+                      value={maxConcurrent}
+                      onChange={(e) =>
+                        setMaxConcurrent(Math.min(20, Math.max(1, Number(e.target.value) || 1)))
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="btn-secondary !min-h-10 !w-10 !px-0 font-bold"
+                      onClick={() => setMaxConcurrent((n) => Math.min(20, n + 1))}
+                      aria-label="Aumentar paralelismo"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
               </div>
-            );
-          })}
-        </div>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-5">
-
-          {/* Step 1: Token */}
-          {step === 1 && (
-            <div className="space-y-4">
+              {/* Host type selector */}
               <div>
-                <h2 className="text-base font-semibold text-white mb-1">Token do agente</h2>
-                <p className="text-xs text-slate-400">Guarde este token — ele autentica o agente com o backend. Não será exibido novamente após fechar.</p>
-              </div>
-              <div className="flex items-center gap-2 rounded-xl px-4 py-3 font-mono text-xs" style={{ background: '#0a0d14', border: '1px solid #2a3352' }}>
-                <span className="flex-1 text-cyan-300 break-all select-all">{token}</span>
-                <button className="flex-shrink-0 p-1.5 rounded hover:bg-white/10 transition-colors" onClick={() => copy(token, setTokenCopied)} title="Copiar token">
-                  {tokenCopied ? <CheckCircle2 className="w-4 h-4 text-green-400" /> : <Copy className="w-4 h-4 text-slate-400" />}
-                </button>
-              </div>
-              <div className="flex items-start gap-2 rounded-lg px-3 py-2.5 text-xs" style={{ background: 'rgba(234,179,8,0.07)', border: '1px solid rgba(234,179,8,0.2)' }}>
-                <AlertTriangle className="w-3.5 h-3.5 text-yellow-400 flex-shrink-0 mt-0.5" />
-                <span className="text-yellow-200/70">Copie o token agora e guarde em local seguro (ex: secrets do seu CI/CD ou .env do servidor).</span>
-              </div>
-              <div className="rounded-xl p-4 space-y-2 text-xs" style={{ background: '#0a0f1a', border: '1px solid #1e2a3a' }}>
-                <p className="text-slate-300 font-semibold">Como este token é usado</p>
-                <p className="text-slate-500">O agente usa o valor de <code className="text-cyan-300">AGENT_TOKEN</code> para autenticar via WebSocket no backend. Sem esse token, o agente não consegue receber execuções.</p>
-              </div>
-            </div>
-          )}
-
-          {/* Step 2: Target + setup guide + backend URL */}
-          {step === 2 && (
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-base font-semibold text-white mb-1">Onde vai rodar o agente?</h2>
-                <p className="text-xs text-slate-400">Selecione o ambiente para ver o guia de configuração específico.</p>
-              </div>
-
-              <div className="grid grid-cols-1 gap-2">
-                {DEPLOY_TARGETS.map(opt => (
-                  <button
-                    key={opt.id}
-                    onClick={() => handleTargetSelect(opt.id)}
-                    className="flex items-center gap-3 px-4 py-3 rounded-xl text-left transition-all"
-                    style={{ border: `1px solid ${target === opt.id ? 'rgba(124,58,237,0.6)' : '#2a3352'}`, background: target === opt.id ? 'rgba(124,58,237,0.08)' : 'transparent' }}
-                  >
-                    <span className={target === opt.id ? 'text-cyan-400' : 'text-slate-500'}>{opt.icon}</span>
-                    <div className="flex-1 min-w-0">
-                      <p className={`text-sm font-medium ${target === opt.id ? 'text-white' : 'text-slate-300'}`}>{opt.title}</p>
-                      <p className="text-xs text-slate-500 mt-0.5">{opt.subtitle}</p>
-                    </div>
-                    {target === opt.id && <CheckCircle2 className="w-4 h-4 text-cyan-400 flex-shrink-0" />}
-                  </button>
-                ))}
+                <span className="field-label mb-1">Onde este agente vai rodar?</span>
+                <p className="field-hint mb-2">
+                  Escolha o ambiente para gerar o script pronto com token e endereço do backend.
+                </p>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {HOST_PROFILES.map((p) => {
+                    const Icon = p.icon;
+                    const selected = hostType === p.id;
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleHostChange(p.id)}
+                        className="flex items-start gap-3 rounded-xl border p-3.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                        style={{
+                          borderColor: selected ? 'var(--primary)' : 'var(--border)',
+                          background: selected ? 'var(--sidebar-active-bg)' : 'var(--surface-2)',
+                        }}
+                      >
+                        <Icon
+                          className="mt-0.5 h-5 w-5 shrink-0"
+                          style={{ color: selected ? 'var(--primary)' : 'var(--text-muted)' }}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+                              {p.title}
+                            </span>
+                            <span className="status-pill text-[10px]" data-tone={selected ? 'primary' : 'neutral'}>
+                              {p.badge}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                            {p.subtitle}
+                          </p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              {target && (
-                <div className="rounded-xl p-4" style={{ background: '#0a0f1a', border: '1px solid #1e2a3a' }}>
-                  {SETUP_GUIDES[target]}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="wiz-backend" className="field-label mb-1">
+                    URL do Backend acessível pelo agente
+                  </label>
+                  <p className="field-hint mb-1.5">
+                    Containers Docker locais devem usar <code className="font-mono">host.docker.internal:4000</code>.
+                  </p>
+                  <input
+                    id="wiz-backend"
+                    className="input font-mono text-xs"
+                    value={backendUrl}
+                    onChange={(e) => setBackendUrl(e.target.value)}
+                    placeholder="http://localhost:4000"
+                  />
+                </div>
+
+                <div>
+                  <span className="field-label mb-1">Navegadores suportados</span>
+                  <p className="field-hint mb-1.5">Motores Playwright habilitados neste nó.</p>
+                  <div className="flex flex-wrap gap-2">
+                    {BROWSER_OPTIONS.map((b) => {
+                      const active = browsers.includes(b.id);
+                      return (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => toggleBrowser(b.id)}
+                          className="rounded-lg border px-3 py-2 text-xs font-semibold transition-colors"
+                          style={{
+                            borderColor: active ? 'var(--primary)' : 'var(--border)',
+                            background: active ? 'var(--sidebar-active-bg)' : 'var(--surface-2)',
+                            color: active ? 'var(--primary)' : 'var(--text-muted)',
+                          }}
+                        >
+                          {b.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs"
+                  style={{
+                    background: 'color-mix(in srgb, var(--error) 12%, var(--surface-1))',
+                    color: 'var(--error)',
+                  }}
+                >
+                  <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{error}</span>
                 </div>
               )}
-            </div>
-          )}
-
-          {/* Step 3: Command type + backend URL */}
-          {step === 3 && (
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-base font-semibold text-white mb-1">Método de execução</h2>
-                <p className="text-xs text-slate-400">Escolha como o agente será executado no servidor.</p>
+            </>
+          ) : provisioned ? (
+            <>
+              {/* Live connection status banner */}
+              <div
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 text-xs"
+                style={{
+                  borderColor: isConnectedNow
+                    ? 'color-mix(in srgb, var(--success) 45%, var(--border))'
+                    : 'var(--border)',
+                  background: isConnectedNow
+                    ? 'color-mix(in srgb, var(--success) 10%, var(--surface-1))'
+                    : 'var(--surface-2)',
+                }}
+              >
+                <div className="flex items-center gap-2.5">
+                  {isConnectedNow ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0" style={{ color: 'var(--success)' }} aria-hidden="true" />
+                  ) : (
+                    <Loader2 className="h-4 w-4 shrink-0 animate-spin" style={{ color: 'var(--primary)' }} aria-hidden="true" />
+                  )}
+                  <span style={{ color: 'var(--text)' }}>
+                    {isConnectedNow
+                      ? `Agente "${provisioned.agent.name}" conectado e pronto para receber testes!`
+                      : 'Aguardando primeira conexão do agente... Execute o comando abaixo no servidor/máquina.'}
+                  </span>
+                </div>
+                <span className="status-pill" data-tone={isConnectedNow ? 'success' : 'warning'}>
+                  {isConnectedNow ? 'Online' : 'Aguardando'}
+                </span>
               </div>
 
-              <div className="grid grid-cols-1 gap-2">
-                {ENV_OPTIONS.map(opt => (
+              {/* Token block */}
+              <div className="card-muted p-4 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="eyebrow">Token de Autenticação (exibição única)</span>
                   <button
-                    key={opt.id}
-                    onClick={() => setEnv(opt.id)}
-                    className="flex items-center gap-3 px-4 py-3 rounded-xl text-left transition-all"
-                    style={{ border: `1px solid ${env === opt.id ? 'rgba(124,58,237,0.6)' : '#2a3352'}`, background: env === opt.id ? 'rgba(124,58,237,0.08)' : 'transparent' }}
+                    type="button"
+                    className="btn-ghost !min-h-7 !px-2 text-xs"
+                    style={{ color: copiedKey === 'token' ? 'var(--success)' : 'var(--primary)' }}
+                    onClick={() => copyText('token', provisioned.token)}
                   >
-                    <span className={env === opt.id ? 'text-cyan-400' : 'text-slate-500'}>{opt.icon}</span>
-                    <div className="flex-1 min-w-0">
-                      <p className={`text-sm font-medium ${env === opt.id ? 'text-white' : 'text-slate-300'}`}>{opt.title}</p>
-                      <p className="text-xs text-slate-500 mt-0.5">{opt.subtitle}</p>
-                    </div>
-                    {env === opt.id && <CheckCircle2 className="w-4 h-4 text-cyan-400 flex-shrink-0" />}
-                  </button>
-                ))}
-              </div>
-
-              <div>
-                <label className="block text-xs font-medium text-slate-400 mb-1.5">
-                  URL do Backend <span className="text-slate-600">(onde o agente vai conectar)</span>
-                </label>
-                <input
-                  className="input w-full"
-                  placeholder="http://192.168.1.10:4000  ou  https://meu-backend.railway.app"
-                  value={backendUrl}
-                  onChange={e => setBackendUrl(e.target.value)}
-                />
-                {target === 'local' && <p className="text-xs text-slate-600 mt-1">✓ <code className="text-cyan-400">host.docker.internal</code> resolve automaticamente para o host no Docker</p>}
-                {target !== 'local' && <p className="text-xs text-slate-600 mt-1">Use o IP público ou domínio do servidor onde o backend está rodando</p>}
-              </div>
-            </div>
-          )}
-
-          {/* Step 4: Command + next steps */}
-          {step === 4 && commands && (
-            <div className="space-y-4">
-              <div>
-                <h2 className="text-base font-semibold text-white mb-1">Execute no servidor</h2>
-                <p className="text-xs text-slate-400">
-                  {isCompose
-                    ? 'Salve como docker-compose.yml na pasta agent/ e execute docker compose up -d'
-                    : 'Copie o comando e execute no terminal do servidor, dentro da pasta agent/'}
-                </p>
-              </div>
-
-              <div className="rounded-xl overflow-hidden" style={{ background: '#020409', border: '1px solid #2a3352' }}>
-                <div className="flex items-center justify-between px-4 py-2 border-b" style={{ borderColor: '#1e2a3a' }}>
-                  <span className="text-xs text-slate-500 font-mono">{selectedEnv?.title}</span>
-                  <button className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition-colors" onClick={() => copy(currentCmd, setCopied)}>
-                    {copied ? <CheckCircle2 className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
-                    {copied ? 'Copiado!' : 'Copiar'}
+                    {copiedKey === 'token' ? (
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span>{copiedKey === 'token' ? 'Token copiado' : 'Copiar token'}</span>
                   </button>
                 </div>
-                <pre className="p-4 text-xs text-cyan-200 font-mono overflow-x-auto whitespace-pre leading-relaxed" style={{ maxHeight: '200px' }}>{currentCmd}</pre>
-              </div>
-
-              <div className="rounded-xl p-4 space-y-2 text-xs" style={{ background: '#0a0f1a', border: '1px solid #1e2a3a' }}>
-                <p className="text-slate-300 font-semibold">Checklist de verificação</p>
-                <div className="space-y-1.5 text-slate-400">
-                  <p>☐ Execute o comando na pasta <code className="text-cyan-300">agent/</code> do projeto</p>
-                  <p>☐ Aguarde o build da imagem Docker (~3–5 min na primeira vez)</p>
-                  {isCompose && <p>☐ Sempre use <code className="text-cyan-300">docker-compose up -d --build agent</code> após alterar o código do agente</p>}
-                  <p>☐ Verifique os logs: <code className="text-cyan-300">docker-compose logs agent</code></p>
-                  <p>☐ Nos logs, confirme: <code className="text-green-400">Conectado ao backend (id=...)</code></p>
-                  <p>☐ O agente deve aparecer como <span className="text-green-400 font-semibold">Online</span> nesta página em até 30 segundos</p>
-                  {target === 'local' && <p>☐ Confirme que <code className="text-cyan-300">BACKEND_URL</code> nos logs mostra <code className="text-cyan-300">host.docker.internal</code> — não <code className="text-red-400">localhost</code></p>}
-                  {target === 'aws-ec2' && <p>☐ Confirme que o Security Group do backend permite tráfego de entrada na porta 4000</p>}
-                  {target === 'vps' && <p>☐ Verifique se o firewall libera a porta 4000: <code className="text-cyan-300">ufw allow 4000</code></p>}
-                  {target === 'cloud-paas' && <p>☐ Confirme que o serviço não tem restrição de saída de rede (outbound)</p>}
+                <div className="code-block p-3 font-mono text-xs break-all select-all" style={{ color: 'var(--primary)' }}>
+                  {provisioned.token}
                 </div>
               </div>
 
-              <div className="rounded-xl p-4 space-y-2 text-xs" style={{ background: 'rgba(16,185,129,0.05)', border: '1px solid rgba(16,185,129,0.2)' }}>
-                <p className="text-emerald-300 font-semibold">Diagnóstico de problemas</p>
-                <div className="space-y-1.5 text-slate-400">
-                  <p><span className="text-yellow-400">websocket error / Erro de conexão:</span> BACKEND_URL está como <code className="text-red-400">localhost</code> dentro do container — troque por <code className="text-cyan-300">host.docker.internal:4000</code> no docker-compose.yml e suba novamente com <code className="text-cyan-300">docker-compose up -d agent</code></p>
-                  <p><span className="text-yellow-400">Agente não fica Online:</span> verifique AGENT_TOKEN e BACKEND_URL nos logs com <code className="text-cyan-300">docker-compose logs agent</code></p>
-                  <p><span className="text-yellow-400">Pause/resume não funciona:</span> o container precisa ter sido reconstruído após a última atualização do agente — rode <code className="text-cyan-300">docker-compose up -d --build agent</code></p>
-                  <p><span className="text-yellow-400">Connection refused:</span> confirme que o backend está rodando e acessível na URL configurada</p>
-                  <p><span className="text-yellow-400">Browser não instala:</span> verifique espaço em disco (mínimo 2 GB livres) e acesso à internet do container</p>
-                  <p><span className="text-yellow-400">Out of memory:</span> aumente RAM do servidor ou reduza <code className="text-cyan-300">AGENT_MAX_CONCURRENT</code></p>
+              {/* Platform tabs */}
+              <div className="space-y-3">
+                <div className="flex flex-wrap gap-1.5 border-b pb-3" style={{ borderColor: 'var(--border)' }}>
+                  {HOST_PROFILES.map((tab) => {
+                    const Icon = tab.icon;
+                    const active = activeTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveTab(tab.id);
+                          setSubVariant('default');
+                        }}
+                        className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold transition-colors"
+                        style={
+                          active
+                            ? { background: 'var(--action)', color: '#ffffff' }
+                            : { background: 'var(--surface-2)', color: 'var(--text-muted)' }
+                        }
+                      >
+                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                        <span>{tab.title}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {activeCommand.variants && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {activeCommand.variants.map((v) => {
+                      const active = subVariant === v.id;
+                      return (
+                        <button
+                          key={v.id}
+                          type="button"
+                          onClick={() => setSubVariant(v.id)}
+                          className="rounded-md border px-2.5 py-1 text-xs font-medium transition-colors"
+                          style={{
+                            borderColor: active ? 'var(--primary)' : 'var(--border)',
+                            background: active ? 'var(--sidebar-active-bg)' : 'transparent',
+                            color: active ? 'var(--primary)' : 'var(--text-muted)',
+                          }}
+                        >
+                          {v.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="code-block overflow-hidden">
+                  <div
+                    className="flex items-center justify-between border-b px-3.5 py-2"
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {activeCommand.title}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-ghost !min-h-7 !px-2 text-xs"
+                      style={{ color: copiedKey === 'cmd' ? 'var(--success)' : 'var(--primary)' }}
+                      onClick={() => copyText('cmd', activeCommand.code)}
+                    >
+                      {copiedKey === 'cmd' ? (
+                        <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      ) : (
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                      <span>{copiedKey === 'cmd' ? 'Copiado!' : 'Copiar comando'}</span>
+                    </button>
+                  </div>
+                  <pre className="max-h-64 overflow-auto p-4 text-xs leading-relaxed whitespace-pre">
+                    {activeCommand.code}
+                  </pre>
+                </div>
+
+                <div className="card-muted p-3.5 text-xs space-y-1.5" style={{ color: 'var(--text-muted)' }}>
+                  <p className="font-semibold" style={{ color: 'var(--text)' }}>
+                    Passos rápidos para ativação
+                  </p>
+                  <p>1. Abra o terminal na máquina/VPS de destino (dentro da pasta <code className="font-mono">gostate</code> se for execução local).</p>
+                  <p>2. Cole e execute o comando acima — o token, URL do backend e paralelismo já estão configurados.</p>
+                  <p>3. Em poucos segundos o status mudará automaticamente para <strong style={{ color: 'var(--success)' }}>Online</strong>.</p>
                 </div>
               </div>
-            </div>
-          )}
+            </>
+          ) : null}
         </div>
 
-        {/* Footer nav */}
-        <div className="flex items-center justify-between px-6 py-4 border-t" style={{ borderColor: '#1e2a3a' }}>
-          <div>
-            {step > 1 && (
-              <button className="btn-ghost flex items-center gap-2 text-sm" onClick={() => setStep(s => (s - 1) as 1 | 2 | 3 | 4)}>
-                <ChevronLeft className="w-4 h-4" /> Voltar
-              </button>
-            )}
-          </div>
+        {/* Footer */}
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-3.5"
+          style={{ borderColor: 'var(--border)' }}
+        >
+          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            {step === 'configure'
+              ? 'O token gerado será exibido uma única vez.'
+              : 'Você pode ajustar paralelismo ou drenar o nó a qualquer momento.'}
+          </span>
+
           <div className="flex items-center gap-2">
-            {step < 4 && (
-              <button className="btn-ghost text-xs text-slate-500 hover:text-slate-300" onClick={onClose}>Fechar</button>
-            )}
-            {step === 1 && (
-              <button className="btn-primary flex items-center gap-2 text-sm" onClick={() => setStep(2)}>
-                Próximo <ChevronRight className="w-4 h-4" />
-              </button>
-            )}
-            {step === 2 && (
-              <button className="btn-primary flex items-center gap-2 text-sm" disabled={!target} onClick={() => setStep(3)}>
-                Próximo <ChevronRight className="w-4 h-4" />
-              </button>
-            )}
-            {step === 3 && (
-              <button
-                className="btn-primary flex items-center gap-2 text-sm disabled:opacity-50"
-                disabled={!env || loading}
-                onClick={generate}
-              >
-                {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Terminal className="w-4 h-4" />}
-                Gerar Comando
-              </button>
-            )}
-            {step === 4 && (
-              <button className="btn-primary flex items-center gap-2 text-sm" onClick={onClose}>
-                <CheckCircle2 className="w-4 h-4" /> Concluir
+            {step === 'configure' ? (
+              <>
+                <button type="button" className="btn-secondary" onClick={onClose}>
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={!name.trim() || provision.isPending}
+                  onClick={() => {
+                    setError('');
+                    provision.mutate();
+                  }}
+                >
+                  {provision.isPending ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    <Terminal className="h-4 w-4" aria-hidden="true" />
+                  )}
+                  <span>Provisionar e Gerar Comandos</span>
+                </button>
+              </>
+            ) : (
+              <button type="button" className="btn-primary" onClick={onClose}>
+                <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+                <span>Concluir</span>
               </button>
             )}
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-function DeployPanel({ agent, onClose }: { agent: any; onClose: () => void }) {
-  const qc = useQueryClient();
-  const dc = typeof agent.deploy_config === 'string' ? JSON.parse(agent.deploy_config || '{}') : (agent.deploy_config || {});
-  const [cfg, setCfg] = useState<DeployConfig>({
-    backend_url: dc.backend_url || '',
-    docker_image: dc.docker_image || 'node:20-slim',
-    node_env: dc.node_env || 'production',
-    extra_env: dc.extra_env || '',
-    notes: dc.notes || '',
-    max_concurrent: dc.max_concurrent ?? (agent.capabilities?.max_concurrent ?? 2),
-  });
-  const [commands, setCommands] = useState<InstallCommands | null>(null);
-  const [activeCmd, setActiveCmd] = useState<keyof InstallCommands>('docker_powershell');
-  const [copied, setCopied] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [toast, setToast] = useState('');
-
-  const showToast = (msg: string) => { setToast(msg); setTimeout(() => setToast(''), 2500); };
-
-  const save = async () => {
-    setSaving(true);
-    try {
-      await agentsApi.saveDeployConfig(agent.id, cfg as Record<string, string>);
-      // also update capabilities.max_concurrent via PUT /:id
-      if (cfg.max_concurrent !== undefined) {
-        await agentsApi.updateCapabilities(agent.id, { max_concurrent: cfg.max_concurrent });
-      }
-      qc.invalidateQueries({ queryKey: ['admin-agents'] });
-      showToast('Configuração salva');
-    } catch { showToast('Erro ao salvar'); }
-    finally { setSaving(false); }
-  };
-
-  const generate = async () => {
-    setLoading(true);
-    try {
-      await agentsApi.saveDeployConfig(agent.id, cfg as Record<string, string>);
-      const res = await agentsApi.getInstallCommand(agent.id);
-      setCommands(res.data.commands);
-      qc.invalidateQueries({ queryKey: ['admin-agents'] });
-    } catch { showToast('Erro ao gerar comandos'); }
-    finally { setLoading(false); }
-  };
-
-  const copy = (text: string) => {
-    navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
-  };
-
-  const cmdLabels: Record<keyof InstallCommands, string> = {
-    docker_powershell: '🪟 Docker (PowerShell)',
-    docker_bash: '🐧 Docker (bash/Linux)',
-    npm_powershell: '🪟 NPM local (PowerShell)',
-    npm_bash: '🐧 NPM local (bash)',
-    docker_compose: 'docker-compose.yml',
-  };
-  const currentCmd = commands ? commands[activeCmd] : '';
-
-  return (
-    <div className="card p-5 space-y-5 border-cyan-500/30">
-      {toast && <div className="fixed top-4 right-4 z-50 px-4 py-2 rounded-xl text-sm bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">{toast}</div>}
-
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Settings2 className="w-4 h-4 text-cyan-400" />
-          <h3 className="text-sm font-semibold text-white">Configurar Agente: <span className="text-cyan-300">{agent.name}</span></h3>
-        </div>
-        <button className="btn-ghost text-xs" onClick={onClose}>Fechar</button>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div>
-          <label className="block text-xs font-medium text-slate-400 mb-1">URL do Backend <span className="text-slate-600">(ex: http://192.168.1.10:4000)</span></label>
-          <input className="input" placeholder="http://seu-servidor:4000" value={cfg.backend_url} onChange={e => setCfg(p => ({ ...p, backend_url: e.target.value }))} />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-slate-400 mb-1">Imagem Docker <span className="text-slate-600">(base)</span></label>
-          <input className="input" placeholder="node:20-slim" value={cfg.docker_image} onChange={e => setCfg(p => ({ ...p, docker_image: e.target.value }))} />
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-slate-400 mb-1">NODE_ENV</label>
-          <select className="input" value={cfg.node_env} onChange={e => setCfg(p => ({ ...p, node_env: e.target.value }))}>
-            <option value="production">production</option>
-            <option value="development">development</option>
-          </select>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-slate-400 mb-1">Variáveis extras <span className="text-slate-600">(uma por linha: CHAVE=valor)</span></label>
-          <textarea className="input font-mono text-xs resize-none" rows={2} placeholder={"PROXY_URL=http://...\nHEADLESS=true"} value={cfg.extra_env} onChange={e => setCfg(p => ({ ...p, extra_env: e.target.value }))} />
-        </div>
-        <div className="sm:col-span-2">
-          <label className="block text-xs font-medium text-slate-400 mb-1">Execuções paralelas <span className="text-slate-600">(max_concurrent)</span></label>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              className="w-8 h-8 rounded-lg border border-slate-700 flex items-center justify-center text-slate-300 hover:bg-red-500/10 hover:border-red-500/40 transition-all"
-              onClick={() => setCfg(p => ({ ...p, max_concurrent: Math.max(1, (p.max_concurrent ?? 2) - 1) }))}
-            >−</button>
-            <span className="w-8 text-center font-bold text-white text-sm">{cfg.max_concurrent ?? 2}</span>
-            <button
-              type="button"
-              className="w-8 h-8 rounded-lg border border-slate-700 flex items-center justify-center text-slate-300 hover:bg-green-500/10 hover:border-green-500/40 transition-all"
-              onClick={() => setCfg(p => ({ ...p, max_concurrent: Math.min(20, (p.max_concurrent ?? 2) + 1) }))}
-            >+</button>
-            <span className="text-xs text-slate-500">testes simultâneos por agente</span>
-          </div>
-        </div>
-        <div>
-          <label className="block text-xs font-medium text-slate-400 mb-1">Notas internas</label>
-          <input className="input" placeholder="Ex: Servidor AWS us-east-1, 4 cores" value={cfg.notes} onChange={e => setCfg(p => ({ ...p, notes: e.target.value }))} />
-        </div>
-      </div>
-
-      <div className="flex gap-2">
-        <button className="btn-primary flex items-center gap-2" onClick={generate} disabled={loading}>
-          {loading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Terminal className="w-3 h-3" />}
-          Gerar Comando de Instalação
-        </button>
-        <button className="btn-ghost flex items-center gap-2 text-xs" onClick={save} disabled={saving}>
-          {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
-          Salvar Config
-        </button>
-      </div>
-
-      {commands && (
-        <div className="space-y-3">
-          <div className="flex items-center gap-1 flex-wrap">
-            {(Object.keys(cmdLabels) as Array<keyof typeof cmdLabels>).map(k => (
-              <button
-                key={k}
-                onClick={() => setActiveCmd(k)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${activeCmd === k ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-500/40' : 'text-slate-400 hover:text-slate-200 border border-transparent'}`}
-              >
-                {cmdLabels[k]}
-              </button>
-            ))}
-          </div>
-
-          <div className="relative rounded-xl overflow-hidden" style={{ background: '#0d1117', border: '1px solid #2a3352' }}>
-            <div className="flex items-center justify-between px-3 py-2 border-b" style={{ borderColor: '#2a3352' }}>
-              <span className="text-xs text-slate-500 font-mono">{activeCmd === 'docker_compose' ? 'docker-compose.yml' : activeCmd.includes('powershell') ? 'powershell' : 'bash'}</span>
-              <button className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition-all" onClick={() => copy(currentCmd)}>
-                {copied ? <CheckCircle2 className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied ? 'Copiado!' : 'Copiar'}
-              </button>
-            </div>
-            <pre className="p-4 text-xs text-cyan-200 font-mono overflow-x-auto whitespace-pre leading-relaxed">{currentCmd}</pre>
-          </div>
-
-          <div className="flex items-start gap-2 text-xs text-slate-500 rounded-lg p-3" style={{ background: '#1a2035', border: '1px solid #2a3352' }}>
-            <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5 text-yellow-500/70" />
-            <div className="space-y-1">
-              <p className="text-slate-400 font-medium">Como usar</p>
-              {(activeCmd === 'docker_powershell' || activeCmd === 'docker_bash') && <p>Execute no terminal do servidor onde o agente vai rodar, dentro da pasta <code className="text-cyan-300">agent/</code>. Requer Docker instalado.</p>}
-              {(activeCmd === 'npm_powershell' || activeCmd === 'npm_bash') && <p>Execute dentro da pasta <code className="text-cyan-300">agent/</code> do servidor com Node.js instalado. As variáveis de ambiente já estão no comando.</p>}
-              {activeCmd === 'docker_compose' && <p>Salve como <code className="text-cyan-300">docker-compose.yml</code> dentro da pasta <code className="text-cyan-300">agent/</code> e execute <code className="text-cyan-300">docker compose up -d</code>. O <code className="text-cyan-300">host.docker.internal</code> aponta para o backend no host.</p>}
-              <p className="text-slate-600">O token já está incorporado no comando — zero configuração manual no servidor.</p>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
 
 export default function AgentsPage() {
   const qc = useQueryClient();
-  const [showForm, setShowForm] = useState(false);
-  const [name, setName] = useState('');
-  const [wizard, setWizard] = useState<{ agent: any; token: string } | null>(null);
-  const [checkingId, setCheckingId] = useState<string | null>(null);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [wizardLoadingId, setWizardLoadingId] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ msg: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardInitial, setWizardInitial] = useState<{
+    agent: AgentRecord;
+    token: string;
+    commands?: ProvisionCommands;
+    backendUrl?: string;
+  } | null>(null);
 
-  const showToast = (msg: string, type: 'success' | 'error' | 'info' = 'info') => {
-    setToast({ msg, type });
+  const [editingNameId, setEditingNameId] = useState<string | null>(null);
+  const [draftName, setDraftName] = useState('');
+  const [checkingId, setCheckingId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<AgentRecord | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
+
+  const notify = (message: string, tone: ToastState['tone'] = 'info') => {
+    setToast({ message, tone });
     setTimeout(() => setToast(null), 3500);
   };
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['admin-agents'],
     queryFn: () => agentsApi.list(),
-    refetchInterval: 10000,
   });
-  const agents: any[] = data?.data?.agents || [];
+  const agents: AgentRecord[] = data?.data?.agents || [];
 
-  const create = useMutation({
-    mutationFn: () => agentsApi.create(name.trim()),
-    onSuccess: async (res) => {
-      const agent = res.data.agent;
-      const tokenRes = await agentsApi.getToken(agent.id);
-      setWizard({ agent, token: tokenRes.data.token });
-      setName('');
-      setShowForm(false);
-      qc.invalidateQueries({ queryKey: ['admin-agents'] });
-    },
-    onError: () => showToast('Erro ao criar agente', 'error'),
-  });
+  useThrottledQueryInvalidation(
+    ['agent:online', 'agent:offline', 'agent:capacity', 'pulse:update'],
+    [['admin-agents'], ['admin-overview']],
+    800
+  );
 
-  const remove = useMutation({
-    mutationFn: (id: string) => agentsApi.remove(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-agents'] }); showToast('Agente removido', 'info'); },
-    onError: () => showToast('Erro ao remover agente', 'error'),
-  });
-
-  const openWizard = async (agent: any) => {
-    setWizardLoadingId(agent.id);
-    try {
-      const res = await agentsApi.getToken(agent.id);
-      setWizard({ agent, token: res.data.token });
-    } catch {
-      showToast('Erro ao buscar token do agente', 'error');
-    } finally {
-      setWizardLoadingId(null);
+  const fleetTotals = useMemo(() => {
+    let online = 0;
+    let busy = 0;
+    let draining = 0;
+    let activeSlots = 0;
+    let maxConcurrent = 0;
+    for (const a of agents) {
+      if (a.status === 'online') online++;
+      if (a.status === 'busy') busy++;
+      if (a.draining) draining++;
+      activeSlots += Number(a.active_slots || 0);
+      if (a.status !== 'offline') {
+        maxConcurrent += Number(a.max_concurrent ?? a.capabilities?.max_concurrent ?? 3);
+      }
     }
-  };
+    return { online, busy, draining, activeSlots, maxConcurrent };
+  }, [agents]);
+
+  const patchAgent = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: Parameters<typeof agentsApi.patch>[1] }) =>
+      agentsApi.patch(id, payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-agents'] });
+      qc.invalidateQueries({ queryKey: ['admin-overview'] });
+      setEditingNameId(null);
+    },
+    onError: (err: any) => notify(err?.response?.data?.error || 'Erro ao atualizar agente.', 'error'),
+  });
+
+  const removeAgent = useMutation({
+    mutationFn: (id: string) => agentsApi.remove(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-agents'] });
+      qc.invalidateQueries({ queryKey: ['admin-overview'] });
+      setConfirmDelete(null);
+      notify('Agente revogado e removido da frota.', 'info');
+    },
+    onError: () => notify('Erro ao remover agente.', 'error'),
+  });
 
   const checkStatus = async (id: string) => {
     setCheckingId(id);
     try {
       const res = await agentsApi.checkStatus(id);
       const { status, changed, message } = res.data;
-      if (changed) showToast(message || `Agente marcado ${status}`, 'info');
-      else showToast(`Agente está ${status}`, 'success');
+      notify(message || `Status verificado: ${status}`, changed ? 'info' : 'success');
       qc.invalidateQueries({ queryKey: ['admin-agents'] });
     } catch {
-      showToast('Erro ao verificar status', 'error');
+      notify('Erro ao verificar status do agente.', 'error');
     } finally {
       setCheckingId(null);
     }
   };
 
-  const STATUS_CFG = {
-    online:  { label: 'Online',     dot: 'bg-green-400',  ping: 'bg-green-400',  iconCls: 'text-green-400',  iconBg: 'rgba(34,197,94,0.15)',   border: '#22c55e45' },
-    busy:    { label: 'Executando', dot: 'bg-yellow-400', ping: 'bg-yellow-400', iconCls: 'text-yellow-400', iconBg: 'rgba(234,179,8,0.15)',   border: '#eab30845' },
-    offline: { label: 'Offline',    dot: 'bg-slate-600',  ping: '',              iconCls: 'text-slate-500',  iconBg: 'rgba(100,116,139,0.15)', border: '#47556945' },
-  } as const;
-
-  const CARD_H = '220px';
+  const reconnectWithNewToken = async (agent: AgentRecord) => {
+    try {
+      const res = await agentsApi.regenerateToken(agent.id);
+      setWizardInitial({
+        agent,
+        token: res.data.token,
+        backendUrl: defaultBackendUrlFor((agent.host_type as HostType) || 'docker'),
+      });
+      setWizardOpen(true);
+      notify('Novo token gerado para reconexão.', 'info');
+    } catch {
+      notify('Erro ao gerar novo token do agente.', 'error');
+    }
+  };
 
   return (
-    <div className="p-6 space-y-6 w-full">
-      {wizard && (
-        <DeployWizard agent={wizard.agent} token={wizard.token} onClose={() => setWizard(null)} />
+    <div className="admin-page">
+      <ToastBanner toast={toast} onClose={() => setToast(null)} />
+
+      {wizardOpen && (
+        <ProvisionWizardModal
+          initialResult={wizardInitial}
+          liveAgents={agents}
+          onClose={() => {
+            setWizardOpen(false);
+            setWizardInitial(null);
+          }}
+          onProvisioned={() => {
+            qc.invalidateQueries({ queryKey: ['admin-agents'] });
+            qc.invalidateQueries({ queryKey: ['admin-overview'] });
+          }}
+        />
       )}
 
-      {/* Toast */}
-      {toast && (
-        <div className={`fixed top-4 right-4 z-50 px-4 py-3 rounded-xl text-sm font-medium shadow-xl transition-all ${
-          toast.type === 'success' ? 'bg-green-500/20 text-green-300 border border-green-500/30' :
-          toast.type === 'error'   ? 'bg-red-500/20 text-red-300 border border-red-500/30' :
-          'bg-blue-500/20 text-blue-300 border border-blue-500/30'
-        }`}>{toast.msg}</div>
+      {confirmDelete && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+          onClick={() => setConfirmDelete(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="revoke-agent-title"
+            className="card w-full max-w-md p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
+                style={{
+                  background: 'color-mix(in srgb, var(--error) 14%, var(--surface-1))',
+                  color: 'var(--error)',
+                }}
+              >
+                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
+              </div>
+              <div>
+                <h2 id="revoke-agent-title" className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+                  Revogar e remover agente
+                </h2>
+                <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
+                  Remover <strong style={{ color: 'var(--text)' }}>{confirmDelete.name}</strong> invalidará seu token imediatamente. Execuções históricas serão preservadas.
+                </p>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <button type="button" className="btn-secondary" onClick={() => setConfirmDelete(null)}>
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn-danger"
+                disabled={removeAgent.isPending}
+                onClick={() => removeAgent.mutate(confirmDelete.id)}
+              >
+                {removeAgent.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                <span>Revogar agente</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <header className="page-header">
         <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2">
-            <Bot className="w-5 h-5 text-cyan-400" /> Gerenciar Agentes
+          <span className="eyebrow">Orquestração de Nós</span>
+          <h1 className="mt-1 flex items-center gap-2.5">
+            <Bot className="h-5 w-5 shrink-0" style={{ color: 'var(--primary)' }} aria-hidden="true" />
+            <span>Frota de Agentes</span>
           </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            {agents.filter(a => a.status === 'online').length} online ·{' '}
-            {agents.filter(a => a.status === 'busy').length} executando ·{' '}
-            {agents.filter(a => a.status === 'offline').length} offline
+          <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
+            Provisione máquinas locais (Kiri), containers Docker ou VPS remotas e ajuste slots paralelos em tempo real.
           </p>
         </div>
-        <button className="btn-primary flex items-center gap-2" onClick={() => setShowForm(!showForm)}>
-          <Plus className="w-4 h-4" /> Novo Agente
-        </button>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to="/containers" className="btn-secondary">
+            <Box className="h-4 w-4" aria-hidden="true" />
+            <span>Containers & Efêmeros</span>
+          </Link>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => {
+              setWizardInitial(null);
+              setWizardOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Conectar Novo Agente / VPS</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Fleet Summary Strip */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div className="card p-4">
+          <p className="eyebrow">Nós Cadastrados</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums" style={{ color: 'var(--text)' }}>
+            {agents.length}
+          </p>
+        </div>
+        <div className="card p-4">
+          <p className="eyebrow">Disponíveis / Ocupados</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums" style={{ color: 'var(--success)' }}>
+            {fleetTotals.online} <span className="text-sm font-normal" style={{ color: 'var(--text-muted)' }}>/ {fleetTotals.busy} busy</span>
+          </p>
+        </div>
+        <div className="card p-4">
+          <p className="eyebrow">Slots em Uso</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums" style={{ color: 'var(--primary)' }}>
+            {fleetTotals.activeSlots}{' '}
+            <span className="text-sm font-normal" style={{ color: 'var(--text-muted)' }}>
+              / {fleetTotals.maxConcurrent}
+            </span>
+          </p>
+        </div>
+        <div className="card p-4">
+          <p className="eyebrow">Em Dreno (Pausados)</p>
+          <p className="mt-1 text-2xl font-bold tabular-nums" style={{ color: fleetTotals.draining > 0 ? 'var(--warning)' : 'var(--text-muted)' }}>
+            {fleetTotals.draining}
+          </p>
+        </div>
       </div>
 
-      {/* New agent form */}
-      {showForm && (
-        <div className="card p-4 space-y-3">
-          <h3 className="text-sm font-semibold text-white">Registrar Novo Agente</h3>
-          <p className="text-xs text-slate-400">Após criar, um wizard vai guiar a instalação no servidor remoto.</p>
-          <div className="flex gap-2">
-            <input
-              className="input flex-1"
-              placeholder="Nome do agente (ex: agente-docker-01)"
-              value={name}
-              onChange={e => setName(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && name.trim() && create.mutate()}
-              autoFocus
-            />
-            <button className="btn-primary flex items-center gap-2" disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}>
-              {create.isPending && <Loader2 className="w-3 h-3 animate-spin" />} Criar
-            </button>
-            <button className="btn-ghost" onClick={() => { setShowForm(false); setName(''); }}>Cancelar</button>
-          </div>
-        </div>
-      )}
-
-      {/* Agents grid */}
+      {/* Agent Cards */}
       {isLoading ? (
-        <div className="flex justify-center py-16"><Loader2 className="w-6 h-6 animate-spin text-slate-500" /></div>
+        <div className="card flex items-center justify-center gap-2 py-16 text-sm" style={{ color: 'var(--text-muted)' }}>
+          <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+          <span>Carregando frota de agentes...</span>
+        </div>
+      ) : isError ? (
+        <div role="alert" className="card flex flex-wrap items-center justify-between gap-3 p-5">
+          <div className="flex items-center gap-2 text-sm" style={{ color: 'var(--error)' }}>
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Não foi possível listar os agentes.</span>
+          </div>
+          <button type="button" className="btn-secondary" onClick={() => refetch()}>
+            Tentar novamente
+          </button>
+        </div>
       ) : agents.length === 0 ? (
-        <div className="card p-12 text-center">
-          <Bot className="w-10 h-10 text-slate-600 mx-auto mb-3" />
-          <p className="text-slate-400 font-medium">Nenhum agente cadastrado</p>
-          <p className="text-sm text-slate-600 mt-1">Crie um agente para começar a executar testes remotamente</p>
+        <div className="card p-12 text-center space-y-3">
+          <Bot className="mx-auto h-10 w-10" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+          <div>
+            <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+              Nenhum agente conectado à frota
+            </p>
+            <p className="mx-auto mt-1 max-w-md text-xs" style={{ color: 'var(--text-muted)' }}>
+              Use o assistente para gerar um comando pronto para Kiri (Windows), Docker Compose, VPS Linux ou Node.js.
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn-primary"
+            onClick={() => {
+              setWizardInitial(null);
+              setWizardOpen(true);
+            }}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Conectar primeiro agente</span>
+          </button>
         </div>
       ) : (
-        <>
-          <style>{`
-            .adm-agent-flip { perspective: 1000px; }
-            .adm-agent-flip-inner { position: relative; width: 100%; height: 100%; transition: transform 0.55s cubic-bezier(.4,0,.2,1); transform-style: preserve-3d; }
-            .adm-agent-flip:not(.is-expanded):hover .adm-agent-flip-inner { transform: rotateY(180deg); }
-            .adm-agent-flip.is-expanded .adm-agent-flip-inner { transform: rotateY(180deg); }
-            .adm-agent-front, .adm-agent-back { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; border-radius: 0.75rem; }
-            .adm-agent-back { transform: rotateY(180deg); }
-          `}</style>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {agents.map((agent) => {
+            const maxC = Math.max(1, Number(agent.max_concurrent ?? agent.capabilities?.max_concurrent ?? 3));
+            const activeSlots = Number(agent.active_slots ?? 0);
+            const loadPct = Math.min(100, Math.round((activeSlots / maxC) * 100));
+            const browsers = agent.capabilities?.browsers || ['chromium'];
+            const metrics = agent.system_metrics || {};
+            const isOnline = agent.status === 'online' || agent.status === 'busy';
+            const statusTone =
+              agent.status === 'online'
+                ? 'success'
+                : agent.status === 'busy'
+                  ? 'warning'
+                  : 'neutral';
+            const statusLabel =
+              agent.status === 'online'
+                ? 'Online'
+                : agent.status === 'busy'
+                  ? 'Capacidade Máx.'
+                  : 'Offline';
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
-            {agents.map(agent => {
-              const cfg = STATUS_CFG[agent.status as keyof typeof STATUS_CFG] || STATUS_CFG.offline;
-              const dc  = typeof agent.deploy_config === 'string' ? JSON.parse(agent.deploy_config || '{}') : (agent.deploy_config || {});
-              const caps = agent.capabilities || {};
-              const browsers: string[]   = caps.browsers   || [];
-              const frameworks: string[] = caps.frameworks || [];
-              const isExpanded = expandedId === agent.id;
+            return (
+              <article key={agent.id} className="card p-5 space-y-4">
+                {/* Top row: Name + status */}
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                    <div
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                      style={{
+                        background: isOnline ? 'var(--sidebar-active-bg)' : 'var(--surface-2)',
+                        color: isOnline ? 'var(--primary)' : 'var(--text-muted)',
+                      }}
+                    >
+                      {agent.status === 'busy' ? (
+                        <Activity className="h-5 w-5" aria-hidden="true" />
+                      ) : agent.status === 'online' ? (
+                        <Wifi className="h-5 w-5" aria-hidden="true" />
+                      ) : (
+                        <WifiOff className="h-5 w-5" aria-hidden="true" />
+                      )}
+                    </div>
 
-              return (
-                <div key={agent.id} className="space-y-2">
-                  <div
-                    className={`adm-agent-flip ${isExpanded ? 'is-expanded' : ''}`}
-                    style={{ height: CARD_H, minHeight: CARD_H }}
-                  >
-                    <div className="adm-agent-flip-inner" style={{ height: CARD_H }}>
-
-                      {/* ── FRENTE ── */}
-                      <div
-                        className="adm-agent-front flex flex-col items-center justify-center gap-3 p-5"
-                        style={{ background: '#0d1117', border: `1px solid ${cfg.border}` }}
-                      >
-                        {/* Pulsing status dot */}
-                        <div className="absolute top-3 right-3">
-                          {agent.status !== 'offline' ? (
-                            <span className="relative flex h-2 w-2">
-                              <span className={`animate-ping absolute inline-flex h-full w-full rounded-full ${cfg.ping} opacity-75`} />
-                              <span className={`relative inline-flex rounded-full h-2 w-2 ${cfg.dot}`} />
-                            </span>
-                          ) : (
-                            <span className={`inline-flex rounded-full h-2 w-2 ${cfg.dot}`} />
-                          )}
-                        </div>
-
-                        {/* Icon */}
-                        <div className="w-14 h-14 rounded-2xl flex items-center justify-center flex-shrink-0"
-                          style={{ background: cfg.iconBg, border: `1px solid ${cfg.border}` }}>
-                          {agent.status === 'busy'
-                            ? <Activity className={`w-7 h-7 ${cfg.iconCls}`} />
-                            : agent.status === 'online'
-                              ? <Wifi className={`w-7 h-7 ${cfg.iconCls}`} />
-                              : <WifiOff className={`w-7 h-7 ${cfg.iconCls}`} />
-                          }
-                        </div>
-
-                        {/* Status tag */}
-                        <span className={`text-xs px-3 py-1 rounded-full border font-semibold ${cfg.iconCls}`}
-                          style={{ background: cfg.iconBg, borderColor: cfg.border }}>
-                          {cfg.label}
-                        </span>
-
-                        {/* Name */}
-                        <p className="text-sm font-bold text-center leading-tight text-white">
-                          {agent.name}
-                        </p>
-
-                        <p className="text-xs text-slate-600">Passe o mouse para opções</p>
-                      </div>
-
-                      {/* ── VERSO ── */}
-                      <div
-                        className="adm-agent-back flex flex-col p-4"
-                        style={{ background: '#0d1117', border: `1px solid ${cfg.border}` }}
-                      >
-                        {/* Back header */}
-                        <div className="flex items-center gap-2 mb-2">
-                          <div className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
-                            style={{ background: cfg.iconBg }}>
-                            <Bot className={`w-4 h-4 ${cfg.iconCls}`} />
-                          </div>
-                          <span className="text-xs font-bold text-white truncate flex-1">{agent.name}</span>
-                          <span className={`text-xs px-1.5 py-0.5 rounded-full border font-medium flex-shrink-0 ${cfg.iconCls}`}
-                            style={{ background: cfg.iconBg, borderColor: cfg.border }}>
-                            {cfg.label}
-                          </span>
-                        </div>
-
-                        {/* Heartbeat */}
-                        <p className="text-xs text-slate-500 mb-1 truncate">
-                          {agent.last_heartbeat
-                            ? `${timeSince(agent.last_heartbeat)} · ${formatDate(agent.last_heartbeat)}`
-                            : 'Nunca conectado'}
-                        </p>
-
-                        {/* Backend URL / notes */}
-                        {(dc.backend_url || dc.notes) && (
-                          <p className="text-xs text-slate-600 font-mono mb-2 truncate">{dc.backend_url || dc.notes}</p>
-                        )}
-
-                        {/* Capabilities */}
-                        <div className="flex flex-wrap gap-1 mb-auto">
-                          {browsers.map((b: string) => (
-                            <span key={b} className="text-xs px-1.5 py-0.5 rounded border bg-blue-500/10 text-blue-400 border-blue-500/20">{b}</span>
-                          ))}
-                          {frameworks.map((f: string) => (
-                            <span key={f} className="text-xs px-1.5 py-0.5 rounded border bg-teal-500/10 text-teal-400 border-teal-500/20">{f}</span>
-                          ))}
-                          {caps.max_concurrent && (
-                            <span className="text-xs px-1.5 py-0.5 rounded border border-slate-700 text-slate-500">
-                              max {caps.max_concurrent}x
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Action buttons */}
-                        <div className="flex items-center gap-1 pt-2 mt-2 border-t border-slate-800">
+                    <div className="min-w-0 flex-1">
+                      {editingNameId === agent.id ? (
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            aria-label="Novo nome do agente"
+                            className="input !min-h-8 text-sm"
+                            value={draftName}
+                            onChange={(e) => setDraftName(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && draftName.trim()) {
+                                patchAgent.mutate({ id: agent.id, payload: { name: draftName.trim() } });
+                              } else if (e.key === 'Escape') {
+                                setEditingNameId(null);
+                              }
+                            }}
+                            autoFocus
+                          />
                           <button
-                            className="flex-1 flex items-center justify-center gap-1 text-xs py-1.5 rounded-lg text-emerald-400 hover:bg-emerald-500/10 transition-all"
-                            title="Wizard de instalação"
-                            disabled={wizardLoadingId === agent.id}
-                            onClick={() => openWizard(agent)}
+                            type="button"
+                            className="btn-primary !min-h-8 !px-2.5"
+                            disabled={!draftName.trim() || patchAgent.isPending}
+                            onClick={() =>
+                              patchAgent.mutate({ id: agent.id, payload: { name: draftName.trim() } })
+                            }
+                            aria-label="Salvar nome"
                           >
-                            {wizardLoadingId === agent.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <PlugZap className="w-3.5 h-3.5" />}
-                            <span>Conectar</span>
+                            <Check className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                           <button
-                            className={`flex-1 flex items-center justify-center gap-1 text-xs py-1.5 rounded-lg transition-all ${isExpanded ? 'text-cyan-300 bg-cyan-500/15' : 'text-slate-400 hover:text-cyan-400 hover:bg-cyan-500/10'}`}
-                            title="Configurar"
-                            onClick={() => setExpandedId(isExpanded ? null : agent.id)}
+                            type="button"
+                            className="btn-ghost !min-h-8 !px-2"
+                            onClick={() => setEditingNameId(null)}
+                            aria-label="Cancelar edição"
                           >
-                            <Settings2 className="w-3.5 h-3.5" />
-                            <span>Config</span>
-                          </button>
-                          <button
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-blue-400 hover:bg-blue-500/10 transition-all"
-                            title="Verificar status"
-                            disabled={checkingId === agent.id}
-                            onClick={() => checkStatus(agent.id)}
-                          >
-                            {checkingId === agent.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
-                          </button>
-                          <button
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-all"
-                            title="Remover"
-                            onClick={() => { if (confirm(`Remover agente "${agent.name}"?`)) remove.mutate(agent.id); }}
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                         </div>
-                      </div>
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          <h2 className="truncate text-base font-semibold" style={{ color: 'var(--text)' }}>
+                            {agent.name}
+                          </h2>
+                          <button
+                            type="button"
+                            className="btn-ghost !p-1"
+                            aria-label={`Renomear ${agent.name}`}
+                            title="Renomear agente"
+                            onClick={() => {
+                              setEditingNameId(agent.id);
+                              setDraftName(agent.name);
+                            }}
+                          >
+                            <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      )}
 
+                      <p className="mt-0.5 text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                        Heartbeat: {timeSince(agent.last_heartbeat)}
+                        {agent.last_heartbeat ? ` (${formatDate(agent.last_heartbeat)})` : ''}
+                      </p>
                     </div>
                   </div>
 
-                  {/* Deploy panel expands below the card */}
-                  {isExpanded && (
-                    <DeployPanel agent={agent} onClose={() => setExpandedId(null)} />
-                  )}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="status-pill uppercase font-mono text-[10px]" data-tone="neutral">
+                      {agent.host_type || 'docker'}
+                    </span>
+                    <span className="status-pill" data-tone={statusTone}>
+                      {statusLabel}
+                    </span>
+                    {agent.draining && (
+                      <span className="status-pill" data-tone="warning">
+                        Drenando
+                      </span>
+                    )}
+                  </div>
                 </div>
-              );
-            })}
-          </div>
-        </>
-      )}
 
+                {/* Slot Capacity Bar */}
+                <div className="card-muted p-3.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-medium" style={{ color: 'var(--text)' }}>
+                      Capacidade de execução simultânea
+                    </span>
+                    <span className="font-mono font-semibold tabular-nums" style={{ color: 'var(--primary)' }}>
+                      {activeSlots} / {maxC} slots ({loadPct}%)
+                    </span>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full" style={{ background: 'var(--surface-3)' }}>
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{
+                        width: `${loadPct}%`,
+                        background:
+                          loadPct >= 90
+                            ? 'var(--warning)'
+                            : activeSlots > 0
+                              ? 'var(--action)'
+                              : 'var(--border)',
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {/* Telemetry + Inline Max Concurrent Adjuster */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="card-muted p-3 space-y-1 text-xs">
+                    <p className="eyebrow">Telemetria do Nó</p>
+                    <div className="flex items-center justify-between">
+                      <span style={{ color: 'var(--text-muted)' }}>Plataforma</span>
+                      <span className="font-mono" style={{ color: 'var(--text)' }}>
+                        {metrics.platform || agent.capabilities?.os || '—'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span style={{ color: 'var(--text-muted)' }}>Memória / CPU</span>
+                      <span className="font-mono tabular-nums" style={{ color: 'var(--text)' }}>
+                        {metrics.memoryMb ? `${metrics.memoryMb} MB` : '—'}
+                        {typeof metrics.cpuLoad === 'number' ? ` · ${metrics.cpuLoad.toFixed(2)} load` : ''}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span style={{ color: 'var(--text-muted)' }}>Navegadores</span>
+                      <span className="font-mono" style={{ color: 'var(--text)' }}>
+                        {browsers.join(', ')}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="card-muted flex flex-col justify-between p-3 space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="eyebrow">Ajustar Paralelismo</span>
+                      <Cpu className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        className="btn-secondary !min-h-8 !w-9 !px-0 text-sm font-bold"
+                        disabled={maxC <= 1 || patchAgent.isPending}
+                        onClick={() =>
+                          patchAgent.mutate({ id: agent.id, payload: { max_concurrent: Math.max(1, maxC - 1) } })
+                        }
+                        aria-label={`Reduzir slots de ${agent.name}`}
+                      >
+                        −
+                      </button>
+                      <span className="font-mono text-sm font-bold tabular-nums" style={{ color: 'var(--text)' }}>
+                        {maxC}x
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-secondary !min-h-8 !w-9 !px-0 text-sm font-bold"
+                        disabled={maxC >= 20 || patchAgent.isPending}
+                        onClick={() =>
+                          patchAgent.mutate({ id: agent.id, payload: { max_concurrent: Math.min(20, maxC + 1) } })
+                        }
+                        aria-label={`Aumentar slots de ${agent.name}`}
+                      >
+                        +
+                      </button>
+                    </div>
+                    <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      Atualiza em tempo real (1–20 slots).
+                    </p>
+                  </div>
+                </div>
+
+                {/* Action Footer */}
+                <div
+                  className="flex flex-wrap items-center justify-between gap-2 border-t pt-3"
+                  style={{ borderColor: 'var(--border)' }}
+                >
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      className="btn-secondary !min-h-8 !px-3 text-xs"
+                      disabled={patchAgent.isPending}
+                      onClick={() =>
+                        patchAgent.mutate({ id: agent.id, payload: { draining: !agent.draining } })
+                      }
+                    >
+                      {agent.draining ? (
+                        <>
+                          <PlayCircle className="h-3.5 w-3.5" style={{ color: 'var(--success)' }} aria-hidden="true" />
+                          <span>Retomar fila</span>
+                        </>
+                      ) : (
+                        <>
+                          <PauseCircle className="h-3.5 w-3.5" style={{ color: 'var(--warning)' }} aria-hidden="true" />
+                          <span>Drenar nó</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn-secondary !min-h-8 !px-3 text-xs"
+                      onClick={() => reconnectWithNewToken(agent)}
+                      title="Gerar novo token e exibir comandos de conexão"
+                    >
+                      <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Novo token / Conectar</span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      className="btn-ghost !p-2"
+                      aria-label={`Verificar status de ${agent.name}`}
+                      title="Verificar heartbeat agora"
+                      disabled={checkingId === agent.id}
+                      onClick={() => checkStatus(agent.id)}
+                    >
+                      {checkingId === agent.id ? (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="btn-ghost !p-2 hover:!text-[var(--error)]"
+                      aria-label={`Revogar ${agent.name}`}
+                      title="Revogar e remover"
+                      onClick={() => setConfirmDelete(agent)}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

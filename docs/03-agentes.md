@@ -2,7 +2,7 @@
 
 ## O que é um Agente?
 
-Um agente é um processo Node.js que roda em um servidor (local ou remoto, via Docker) e executa os testes Playwright em nome do goState. Ele se conecta ao backend via Socket.IO, aguarda execuções, roda os testes e devolve logs e resultados.
+Um agente é um processo Node.js que roda em um servidor (local ou remoto, via Kiri/containers) e executa os testes Playwright em nome do goState. Ele se conecta ao backend via Socket.IO, aguarda execuções, roda os testes e devolve logs e resultados.
 
 **Características:**
 - Execução paralela configurável (`AGENT_MAX_CONCURRENT`)
@@ -25,13 +25,13 @@ Acesse http://localhost:4001 (ou a URL do seu admin) e faça login com conta de 
 
 No menu lateral, clique em **Agentes**.
 
-![Screenshot: Menu lateral Admin com Agentes destacado](./screenshots/admin-menu-agentes.png)
+> Captura desta etapa ainda não disponível.
 
 ### Passo 3 — Criar novo agente
 
 Clique em **"+ Novo Agente"**, informe um nome descritivo (ex: `agente-docker-01`) e clique em **Criar**.
 
-![Screenshot: Formulário de criação de agente](./screenshots/admin-criar-agente.png)
+> Captura desta etapa ainda não disponível.
 
 O sistema gera automaticamente um **token único** para este agente.
 
@@ -39,7 +39,7 @@ O sistema gera automaticamente um **token único** para este agente.
 
 Após criar, use o wizard de instalação (botão "Conectar" no card do agente) para copiar o token e as instruções de deploy.
 
-![Screenshot: Wizard de instalação do agente](./screenshots/admin-wizard-agente.png)
+> Captura desta etapa ainda não disponível.
 
 ### Passo 5 — Configurar o docker-compose do agente
 
@@ -66,7 +66,7 @@ services:
 
 ```bash
 cd agent
-docker compose up -d --build
+kiri compose up -d --build
 ```
 
 Após alguns segundos, o card do agente no painel (prod e admin) deve mudar para **Online** 🟢.
@@ -75,7 +75,7 @@ Após alguns segundos, o card do agente no painel (prod e admin) deve mudar para
 
 ## Capabilities do Agente
 
-O agente reporta automaticamente suas capabilities ao conectar:
+O cadastro no backend mantém as capabilities do agente. Confira se correspondem aos browsers instalados na imagem; a conexão não detecta automaticamente todos esses campos:
 
 | Campo | Descrição | Exemplo |
 |-------|-----------|---------|
@@ -114,10 +114,10 @@ Quando um agente reconecta após queda:
 
 ```bash
 # Acompanhar logs em tempo real
-docker compose logs -f
+kiri compose logs -f
 
 # Logs das últimas 100 linhas
-docker compose logs --tail=100
+kiri compose logs --tail=100
 ```
 
 Exemplo de log saudável:
@@ -139,14 +139,15 @@ Exemplo de log saudável:
 ### "Executable doesn't exist" no log
 O browser não foi instalado corretamente na imagem. Reconstrua com:
 ```bash
-docker compose down
-docker compose up -d --build --no-cache
+kiri compose down
+kiri compose build --no-cache
+kiri compose up -d
 ```
 
 ### Agente aparece "Offline" mesmo rodando
 Verifique se o `BACKEND_URL` está correto e acessível de dentro do container:
 ```bash
-docker compose exec meu-agente curl http://host.docker.internal:4000/health
+kiri compose exec meu-agente curl http://host.docker.internal:4000/api/health
 ```
 
 ### Execuções ficam "Na fila" indefinidamente

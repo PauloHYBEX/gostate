@@ -53,11 +53,15 @@ const UpdateScriptSchema = z.object({
 
 router.get('/', (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const { project_id } = req.query;
+  const { project_id, include_content, limit = '100', offset = '0' } = req.query;
+  const withContent = include_content === 'true';
+  const cols = `s.id, s.project_id, s.filename, s.framework, s.language, s.created_by, s.created_at, s.updated_at, length(s.content) as size_bytes, ${withContent ? 's.content,' : ''} u.name as created_by_name`;
+  const lim = Math.min(200, Math.max(1, parseInt(String(limit), 10) || 100));
+  const off = Math.max(0, parseInt(String(offset), 10) || 0);
   const query = project_id
-    ? 'SELECT s.*, u.name as created_by_name FROM scripts s JOIN users u ON u.id = s.created_by WHERE s.project_id = ? ORDER BY s.created_at DESC'
-    : 'SELECT s.*, u.name as created_by_name FROM scripts s JOIN users u ON u.id = s.created_by ORDER BY s.created_at DESC';
-  const scripts = project_id ? db.prepare(query).all(project_id as string) : db.prepare(query).all();
+    ? `SELECT ${cols} FROM scripts s JOIN users u ON u.id = s.created_by WHERE s.project_id = ? ORDER BY s.created_at DESC LIMIT ? OFFSET ?`
+    : `SELECT ${cols} FROM scripts s JOIN users u ON u.id = s.created_by ORDER BY s.created_at DESC LIMIT ? OFFSET ?`;
+  const scripts = project_id ? db.prepare(query).all(project_id as string, lim, off) : db.prepare(query).all(lim, off);
   res.json({ scripts });
 });
 

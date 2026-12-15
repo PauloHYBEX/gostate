@@ -5,6 +5,8 @@ import { getDb } from '../../db/schema';
 import { authenticate, requireRole, AuthRequest } from '../../shared/middleware/auth';
 import { dispatchIntegrations } from '../../shared/integrations-dispatcher';
 import { getIo } from '../../realtime/gateway';
+import { createExecutionBatch } from '../execution-engine/batches.routes';
+import { drainExecutionQueue } from '../execution-engine/queue-dispatcher';
 import { dispatchToAgent } from '../../shared/dispatch';
 import { parseJSON } from '../../shared/utils';
 
@@ -60,15 +62,25 @@ router.get('/', (req: AuthRequest, res: Response) => {
     LIMIT 200
   `).all(...params) as any[];
 
+  const parsedTcIdsByPlan = new Map<string, string[]>();
+  const allTcIds = new Set<string>();
+  for (const p of plans) {
+    const tcIds: string[] = (() => { try { return JSON.parse(p.test_case_ids || '[]'); } catch { return []; } })();
+    parsedTcIdsByPlan.set(p.id, tcIds);
+    for (const id of tcIds) allTcIds.add(id);
+  }
+
+  const tcTitleMap: Record<string, string> = {};
+  if (allTcIds.size > 0) {
+    const uniqueIds = Array.from(allTcIds);
+    const tcTitles = db.prepare(`SELECT id, title FROM test_cases WHERE id IN (${uniqueIds.map(() => '?').join(',')})`)
+      .all(...uniqueIds) as { id: string; title: string }[];
+    for (const t of tcTitles) tcTitleMap[t.id] = t.title;
+  }
+
   res.json({
     items: plans.map(p => {
-      const tcIds: string[] = (() => { try { return JSON.parse(p.test_case_ids || '[]'); } catch { return []; } })();
-      const tcTitles = tcIds.length
-        ? db.prepare(`SELECT id, title FROM test_cases WHERE id IN (${tcIds.map(() => '?').join(',')})`)
-            .all(...tcIds) as { id: string; title: string }[]
-        : [];
-      const tcTitleMap: Record<string, string> = {};
-      tcTitles.forEach(t => { tcTitleMap[t.id] = t.title; });
+      const tcIds = parsedTcIdsByPlan.get(p.id) || [];
       return {
         ...p,
         test_case_ids: tcIds,
@@ -197,7 +209,7 @@ router.delete('/:id', (req: AuthRequest, res: Response) => {
   res.status(204).end();
 });
 
-// POST /api/test-plans/:id/runs — dispatch all test cases as a batch
+// POST /api/test-plans/:id/runs — dispatch all test cases as a parallel batch
 router.post('/:id/runs', (req: AuthRequest, res: Response) => {
   const db = getDb();
   const plan = db.prepare('SELECT * FROM test_plans WHERE id = ?').get(req.params.id) as any;
@@ -209,53 +221,51 @@ router.post('/:id/runs', (req: AuthRequest, res: Response) => {
     return;
   }
 
-  const { browsers = ['chromium'], video_enabled = false, screenshot_enabled = true } = req.body;
-  const browsersJson = JSON.stringify(browsers);
+  const {
+    browsers = ['chromium'],
+    video_enabled = false,
+    screenshot_enabled = true,
+    max_parallel,
+    environment_id = null,
+  } = req.body;
 
-  const availableAgents = db.prepare(
-    "SELECT * FROM agents WHERE status = 'online' ORDER BY last_heartbeat DESC LIMIT ?"
-  ).all(plan.max_parallel) as any[];
-
-  const io = getIo();
-  const now = new Date().toISOString();
-  const executionIds: string[] = [];
-
-  const createRun = db.transaction(() => {
-    for (let i = 0; i < tcIds.length; i++) {
-      const tcId = tcIds[i];
-      const tc = db.prepare('SELECT id, steps FROM test_cases WHERE id = ?').get(tcId) as any;
-      if (!tc) continue;
-
-      const agent = availableAgents[i % availableAgents.length] || null;
-      const execId = uuidv4();
-      executionIds.push(execId);
-
-      db.prepare(`
-        INSERT INTO executions
-          (id, test_plan_id, test_case_id, agent_id, triggered_by, status, video_enabled, screenshot_enabled, browsers, created_at)
-        VALUES (?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?)
-      `).run(execId, plan.id, tcId, agent?.id || null, req.user!.id, video_enabled ? 1 : 0, screenshot_enabled ? 1 : 0, browsersJson, now);
-
-      if (agent) {
-        const steps = parseJSON<any[]>(tc.steps, []);
-        dispatchToAgent(db, io, agent.id, {
-          execId, test_case_id: tcId, script_id: null,
-          steps, browsers, videoEnabled: video_enabled, screenshotEnabled: screenshot_enabled,
-        });
-      }
-    }
+  const result = createExecutionBatch(db, req.user!.id, {
+    project_id: plan.project_id,
+    test_plan_id: plan.id,
+    label: `Plano: ${plan.name}`,
+    trigger_source: 'plan',
+    max_parallel: Math.min(10, Math.max(1, Number(max_parallel || plan.max_parallel || 3))),
+    environment_id,
+    browsers,
+    video_enabled: !!video_enabled,
+    screenshot_enabled: screenshot_enabled !== false,
+    timeout: 60000,
   });
 
-  createRun();
+  if ('error' in result) {
+    res.status(result.status).json({ error: result.error });
+    return;
+  }
 
-  io.emit('plan:started', { planId: plan.id, executionIds, total: executionIds.length });
+  try {
+    getIo().emit('plan:started', {
+      planId: plan.id,
+      batchId: result.batch.id,
+      executionIds: result.executionIds,
+      total: result.executionIds.length,
+    });
+  } catch {}
+
+  const onlineAgents = (db.prepare("SELECT COUNT(*) as n FROM agents WHERE status IN ('online','busy') AND COALESCE(draining,0) = 0").get() as any)?.n ?? 0;
 
   res.status(201).json({
     data: {
       plan_id: plan.id,
-      execution_ids: executionIds,
-      total: executionIds.length,
-      agent_count: availableAgents.length,
+      batch_id: result.batch.id,
+      execution_ids: result.executionIds,
+      total: result.executionIds.length,
+      agent_count: onlineAgents,
+      batch: result.batch,
     },
   });
 });

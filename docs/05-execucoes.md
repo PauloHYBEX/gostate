@@ -39,7 +39,7 @@ queued → running → passed
 - **Projeto:** filtrar por projeto específico
 - **Busca:** por ID, nome do test case ou script
 
-![Screenshot: Página de execuções com filtros](./screenshots/execucoes-lista.png)
+> Captura desta etapa ainda não disponível.
 
 ### Colunas da tabela
 
@@ -74,25 +74,25 @@ Running 1 test using 1 worker
 [goState Agent] Execução finalizada: PASSED (2436ms)
 ```
 
-![Screenshot: Detalhe de execução com logs](./screenshots/execucao-detalhe-logs.png)
+> Captura desta etapa ainda não disponível.
 
 ### Aba Steps
 
 Exibe cada step do test case com status individual (passed/failed), duração e mensagem de erro (se houver).
 
-![Screenshot: Aba steps da execução](./screenshots/execucao-steps.png)
+> Captura desta etapa ainda não disponível.
 
 ### Aba Artefatos
 
 Lista os arquivos gerados durante a execução:
 - **Screenshots** (PNG) — capturadas em cada step de screenshot ou em falhas
 - **Vídeo** (WebM) — gravação completa se habilitado
-- **Trace** (ZIP) — trace do Playwright para debug avançado
-- **Relatório HTML** — relatório interativo do Playwright
+- **Métricas de API** (JSON) — status, duração e resultado da comparação do payload
+- Trace está desativado e o relatório HTML interno não é publicado automaticamente como artefato.
 
 Clique em qualquer artefato para download.
 
-![Screenshot: Aba artefatos da execução](./screenshots/execucao-artefatos.png)
+> Captura desta etapa ainda não disponível.
 
 ---
 
@@ -109,6 +109,8 @@ Execuções em status `queued` ou `running` podem ser canceladas:
 ---
 
 ## Execução com Vídeo
+
+As novas execuções manuais saem com gravação ativada por padrão. Em **Execuções**, abra a rodada para assistir ao navegador durante o teste. Na pipeline efêmera do Essence, o painel começa a exibir os quadros após confirmar a loja de QA. Quando a execução termina, a gravação e as evidências aparecem no mesmo detalhe. [Fluxo completo](remodelacao/15-navegacao-live-e-acervo.md)
 
 Para habilitar gravação de vídeo:
 
@@ -128,7 +130,8 @@ O browser Playwright não está instalado no agente.
 
 **Solução:** reconstrua o container do agente:
 ```bash
-docker compose down && docker compose up -d --build --no-cache
+kiri compose build --no-cache
+kiri compose up -d
 ```
 
 ### Execução fica em "Na fila" por muito tempo
@@ -140,3 +143,7 @@ docker compose down && docker compose up -d --build --no-cache
 ### Timeout na execução
 
 O timeout padrão é 60 segundos. Se seus testes precisam de mais tempo, ajuste o valor ao criar a execução (campo `timeout`).
+
+## Evidências e falhas
+
+Sucesso preserva artefatos até a retenção. Vídeo desligado não grava vídeo. Screenshots de falha são publicados quando habilitados. Não há aprovação de caso vazio nem troca silenciosa de navegador. Links de mídia são assinados para um arquivo/execução e expiram após uma hora; recarregue o detalhe para renová-los. O caminho público legado de artefatos foi removido.

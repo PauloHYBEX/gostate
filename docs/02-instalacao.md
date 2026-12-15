@@ -1,187 +1,49 @@
-# 02 — Instalação e Setup
+# 02 — Instalação e operação
 
-## Pré-requisitos
+## Kiri (ambiente local utilizado)
 
-| Ferramenta | Versão mínima |
-|------------|---------------|
-| Node.js | 20 LTS |
-| npm | 9+ |
-| Docker + Docker Compose | 24+ |
-| Git | qualquer |
+Requisitos: Kiri instalado com engine disponível, Git e PowerShell. Node/npm no Windows só são necessários para desenvolvimento e verificações locais; os serviços são construídos dentro dos containers.
 
----
+1. Entre no clone do goState.
+2. Execute `powershell -NoProfile -ExecutionPolicy Bypass -File .\iniciar-kiri.ps1`.
+3. Aguarde `kiri compose ps` mostrar API saudável e agente conectado.
+4. Acesse http://localhost:5173 e use as credenciais do `.env` local.
 
-## Setup Local (desenvolvimento)
+O script não sobrescreve `.env` existente. Variáveis obrigatórias: `JWT_SECRET`, `ADMIN_PASSWORD`, `DEFAULT_AGENT_TOKEN`. `ADMIN_EMAIL` define o usuário inicial. Os seeds não redefinem usuários/agentes existentes.
 
-### 1. Clonar o repositório
+| Variável | Uso |
+|---|---|
+| `VITE_API_BASE` | URL da API acessível pelo navegador, definida no build |
+| `INTERNAL_BACKEND_URL` | Backend acessível pelo agente, normalmente `http://backend:4000` |
+| `CORS_ORIGIN` | Origem da aplicação, normalmente `http://localhost:5173` |
+| `AGENT_MAX_CONCURRENT` | Slots do agente, padrão 3 |
+| `ARTIFACT_RETENTION_DAYS` | Retenção de artefatos finalizados, padrão 30 dias |
+| `TZ` | Fuso do scheduler, `America/Sao_Paulo` neste ambiente |
+| `SEED_DEMO` | Somente `true` cria o exemplo externo Demoblaze; desligado por padrão |
 
-```bash
-git clone https://github.com/seu-usuario/gostate.git
-cd gostate
+Admin usa proxy Nginx para `/api` e `/socket.io`. Aplicação: porta 5173; administração: 4001; API: 4000. As portas do Compose estão limitadas a `127.0.0.1`.
+
+## Persistência e manutenção
+
+SQLite fica em `/app/data/gostate.db`, dentro do volume `gostate_backend_data`. Logs e artefatos compartilham o volume. Preserve o volume e faça backup consistente antes de mudanças de dados. Não há migração de banco Docker Desktop neste clone: na verificação inicial, o Kiri não tinha volumes do goState.
+
+```powershell
+kiri compose ps
+kiri compose logs --tail 100 backend agent
+kiri compose restart agent
+kiri compose stop
+kiri compose up -d
 ```
 
-### 2. Instalar dependências de todos os serviços
+## Desenvolvimento no Windows
 
-```bash
-# Raiz (workspaces)
-npm install
+Instale dependências em cada módulo com `npm.cmd ci`. Execute `npm.cmd run dev --prefix backend`, `frontend`, `admin` e `agent` em processos separados. Backend lê variáveis do processo: um `backend/.env` sozinho não é carregado pelo servidor. Agente usa dotenv; frontend/admin leem `VITE_API_BASE` pelo Vite.
 
-# Backend
-cd backend && npm install && cd ..
+Para desenvolvimento, o Node precisa ser compatível com o módulo nativo `better-sqlite3` do lockfile. A imagem atual mantém Node 20; atualização do runtime e dependências é pendência registrada na revisão.
 
-# Frontend
-cd frontend && npm install && cd ..
+## Diagnóstico
 
-# Admin
-cd admin && npm install && cd ..
-
-# Agente
-cd agent && npm install && cd ..
-```
-
-### 3. Configurar variáveis de ambiente
-
-#### Backend (`backend/.env`)
-
-```env
-PORT=4000
-JWT_SECRET=sua-chave-secreta-aqui
-NODE_ENV=development
-```
-
-#### Frontend (`frontend/.env`)
-
-```env
-VITE_API_URL=http://localhost:4000
-```
-
-#### Admin (`admin/.env`)
-
-```env
-VITE_API_URL=http://localhost:4000
-```
-
-### 4. Iniciar os serviços em desenvolvimento
-
-Abra terminais separados para cada serviço:
-
-```bash
-# Terminal 1 — Backend
-cd backend && npm run dev
-
-# Terminal 2 — Frontend (usuário final)
-cd frontend && npm run dev
-
-# Terminal 3 — Admin
-cd admin && npm run dev
-```
-
-Acesse:
-- **Frontend:** http://localhost:5173
-- **Admin:** http://localhost:5174 (ou 4001 conforme config)
-- **Backend API:** http://localhost:4000
-
-### 5. Primeiro acesso
-
-Na primeira execução, o backend cria automaticamente um usuário admin padrão. Verifique os logs do backend para ver as credenciais iniciais, ou acesse a rota:
-
-```bash
-# As migrações e seed inicial rodam automaticamente na primeira inicialização
-```
-
-> ℹ️ O banco de dados SQLite (`gostate.db`) é criado automaticamente em `backend/` na primeira execução.
-
----
-
-## Setup com Docker Compose (produção / agente)
-
-### docker-compose completo (backend + agente)
-
-Crie um `docker-compose.yml` na raiz ou em uma pasta de deploy:
-
-```yaml
-services:
-  backend:
-    build: ./backend
-    ports:
-      - "4000:4000"
-    environment:
-      PORT: 4000
-      JWT_SECRET: sua-chave-secreta-aqui
-      NODE_ENV: production
-    volumes:
-      - ./data:/app/data   # persiste o gostate.db
-    restart: unless-stopped
-
-  agente:
-    build: ./agent
-    restart: unless-stopped
-    environment:
-      AGENT_TOKEN: <token-gerado-no-admin>
-      BACKEND_URL: http://backend:4000
-      NODE_ENV: production
-      AGENT_MAX_CONCURRENT: 3
-      PLAYWRIGHT_BROWSERS_PATH: /root/.cache/ms-playwright
-    depends_on:
-      - backend
-```
-
-### Apenas o agente (conectando a backend existente)
-
-Veja o arquivo `agent/docker-compose.yml` já configurado:
-
-```yaml
-services:
-  agent-teste--1:
-    build: .
-    restart: unless-stopped
-    environment:
-      AGENT_TOKEN: <token-do-admin>
-      BACKEND_URL: http://host.docker.internal:4000
-      NODE_ENV: production
-      AGENT_MAX_CONCURRENT: 3
-      PLAYWRIGHT_BROWSERS_PATH: /root/.cache/ms-playwright
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-```
-
-Comandos:
-
-```bash
-cd agent
-
-# Build e start
-docker compose up -d --build
-
-# Ver logs
-docker compose logs -f
-
-# Parar
-docker compose down
-```
-
----
-
-## Variáveis de ambiente do Agente
-
-| Variável | Padrão | Descrição |
-|----------|--------|-----------|
-| `AGENT_TOKEN` | (obrigatório) | Token de autenticação gerado no painel Admin |
-| `BACKEND_URL` | `http://localhost:4000` | URL do backend goState |
-| `AGENT_MAX_CONCURRENT` | `3` | Número máximo de execuções paralelas |
-| `PLAYWRIGHT_BROWSERS_PATH` | `/root/.cache/ms-playwright` | Caminho dos browsers do Playwright no container |
-| `NODE_ENV` | `development` | Ambiente de execução |
-
----
-
-## Verificar se está funcionando
-
-```bash
-# Backend health check
-curl http://localhost:4000/health
-
-# Listar agentes (requer token JWT)
-curl -H "Authorization: Bearer <jwt>" http://localhost:4000/api/agents
-```
-
-![Screenshot: Dashboard após login com backend online](./screenshots/dashboard-online.png)
+- Saúde: `GET /api/health` deve responder 200 com `status: "ok"` e `db: "ok"`.
+- Agente offline: compare o token configurado com o agente cadastrado; token completo só aparece na criação/regeneração.
+- Browser ausente: reconstrua a imagem do agente; esta instala Chromium. Firefox/WebKit não são substituídos silenciosamente.
+- Segredo ausente no Compose: preencha o `.env` local; não copie valores de exemplo para produção.

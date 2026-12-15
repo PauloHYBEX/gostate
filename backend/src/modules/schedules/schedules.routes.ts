@@ -1,3 +1,4 @@
+import cronValidator from 'node-cron';
 import { Router } from 'express';
 import { z } from 'zod';
 import { getDb } from '../../db/schema';
@@ -10,7 +11,8 @@ const scheduleSchema = z.object({
   test_case_id: z.string().uuid().optional(),
   test_plan_id: z.string().uuid().optional(),
   project_id: z.string().uuid().optional(),
-  cron: z.string().min(5),
+  environment_id: z.string().uuid().nullable().optional(),
+  cron: z.string().refine(value => value.trim().split(/\s+/).length === 5 && cronValidator.validate(value), 'Expressão CRON inválida (use cinco campos)'),
   agent_id: z.string().uuid().optional().nullable(),
   browsers: z.array(z.string()).default(['chromium']),
   enabled: z.boolean().default(true),
@@ -54,6 +56,7 @@ router.post('/', (req: any, res) => {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(id, test_case_id ?? null, test_plan_id ?? null, project_id ?? null, cron, agent_id ?? null, JSON.stringify(browsers), enabled ? 1 : 0, label, req.user.id, now, now);
 
+    if (body.data.environment_id) db.prepare('UPDATE schedules SET environment_id=? WHERE id=?').run(body.data.environment_id,id);
     const schedule = db.prepare('SELECT * FROM schedules WHERE id = ?').get(id);
     res.status(201).json({ schedule });
   } catch (err: any) {
@@ -85,6 +88,7 @@ router.patch('/:id', (req: any, res) => {
       WHERE id = ?
     `).run(cron ?? null, agent_id ?? null, browsers ? JSON.stringify(browsers) : null, enabled !== undefined ? (enabled ? 1 : 0) : null, label ?? null, now, id);
 
+    if (body.data.environment_id !== undefined) db.prepare('UPDATE schedules SET environment_id=? WHERE id=?').run(body.data.environment_id,id);
     const updated = db.prepare('SELECT * FROM schedules WHERE id = ?').get(id);
     res.json({ schedule: updated });
   } catch (err: any) {

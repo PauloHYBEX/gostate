@@ -1,0 +1,253 @@
+[
+  {
+    "module": "backend",
+    "counts": {
+      "info": 0,
+      "low": 0,
+      "moderate": 3,
+      "high": 2,
+      "critical": 0,
+      "total": 5
+    },
+    "packages": [
+      {
+        "name": "node-cron",
+        "severity": "moderate",
+        "fixAvailable": {
+          "name": "node-cron",
+          "version": "4.6.0",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "nodemailer",
+        "severity": "high",
+        "fixAvailable": {
+          "name": "nodemailer",
+          "version": "10.6.5",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "qs",
+        "severity": "moderate",
+        "fixAvailable": true
+      },
+      {
+        "name": "uuid",
+        "severity": "moderate",
+        "fixAvailable": {
+          "name": "uuid",
+          "version": "14.0.3",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "zod",
+        "severity": "high",
+        "fixAvailable": {
+          "name": "zod",
+          "version": "4.6.7",
+          "isSemVerMajor": true
+        }
+      }
+    ]
+  },
+  {
+    "module": "frontend",
+    "counts": {
+      "info": 0,
+      "low": 0,
+      "moderate": 2,
+      "high": 6,
+      "critical": 0,
+      "total": 8
+    },
+    "packages": [
+      {
+        "name": "engine.io-client",
+        "severity": "high",
+        "fixAvailable": {
+          "name": "socket.io-client",
+          "version": "4.2.0",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "esbuild",
+        "severity": "moderate",
+        "fixAvailable": {
+          "name": "vite",
+          "version": "8.4.2",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "react-router",
+        "severity": "high",
+        "fixAvailable": {
+          "name": "react-router-dom",
+          "version": "7.18.7",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "react-router-dom",
+        "severity": "moderate",
+        "fixAvailable": {
+          "name": "react-router-dom",
+          "version": "7.18.7",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "socket.io-client",
+        "severity": "high",
+        "fixAvailable": {
+          "name": "socket.io-client",
+          "version": "4.2.0",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "vite",
+        "severity": "high",
+        "fixAvailable": {
+          "name": "vite",
+          "version": "8.4.2",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "ws",
+        "severity": "high",
+        "fixAvailable": {
+          "name": "socket.io-client",
+          "version": "4.2.0",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "xlsx",
+        "severity": "high",
+        "fixAvailable": false
+      }
+    ]
+  },
+  {
+    "module": "admin",
+    "counts": {
+      "info": 0,
+      "low": 0,
+      "moderate": 2,
+      "high": 5,
+      "critical": 0,
+      "total": 7
+    },
+    "packages": [
+      {
+        "name": "engine.io-client",
+        "severity": "high",
+        "fixAvailable": {
+          "name": "socket.io-client",
+          "version": "4.2.0",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "esbuild",
+        "severity": "moderate",
+        "fixAvailable": {
+          "name": "vite",
+          "version": "8.4.2",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "react-router",
+        "severity": "high",
+        "fixAvailable": {
+          "name": "react-router-dom",
+          "version": "7.18.7",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "react-router-dom",
+        "severity": "moderate",
+        "fixAvailable": {
+          "name": "react-router-dom",
+          "version": "7.18.7",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "socket.io-client",
+        "severity": "high",
+        "fixAvailable": {
+          "name": "socket.io-client",
+          "version": "4.2.0",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "vite",
+        "severity": "high",
+        "fixAvailable": {
+          "name": "vite",
+          "version": "8.4.2",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "ws",
+        "severity": "high",
+        "fixAvailable": {
+          "name": "socket.io-client",
+          "version": "4.2.0",
+          "isSemVerMajor": true
+        }
+      }
+    ]
+  },
+  {
+    "module": "agent",
+    "counts": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 3,
+      "critical": 0,
+      "total": 3
+    },
+    "packages": [
+      {
+        "name": "engine.io-client",
+        "severity": "high",
+        "fixAvailable": {
+          "name": "socket.io-client",
+          "version": "4.2.0",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "socket.io-client",
+        "severity": "high",
+        "fixAvailable": {
+          "name": "socket.io-client",
+          "version": "4.2.0",
+          "isSemVerMajor": true
+        }
+      },
+      {
+        "name": "ws",
+        "severity": "high",
+        "fixAvailable": {
+          "name": "socket.io-client",
+          "version": "4.2.0",
+          "isSemVerMajor": true
+        }
+      }
+    ]
+  }
+]

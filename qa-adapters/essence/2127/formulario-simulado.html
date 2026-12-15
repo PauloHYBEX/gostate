@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'">
+<title>2127 — Lançamento simulado</title>
+<style>
+  body { font: 1rem system-ui, sans-serif; color: #14313a; background: #eef3f4; margin: 0; }
+  main { max-width: 48rem; margin: 2rem auto; padding: 1.5rem; background: white; border-radius: 12px; }
+  h1 { margin-top: 0; }
+  form { display: grid; gap: 1rem; }
+  label { display: block; font-weight: 600; margin-bottom: .3rem; }
+  select, input, button { font: inherit; padding: .5rem .7rem; max-width: 100%; }
+  button { width: fit-content; color: white; background: #155967; border-radius: .4rem; border: 0; }
+  .text-danger { color: #b22222; }
+  dialog { width: min(28rem, 82vw); border: 1px solid #819aa2; border-radius: .6rem; }
+  dialog::backdrop { background: #18313975; }
+</style>
+<main>
+  <h1>Lançamento de pedido</h1>
+  <p>Simulação QA do chamado 2127 com dados fictícios</p>
+  <form id="pedido" novalidate>
+    <div>
+      <label for="cliente">Cliente <span class="text-danger" aria-hidden="true">*</span></label>
+      <select id="cliente" required><option value="">Selecione</option><option>Cliente QA fictício</option></select>
+      <small class="text-danger" id="cliente-aviso" hidden>Informe o cliente.</small>
+    </div>
+    <div>
+      <label for="tipo">Tipo de entrada <span class="text-danger" aria-hidden="true">*</span></label>
+      <select id="tipo" required><option value="">Selecione</option><option>Entrega</option></select>
+      <small class="text-danger" id="tipo-aviso" hidden>Informe o tipo de entrada.</small>
+    </div>
+    <div>
+      <label for="coleta">Coleta ou entrega <span class="text-danger" aria-hidden="true">*</span></label>
+      <select id="coleta" required><option value="">Selecione</option><option>Entrega programada</option></select>
+      <small class="text-danger" id="coleta-aviso" hidden>Informe os dados de coleta ou entrega.</small>
+    </div>
+    <div>
+      <label for="exigir-os"><input type="checkbox" id="exigir-os"> Exigir OS neste pedido</label>
+      <label for="os">OS <span class="text-danger" aria-hidden="true" id="os-asterisco" hidden>*</span></label>
+      <input id="os">
+      <small class="text-danger" id="os-aviso" hidden>Informe a OS.</small>
+    </div>
+    <button type="submit">Lançar Pedido</button>
+  </form>
+  <dialog aria-labelledby="aviso-titulo">
+    <h2 id="aviso-titulo">Atenção</h2>
+    <ul id="pendencias"></ul>
+    <button type="button" id="fechar">Fechar</button>
+  </dialog>
+</main>
+<script>
+  const form = document.querySelector('#pedido');
+  const dialog = document.querySelector('dialog');
+  const fields = new Map([
+    ['cliente', 'Cliente'],
+    ['tipo', 'Tipo de entrada'],
+    ['coleta', 'Dados de coleta ou entrega'],
+    ['os', 'OS'],
+  ]);
+  let attempted = false;
+
+  function refreshWarnings() {
+    const pending = [];
+    for (const [id, label] of fields) {
+      const field = document.getElementById(id);
+      const missing = field.required && !field.value.trim();
+      document.getElementById(id + '-aviso').hidden = !attempted || !missing;
+      if (missing) pending.push(label);
+    }
+    return pending;
+  }
+
+  document.querySelector('#exigir-os').addEventListener('change', event => {
+    document.querySelector('#os').required = event.target.checked;
+    document.querySelector('#os-asterisco').hidden = !event.target.checked;
+  });
+  form.addEventListener('input', refreshWarnings);
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    attempted = true;
+    const pending = refreshWarnings();
+    if (!pending.length) return;
+    const list = document.querySelector('#pendencias');
+    list.replaceChildren(...pending.map(label => {
+      const item = document.createElement('li');
+      item.textContent = label;
+      return item;
+    }));
+    dialog.showModal();
+  });
+  document.querySelector('#fechar').addEventListener('click', () => dialog.close());
+</script>
+</html>

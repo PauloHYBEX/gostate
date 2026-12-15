@@ -5,7 +5,15 @@ import App from './App';
 import './index.css';
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      gcTime: 300_000,
+      refetchOnWindowFocus: false,
+      refetchIntervalInBackground: false,
+      retry: 1,
+    },
+  },
 });
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

@@ -1,364 +1,104 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useToast } from '../components/Toast';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { testcasesApi, executionsApi } from '../lib/api';
-import { formatDate, formatDuration } from '../lib/utils';
-import ReactFlow, {
-  MiniMap,
-  Controls,
-  Background,
-  BackgroundVariant,
+import {
   useNodesState,
   useEdgesState,
   addEdge,
-  Handle,
-  Position,
-  NodeProps,
-  Connection,
-  Edge,
-  MarkerType
+  MarkerType,
+  type Connection,
+  type Edge,
+  type Node,
 } from 'reactflow';
-import 'reactflow/dist/style.css';
 import {
-  ArrowLeft, Plus, Trash2, Play, Save, GripVertical, Loader2,
-  Globe, MousePointer, Type, Eye, Camera, Clock, Code, CheckSquare,
-  AlertCircle, ChevronDown, ChevronUp, X, History, Tag,
-  CheckCircle2, XCircle, ExternalLink, Zap, Database, Terminal, GitBranch, Layers
+  AlertCircle,
+  ArrowLeft,
+  Code2,
+  Layers,
+  Loader2,
+  Play,
+  Plus,
+  Save,
+  ShieldCheck,
+  Sliders,
+  Sparkles,
+  Tag,
+  X,
+  Zap,
 } from 'lucide-react';
+import { useToast } from '../components/Toast';
+import { testcasesApi, executionsApi, environmentsApi } from '../lib/api';
+import RerunWithBaseModal from '../features/executions/RerunWithBaseModal';
+import CaseValidationPanel from '../features/qa-authoring/CaseValidationPanel';
+import type { FromEssenceRoutineResponse, ValidationAutoFix } from '../features/qa-authoring/api';
+import { replaceGuidedDescription } from '../features/qa-authoring/guided-description';
+import GuidedModePanel, { type GuidedCasePreview } from '../features/editor/GuidedModePanel';
+import VisualFlowCanvas from '../features/editor/VisualFlowCanvas';
+import StepsCodePanel from '../features/editor/StepsCodePanel';
+import RunConfigModal, { type RunConfigValues } from '../features/editor/RunConfigModal';
+import RunsHistoryTab from '../features/editor/RunsHistoryTab';
+import { getStepMeta } from '../features/editor/stepCatalog';
 
-/* ── Custom React Flow Node Components ────────────────────────────── */
-
-// 1. Web Flow / Smart Web Flow Node
-function WebFlowNode({ data, isConnectable }: NodeProps) {
-  return (
-    <div className="card px-3.5 py-3.5 rounded-xl border bg-surface-1 shadow-card min-w-[200px] border-cyan-500/30 hover:border-cyan-500/60 transition-all">
-      <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-cyan-500 !w-2 !h-2" />
-      <div className="flex items-center gap-2">
-        <div className="w-7 h-7 rounded-lg bg-cyan-500/10 flex items-center justify-center border border-cyan-500/20 text-cyan-400">
-          <Globe className="w-4 h-4" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <span className="text-xs font-semibold text-text block">Fluxo Web</span>
-          <span className="text-[10px] text-text-muted uppercase tracking-wider font-mono">WEB-FLOW</span>
-        </div>
-      </div>
-      <div className="text-xs text-text-muted mt-2 border-t pt-1.5 border-border truncate">
-        {data.url ? data.url : 'Sem URL definida'}
-      </div>
-      {data.steps && data.steps.length > 0 && (
-        <div className="text-[10px] text-cyan-400 mt-1">
-          {data.steps.length} passo(s) interno(s)
-        </div>
-      )}
-      <Handle type="source" position={Position.Bottom} isConnectable={isConnectable} className="!bg-cyan-500 !w-2 !h-2" />
-    </div>
-  );
-}
-
-// 2. Conditional IF Node
-function IfConditionNode({ data, isConnectable }: NodeProps) {
-  return (
-    <div className="card px-3.5 py-3.5 rounded-xl border bg-surface-1 shadow-card min-w-[220px] border-amber-500/30 hover:border-amber-500/60 transition-all relative">
-      <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-amber-500 !w-2 !h-2" />
-      <div className="flex items-center gap-2">
-        <div className="w-7 h-7 rounded-lg bg-amber-500/10 flex items-center justify-center border border-amber-500/20 text-amber-400">
-          <GitBranch className="w-4 h-4" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <span className="text-xs font-semibold text-text block">Se</span>
-          <span className="text-[10px] text-text-muted uppercase tracking-wider font-mono">IF</span>
-        </div>
-      </div>
-      <div className="text-xs text-text-muted mt-2 border-t pt-1.5 border-border truncate">
-        Elemento: <span className="font-mono text-amber-400">{data.selector || 'body'}</span>
-      </div>
-
-      {/* Outgoing True socket */}
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id="true"
-        isConnectable={isConnectable}
-        className="!bg-success !w-2 !h-2"
-        style={{ left: '30%' }}
-      />
-      <span className="absolute bottom-[-16px] left-[20%] text-[10px] text-success font-medium">true</span>
-
-      {/* Outgoing False socket */}
-      <Handle
-        type="source"
-        position={Position.Bottom}
-        id="false"
-        isConnectable={isConnectable}
-        className="!bg-error !w-2 !h-2"
-        style={{ left: '70%' }}
-      />
-      <span className="absolute bottom-[-16px] left-[65%] text-[10px] text-error font-medium">false</span>
-    </div>
-  );
-}
-
-// 3. PostgreSQL Query Node
-function PostgresQueryNode({ data, isConnectable }: NodeProps) {
-  return (
-    <div className="card px-3.5 py-3.5 rounded-xl border bg-surface-1 shadow-card min-w-[200px] border-emerald-500/30 hover:border-emerald-500/60 transition-all">
-      <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-emerald-500 !w-2 !h-2" />
-      <div className="flex items-center gap-2">
-        <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20 text-emerald-400">
-          <Database className="w-4 h-4" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <span className="text-xs font-semibold text-text block">Postgres</span>
-          <span className="text-[10px] text-text-muted uppercase tracking-wider font-mono">POSTGRES-QUERY</span>
-        </div>
-      </div>
-      <div className="text-xs text-text-muted mt-2 border-t pt-1.5 border-border truncate">
-        {data.query ? data.query : 'SELECT 1;'}
-      </div>
-      <div className="text-[10px] text-emerald-400 mt-1 font-mono">
-        Var: {data.variableName || 'dbResult'}
-      </div>
-      <Handle type="source" position={Position.Bottom} isConnectable={isConnectable} className="!bg-emerald-500 !w-2 !h-2" />
-    </div>
-  );
-}
-
-// 4. HTTP Request Node
-function HttpCallNode({ data, isConnectable }: NodeProps) {
-  return (
-    <div className="card px-3.5 py-3.5 rounded-xl border bg-surface-1 shadow-card min-w-[200px] border-purple-500/30 hover:border-purple-500/60 transition-all">
-      <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-purple-500 !w-2 !h-2" />
-      <div className="flex items-center gap-2">
-        <div className="w-7 h-7 rounded-lg bg-purple-500/10 flex items-center justify-center border border-purple-500/20 text-purple-400">
-          <Globe className="w-4 h-4" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <span className="text-xs font-semibold text-text block">Requisição HTTP</span>
-          <span className="text-[10px] text-text-muted uppercase tracking-wider font-mono">HTTP-REQUEST</span>
-        </div>
-      </div>
-      <div className="text-xs text-text-muted mt-2 border-t pt-1.5 border-border truncate">
-        <span className="font-semibold text-purple-400 mr-1">{data.method || 'GET'}</span> {data.url || 'URL da API'}
-      </div>
-      <Handle type="source" position={Position.Bottom} isConnectable={isConnectable} className="!bg-purple-500 !w-2 !h-2" />
-    </div>
-  );
-}
-
-// 5. Logger Node
-function LogNode({ data, isConnectable }: NodeProps) {
-  return (
-    <div className="card px-3.5 py-3.5 rounded-xl border bg-surface-1 shadow-card min-w-[200px] border-blue-500/30 hover:border-blue-500/60 transition-all">
-      <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-blue-500 !w-2 !h-2" />
-      <div className="flex items-center gap-2">
-        <div className="w-7 h-7 rounded-lg bg-blue-500/10 flex items-center justify-center border border-blue-500/20 text-blue-400">
-          <Terminal className="w-4 h-4" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <span className="text-xs font-semibold text-text block">Log</span>
-          <span className="text-[10px] text-text-muted uppercase tracking-wider font-mono">LOG</span>
-        </div>
-      </div>
-      <div className="text-xs text-text-muted mt-2 border-t pt-1.5 border-border truncate">
-        {data.message ? data.message : 'Sem mensagem definida'}
-      </div>
-      <Handle type="source" position={Position.Bottom} isConnectable={isConnectable} className="!bg-blue-500 !w-2 !h-2" />
-    </div>
-  );
-}
-
-// 6. Stop and Fail Node
-function StopAndFailNode({ data, isConnectable }: NodeProps) {
-  return (
-    <div className="card px-3.5 py-3.5 rounded-xl border bg-surface-1 shadow-card min-w-[200px] border-red-500/30 hover:border-red-500/60 transition-all">
-      <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-red-500 !w-2 !h-2" />
-      <div className="flex items-center gap-2">
-        <div className="w-7 h-7 rounded-lg bg-red-500/10 flex items-center justify-center border border-red-500/20 text-red-400">
-          <XCircle className="w-4 h-4" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <span className="text-xs font-semibold text-text block">Parar e Falhar</span>
-          <span className="text-[10px] text-text-muted uppercase tracking-wider font-mono">STOP-AND-FAIL</span>
-        </div>
-      </div>
-      <div className="text-xs text-text-muted mt-2 border-t pt-1.5 border-border truncate">
-        {data.message ? data.message : 'Fluxo interrompido'}
-      </div>
-    </div>
-  );
-}
-
-const customNodeTypes = {
-  webFlow: WebFlowNode,
-  ifCondition: IfConditionNode,
-  postgresQuery: PostgresQueryNode,
-  httpCall: HttpCallNode,
-  logNode: LogNode,
-  stopAndFail: StopAndFailNode,
-};
-
-/* ── Step catalog (for traditional list and webFlow nested steps) ──── */
-const STEP_CATALOG = [
-  {
-    group: 'Navegação',
-    items: [
-      { type: 'goto', label: 'Abrir URL', icon: Globe, color: 'blue',
-        fields: [{ key: 'url', label: 'URL', placeholder: 'https://exemplo.com', type: 'text' }],
-        summary: (p: any) => p.url || 'URL não definida' },
-    ],
-  },
-  {
-    group: 'Interação',
-    items: [
-      { type: 'click', label: 'Clique', icon: MousePointer, color: 'cyan',
-        fields: [{ key: 'selector', label: 'Seletor', placeholder: 'button, #id, .classe', type: 'text' }],
-        summary: (p: any) => p.selector || 'seletor não definido' },
-      { type: 'fill', label: 'Preencher Campo', icon: Type, color: 'cyan',
-        fields: [
-          { key: 'selector', label: 'Seletor', placeholder: 'input[name="email"]', type: 'text' },
-          { key: 'value', label: 'Valor', placeholder: 'texto a preencher', type: 'text' },
-        ],
-        summary: (p: any) => `${p.selector || '?'} = "${p.value || ''}"` },
-      { type: 'wait_ms', label: 'Aguardar', icon: Clock, color: 'amber',
-        fields: [{ key: 'ms', label: 'Milissegundos', placeholder: '1000', type: 'number' }],
-        summary: (p: any) => `${p.ms || 1000}ms` },
-      { type: 'hover', label: 'Hover', icon: MousePointer, color: 'cyan',
-        fields: [{ key: 'selector', label: 'Seletor', placeholder: '.menu-item', type: 'text' }],
-        summary: (p: any) => `hover em ${p.selector || '?'}` },
-      { type: 'double_click', label: 'Duplo Clique', icon: MousePointer, color: 'cyan',
-        fields: [{ key: 'selector', label: 'Seletor', placeholder: '.item', type: 'text' }],
-        summary: (p: any) => `duplo clique em ${p.selector || '?'}` },
-      { type: 'select_option', label: 'Selecionar Opção', icon: CheckSquare, color: 'cyan',
-        fields: [
-          { key: 'selector', label: 'Seletor do select', placeholder: 'select#estado', type: 'text' },
-          { key: 'value', label: 'Valor', placeholder: 'SP', type: 'text' },
-        ],
-        summary: (p: any) => `${p.selector || '?'} = "${p.value || ''}"` },
-      { type: 'clear', label: 'Limpar Campo', icon: Type, color: 'cyan',
-        fields: [{ key: 'selector', label: 'Seletor', placeholder: 'input[name="email"]', type: 'text' }],
-        summary: (p: any) => `limpar ${p.selector || '?'}` },
-      { type: 'keyboard', label: 'Tecla do Teclado', icon: Code, color: 'amber',
-        fields: [
-          { key: 'key', label: 'Tecla', placeholder: 'Enter, Tab, Escape, ArrowDown', type: 'text' },
-        ],
-        summary: (p: any) => `tecla ${p.key || '?'}` },
-      { type: 'scroll', label: 'Rolar Página', icon: Globe, color: 'blue',
-        fields: [
-          { key: 'selector', label: 'Seletor (opcional)', placeholder: 'body, .container', type: 'text' },
-          { key: 'direction', label: 'Direção', placeholder: 'down', type: 'select', options: ['down','up','bottom','top'] },
-        ],
-        summary: (p: any) => `scroll ${p.direction || 'down'} em ${p.selector || 'página'}` },
-    ],
-  },
-  {
-    group: 'Verificações',
-    items: [
-      { type: 'expect_visible', label: 'Verificar Visível', icon: Eye, color: 'green',
-        fields: [{ key: 'selector', label: 'Seletor', placeholder: 'h1, .titulo', type: 'text' }],
-        summary: (p: any) => `${p.selector || '?'} visível` },
-      { type: 'expect_hidden', label: 'Verificar Oculto', icon: Eye, color: 'yellow',
-        fields: [{ key: 'selector', label: 'Seletor', placeholder: '.loading-spinner', type: 'text' }],
-        summary: (p: any) => `${p.selector || '?'} oculto` },
-      { type: 'expect_text', label: 'Verificar Texto', icon: CheckSquare, color: 'emerald',
-        fields: [
-          { key: 'selector', label: 'Seletor', placeholder: 'h1', type: 'text' },
-          { key: 'text', label: 'Texto esperado', placeholder: 'Bem-vindo', type: 'text' },
-        ],
-        summary: (p: any) => `${p.selector || '?'} contém "${p.text || ''}"` },
-      { type: 'expect_value', label: 'Verificar Valor', icon: CheckSquare, color: 'emerald',
-        fields: [
-          { key: 'selector', label: 'Seletor', placeholder: 'input[name="email"]', type: 'text' },
-          { key: 'value', label: 'Valor esperado', placeholder: 'usuario@email.com', type: 'text' },
-        ],
-        summary: (p: any) => `valor de ${p.selector || '?'} = "${p.value || ''}"` },
-      { type: 'assert_url', label: 'Verificar URL', icon: Globe, color: 'blue',
-        fields: [{ key: 'url', label: 'URL esperada (contém)', placeholder: '/dashboard', type: 'text' }],
-        summary: (p: any) => `URL contém "${p.url || '?'}"` },
-      { type: 'assert_title', label: 'Verificar Título da Página', icon: Globe, color: 'blue',
-        fields: [{ key: 'title', label: 'Título esperado (contém)', placeholder: 'Minha App', type: 'text' }],
-        summary: (p: any) => `título contém "${p.title || '?'}"` },
-      { type: 'wait_for', label: 'Aguardar Elemento', icon: AlertCircle, color: 'yellow',
-        fields: [{ key: 'selector', label: 'Seletor', placeholder: '.loading-done', type: 'text' }],
-        summary: (p: any) => `aguarda ${p.selector || '?'}` },
-      { type: 'wait_for_url', label: 'Aguardar URL', icon: Clock, color: 'amber',
-        fields: [{ key: 'url', label: 'URL esperada (contém)', placeholder: '/success', type: 'text' }],
-        summary: (p: any) => `aguarda URL "${p.url || '?'}"` },
-    ],
-  },
-  {
-    group: 'Mídia & API',
-    items: [
-      { type: 'screenshot', label: 'Capturar Tela', icon: Camera, color: 'pink',
-        fields: [{ key: 'filename', label: 'Nome do arquivo', placeholder: 'captura.png', type: 'text' }],
-        summary: (p: any) => p.filename || 'screenshot.png' },
-      { type: 'api_call', label: 'Chamada API', icon: Code, color: 'orange',
-        fields: [
-          { key: 'method', label: 'Método', placeholder: 'GET', type: 'select', options: ['GET','POST','PUT','DELETE','PATCH'] },
-          { key: 'url', label: 'URL', placeholder: 'https://api.exemplo.com/v1/recurso', type: 'text' },
-          { key: 'body', label: 'Body JSON (opcional)', placeholder: '{"key":"value"}', type: 'text' },
-        ],
-        summary: (p: any) => `${p.method || 'GET'} ${p.url || '?'}` },
-    ],
-  },
-];
-
-const ALL_STEP_TYPES = STEP_CATALOG.flatMap(g => g.items);
-function getStepMeta(type: string) {
-  return ALL_STEP_TYPES.find(s => s.type === type) || null;
-}
-
-const COLOR_MAP: Record<string, string> = {
-  blue: 'bg-blue-500/10 border-blue-500/30 text-blue-400',
-  cyan: 'bg-cyan-500/10 border-cyan-500/30 text-cyan-400',
-  amber: 'bg-amber-500/10 border-amber-500/30 text-amber-400',
-  green: 'bg-green-500/10 border-green-500/30 text-green-400',
-  emerald: 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400',
-  yellow: 'bg-yellow-500/10 border-yellow-500/30 text-yellow-400',
-  pink: 'bg-pink-500/10 border-pink-500/30 text-pink-400',
-  orange: 'bg-orange-500/10 border-orange-500/30 text-orange-400',
-};
+type StudioTab = 'guided' | 'canvas' | 'code' | 'runs';
 
 export default function TestCaseEditorPage() {
   const { suiteId, tcId } = useParams<{ suiteId: string; tcId: string }>();
+  if (!suiteId || !tcId) return null;
+  return <TestCaseEditor key={suiteId + '/' + tcId} suiteId={suiteId} tcId={tcId} />;
+}
+
+function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
 
-  const [activeTab, setActiveTab] = useState<'canvas' | 'list' | 'runs'>('canvas');
+  const [editorMode, setEditorMode] = useState<'canvas' | 'list'>('list');
+  const [activeTab, setActiveTab] = useState<StudioTab>('code');
+  const [guidedDesign, setGuidedDesign] = useState<{ description: string; type: 'web' | 'api' } | null>(null);
+  const [saveError, setSaveError] = useState('');
 
-  // Load Test Case from API
   const { data, isLoading } = useQuery({
     queryKey: ['tc', suiteId, tcId],
-    queryFn: () => testcasesApi.get(suiteId!, tcId!),
+    queryFn: () => testcasesApi.get(suiteId, tcId),
   });
   const tc = data?.data?.test_case;
 
-  // State for Traditional List Editor
   const [steps, setSteps] = useState<any[]>([]);
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
   const [initialized, setInitialized] = useState(false);
 
-  // State for Canvas Node Graph
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
 
-  // Dialog and execution settings
   const [showRunModal, setShowRunModal] = useState(false);
-  const [runVideo, setRunVideo] = useState(false);
-  const [runScreenshot, setRunScreenshot] = useState(true);
+  const [showRerunBaseModal, setShowRerunBaseModal] = useState(false);
+  const [showValidationDrawer, setShowValidationDrawer] = useState(false);
+  const [runConfig, setRunConfig] = useState<RunConfigValues>({
+    environmentId: '',
+    browsers: ['chromium'],
+    videoEnabled: true,
+    screenshotEnabled: true,
+    timeout: 60000,
+  });
+
+  const { data: environmentData } = useQuery({
+    queryKey: ['run-environments', tc?.project_id],
+    queryFn: () => environmentsApi.list(tc.project_id),
+    enabled: !!tc?.project_id,
+  });
+
   const [tags, setTags] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState('');
+  const [showTagInput, setShowTagInput] = useState(false);
   const [tagsInitialized, setTagsInitialized] = useState(false);
 
-  // Initialize data on load
   useEffect(() => {
     if (tc && !initialized) {
       let parsed: any = [];
       try {
-        parsed = typeof tc.steps === 'string' ? JSON.parse(tc.steps || '[]') : (tc.steps || []);
+        parsed = typeof tc.steps === 'string' ? JSON.parse(tc.steps || '[]') : tc.steps || [];
       } catch {
         parsed = [];
       }
@@ -366,29 +106,28 @@ export default function TestCaseEditorPage() {
       if (parsed && !Array.isArray(parsed) && parsed.editorMode === 'canvas') {
         setNodes(parsed.nodes || []);
         setEdges(parsed.edges || []);
+        setEditorMode('canvas');
         setActiveTab('canvas');
-        // Synthesize steps array for the list mode
-        setSteps(compileCanvasToSteps(parsed.nodes, parsed.edges));
       } else {
         const stepArr = Array.isArray(parsed) ? parsed : [];
         setSteps(stepArr.map((s: any, i: number) => ({ ...s, _id: i })));
-        // Initialize default canvas layout for list steps
-        const canvas = compileStepsToCanvas(stepArr);
-        setNodes(canvas.nodes);
-        setEdges(canvas.edges);
-        setActiveTab('list');
+        setEditorMode('list');
+        setActiveTab(stepArr.length === 0 ? 'guided' : 'code');
       }
       setInitialized(true);
     }
   }, [tc, initialized, setNodes, setEdges]);
 
   if (tc && !tagsInitialized) {
-    const parsedTags = typeof tc.tags === 'string' ? JSON.parse(tc.tags || '[]') : (tc.tags || []);
-    setTags(parsedTags);
+    try {
+      const parsedTags = typeof tc.tags === 'string' ? JSON.parse(tc.tags || '[]') : tc.tags || [];
+      setTags(Array.isArray(parsedTags) ? parsedTags : []);
+    } catch {
+      setTags([]);
+    }
     setTagsInitialized(true);
   }
 
-  // Load Runs history
   const { data: execHistoryData } = useQuery({
     queryKey: ['tc-exec-history', tcId],
     queryFn: () => executionsApi.list({ test_case_id: tcId, limit: 20 }),
@@ -401,84 +140,11 @@ export default function TestCaseEditorPage() {
     const last10 = execHistory.slice(0, 10);
     let switches = 0;
     for (let i = 1; i < last10.length; i++) {
-      const prev = last10[i - 1].status;
-      const curr = last10[i].status;
-      if ((prev === 'passed') !== (curr === 'passed')) switches++;
+      if ((last10[i - 1].status === 'passed') !== (last10[i].status === 'passed')) switches++;
     }
     return switches / (last10.length - 1);
   })();
 
-  // Node to Step compile helpers
-  function compileCanvasToSteps(graphNodes: any[], graphEdges: any[]): any[] {
-    const stepsList: any[] = [];
-    const visited = new Set<string>();
-
-    const compileNode = (nodeId: string) => {
-      if (visited.has(nodeId)) return;
-      visited.add(nodeId);
-
-      const node = graphNodes.find(n => n.id === nodeId);
-      if (!node) return;
-
-      if (node.type === 'webFlow') {
-        if (node.data?.url) {
-          stepsList.push({ type: 'goto', params: { url: node.data.url } });
-        }
-        if (Array.isArray(node.data?.steps)) {
-          stepsList.push(...node.data.steps);
-        }
-      } else if (node.type === 'postgresQuery') {
-        stepsList.push({
-          type: 'api_call',
-          params: { method: 'POST', url: '/api/query/postgres', body: JSON.stringify({ query: node.data.query, variable: node.data.variableName }) }
-        });
-      } else if (node.type === 'httpCall') {
-        stepsList.push({
-          type: 'api_call',
-          params: { method: node.data.method || 'GET', url: node.data.url, body: node.data.body }
-        });
-      } else if (node.type === 'logNode') {
-        stepsList.push({ type: 'wait_ms', params: { ms: '100', message: node.data.message } });
-      } else if (node.type === 'stopAndFail') {
-        stepsList.push({ type: 'expect_hidden', params: { selector: 'body', message: node.data.message } });
-      }
-
-      // Check outgoing non-branching edges
-      const edge = graphEdges.find(e => e.source === nodeId);
-      if (edge) compileNode(edge.target);
-    };
-
-    // Find start nodes
-    const incomingTargetIds = new Set(graphEdges.map(e => e.target));
-    const roots = graphNodes.filter(n => !incomingTargetIds.has(n.id));
-    const startNode = roots.find(n => n.type === 'webFlow') || roots[0] || graphNodes[0];
-
-    if (startNode) compileNode(startNode.id);
-    return stepsList.map((s, idx) => ({ ...s, _id: idx }));
-  }
-
-  function compileStepsToCanvas(stepList: any[]): { nodes: any[]; edges: any[] } {
-    const canvasNodes: any[] = [];
-    const canvasEdges: any[] = [];
-    let prevId = '';
-
-    // Create a default Web Flow node holding all steps
-    const id = 'wf-start';
-    canvasNodes.push({
-      id,
-      type: 'webFlow',
-      position: { x: 250, y: 100 },
-      data: {
-        label: 'Fluxo Web Principal',
-        url: stepList.find(s => s.type === 'goto')?.params?.url || 'https://www.demoblaze.com',
-        steps: stepList.filter(s => s.type !== 'goto'),
-      }
-    });
-
-    return { nodes: canvasNodes, edges: canvasEdges };
-  }
-
-  // Handle Drag-and-Drop Node Addition to Canvas
   const onConnect = useCallback(
     (params: Connection) =>
       setEdges((eds) =>
@@ -487,7 +153,7 @@ export default function TestCaseEditorPage() {
             ...params,
             animated: true,
             style: { stroke: 'var(--primary)', strokeWidth: 2 },
-            markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--primary)' }
+            markerEnd: { type: MarkerType.ArrowClosed, color: 'var(--primary)' },
           },
           eds
         )
@@ -497,32 +163,18 @@ export default function TestCaseEditorPage() {
 
   const addNodeToCanvas = (type: string) => {
     const id = `node-${Date.now()}`;
-    const x = 250 + (nodes.length * 20) % 200;
-    const y = 150 + (nodes.length * 40) % 200;
-    
-    let defaultData: any = { label: 'Novo Bloco' };
-    if (type === 'webFlow') {
-      defaultData = { label: 'Navegação Web', url: 'https://', steps: [] };
-    } else if (type === 'ifCondition') {
-      defaultData = { label: 'Se (Condição)', selector: '' };
-    } else if (type === 'postgresQuery') {
-      defaultData = { label: 'Consulta Postgres', query: 'SELECT * FROM users;', variableName: 'dbUser', connectionString: '' };
-    } else if (type === 'httpCall') {
-      defaultData = { label: 'API Call', method: 'GET', url: 'https://api.exemplo.com', body: '', variableName: 'apiResult' };
-    } else if (type === 'logNode') {
-      defaultData = { label: 'Console Log', message: 'Mensagem de log...' };
-    } else if (type === 'stopAndFail') {
-      defaultData = { label: 'Falha do Fluxo', message: 'Erro na validação do fluxo' };
-    }
+    const x = 250 + ((nodes.length * 20) % 200);
+    const y = 140 + ((nodes.length * 40) % 200);
 
-    const newNode = {
-      id,
-      type,
-      position: { x, y },
-      data: defaultData,
-    };
-    
-    setNodes((nds) => [...nds, newNode]);
+    let defaultData: Record<string, any> = { label: 'Novo Bloco' };
+    if (type === 'webFlow') defaultData = { label: 'Navegação Web', url: 'https://', steps: [] };
+    else if (type === 'ifCondition') defaultData = { label: 'Se (Condição)', selector: '' };
+    else if (type === 'postgresQuery') defaultData = { label: 'Consulta Postgres', query: 'SELECT * FROM users;', variableName: 'dbUser', connectionString: '' };
+    else if (type === 'httpCall') defaultData = { label: 'Chamada API', method: 'GET', url: '{{API_URL}}/recurso', body: '', expectedStatus: '200', expectedBody: '', timeout: '30000' };
+    else if (type === 'logNode') defaultData = { label: 'Console Log', message: 'Mensagem de log...' };
+    else if (type === 'stopAndFail') defaultData = { label: 'Falha do Fluxo', message: 'Erro na validação do fluxo' };
+
+    setNodes((nds) => [...nds, { id, type, position: { x, y }, data: defaultData }]);
     setSelectedNodeId(id);
     setDirty(true);
   };
@@ -534,67 +186,63 @@ export default function TestCaseEditorPage() {
     setDirty(true);
   };
 
-  // Sync edits across editor tabs
-  const handleTabChange = (tab: 'canvas' | 'list' | 'runs') => {
-    if (tab === 'list' && activeTab === 'canvas') {
-      // Sync list steps from visual canvas layout
-      setSteps(compileCanvasToSteps(nodes, edges));
-    } else if (tab === 'canvas' && activeTab === 'list') {
-      // Re-generate visual canvas sequence from steps list
-      const canvas = compileStepsToCanvas(steps);
-      setNodes(canvas.nodes);
-      setEdges(canvas.edges);
-    }
-    setActiveTab(tab);
+  const updateNodeData = (nodeId: string, key: string, val: any) => {
+    setNodes((nds) =>
+      nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, [key]: val } } : n))
+    );
+    setDirty(true);
   };
 
-  // Save changes to database
   const save = useMutation({
     mutationFn: () => {
-      let finalSteps: any = [];
-      if (activeTab === 'canvas') {
-        finalSteps = {
-          editorMode: 'canvas',
-          nodes,
-          edges,
-        };
-      } else {
-        finalSteps = steps.map((s, i) => ({ ...s, order: i + 1, _id: undefined }));
-      }
+      const finalSteps =
+        editorMode === 'canvas'
+          ? { editorMode: 'canvas', nodes, edges }
+          : steps.map((s, i) => ({ ...s, order: i + 1, _id: undefined }));
 
-      return testcasesApi.update(suiteId!, tcId!, {
+      return testcasesApi.update(suiteId, tcId, {
         title: tc?.title || 'Sem título',
-        description: tc?.description || '',
+        description: guidedDesign?.description ?? tc?.description ?? '',
         steps: finalSteps,
         tags,
         priority: tc?.priority || 'medium',
         status: tc?.status || 'active',
-        type: tc?.type || 'web',
+        type: guidedDesign?.type ?? tc?.type ?? 'web',
       });
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['tc'] });
       setDirty(false);
-      toast.success('Test Case salvo com sucesso');
+      setSaveError('');
+      toast.success('Caso de teste salvo com sucesso');
     },
-    onError: () => toast.error('Erro ao salvar os passos de teste'),
+    onError: (err: unknown) => {
+      const apiMsg = (err as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      const msg = apiMsg || 'Erro ao salvar os passos de teste. Confira suas permissões e tente novamente.';
+      setSaveError(msg);
+      toast.error(msg);
+    },
   });
 
-  // Run execution
+  const hasReferences = editorMode === 'list' && steps.some((step) => step.type === 'reference');
+
   const runExec = useMutation({
-    mutationFn: () =>
-      executionsApi.create({
-        test_case_id: tcId!,
-        browsers: ['chromium'],
-        video_enabled: runVideo,
-        screenshot_enabled: runScreenshot,
-        timeout: 60000,
-      }),
+    mutationFn: async () => {
+      if (hasReferences) throw new Error('Adapte os passos do acervo antes de executar.');
+      if (dirty) await save.mutateAsync();
+      return executionsApi.create({
+        test_case_id: tcId,
+        environment_id: runConfig.environmentId || undefined,
+        browsers: runConfig.browsers,
+        video_enabled: runConfig.videoEnabled,
+        screenshot_enabled: runConfig.screenshotEnabled,
+        timeout: runConfig.timeout,
+      });
+    },
     onSuccess: (res) => navigate(`/executions/${res.data.execution.id}`),
-    onError: () => toast.error('Erro ao agendar execução no agente'),
+    onError: (err: any) => toast.error(err?.message || 'Erro ao agendar execução no agente'),
   });
 
-  // Tag Management
   const addTag = (raw: string) => {
     const tag = raw.trim().toLowerCase().replace(/[^a-z0-9-_]/g, '');
     if (tag && !tags.includes(tag)) {
@@ -602,53 +250,42 @@ export default function TestCaseEditorPage() {
       setDirty(true);
     }
     setTagInput('');
+    setShowTagInput(false);
   };
 
   const removeTag = (tag: string) => {
-    setTags(prev => prev.filter(t => t !== tag));
+    setTags((prev) => prev.filter((t) => t !== tag));
     setDirty(true);
   };
 
-  // Node parameter updates (Right configuration panel)
-  const selectedNode = nodes.find((n: any) => n.id === selectedNodeId);
-
-  const updateNodeData = (nodeId: string, key: string, val: any) => {
-    setNodes((nds) =>
-      nds.map((n) => {
-        if (n.id === nodeId) {
-          return { ...n, data: { ...n.data, [key]: val } };
-        }
-        return n;
-      })
-    );
-    setDirty(true);
-  };
-
-  // Classic List Step handlers
-  const addStep = useCallback((type: string) => {
-    const meta = getStepMeta(type);
-    if (!meta) return;
-    const params: any = {};
-    for (const f of meta.fields) params[f.key] = f.type === 'number' ? '1000' : '';
-    const newStep = { type, order: steps.length + 1, params, _id: Date.now() };
-    setSteps(prev => [...prev, newStep]);
-    setExpandedIdx(steps.length);
-    setDirty(true);
-  }, [steps.length]);
+  const addStep = useCallback(
+    (type: string) => {
+      const meta = getStepMeta(type);
+      if (!meta) return;
+      const params: Record<string, string> = {};
+      for (const f of meta.fields) params[f.key] = f.key === 'timeout' ? '30000' : '';
+      if (type === 'api_call') params.method = 'GET';
+      const newStep = { type, order: steps.length + 1, params, _id: Date.now() };
+      setSteps((prev) => [...prev, newStep]);
+      setExpandedIdx(steps.length);
+      setDirty(true);
+    },
+    [steps.length]
+  );
 
   const updateParam = (idx: number, key: string, value: string) => {
-    setSteps(prev => prev.map((s, i) => i === idx ? { ...s, params: { ...s.params, [key]: value } } : s));
+    setSteps((prev) => prev.map((s, i) => (i === idx ? { ...s, params: { ...s.params, [key]: value } } : s)));
     setDirty(true);
   };
 
   const removeStep = (idx: number) => {
-    setSteps(prev => prev.filter((_, i) => i !== idx));
+    setSteps((prev) => prev.filter((_, i) => i !== idx));
     setExpandedIdx(null);
     setDirty(true);
   };
 
   const moveStep = (from: number, to: number) => {
-    setSteps(prev => {
+    setSteps((prev) => {
       const arr = [...prev];
       const [item] = arr.splice(from, 1);
       arr.splice(to, 0, item);
@@ -657,627 +294,393 @@ export default function TestCaseEditorPage() {
     setDirty(true);
   };
 
+  const handleApplyGuided = (preview: GuidedCasePreview) => {
+    setSteps(preview.steps.map((step, index) => ({ ...step, _id: Date.now() + index })));
+    setGuidedDesign({
+      description: replaceGuidedDescription(guidedDesign?.description ?? tc?.description ?? '', preview.description),
+      type: preview.type,
+    });
+    setNodes([]);
+    setEdges([]);
+    setSelectedNodeId(null);
+    setEditorMode('list');
+    setActiveTab('code');
+    setDirty(true);
+    setSaveError('');
+    toast.success('Passos aplicados ao rascunho. Clique em Salvar para registrar.');
+  };
+
+  const handleApplyRoutine = (routine: FromEssenceRoutineResponse) => {
+    setSteps(routine.steps.map((step, index) => ({ ...step, _id: Date.now() + index })));
+    setGuidedDesign({
+      description: replaceGuidedDescription(guidedDesign?.description ?? tc?.description ?? '', routine.gherkin || routine.title),
+      type: routine.type,
+    });
+    if (Array.isArray(routine.tags) && routine.tags.length > 0) {
+      setTags((prev) => Array.from(new Set([...prev, ...routine.tags])));
+    }
+    setNodes([]);
+    setEdges([]);
+    setSelectedNodeId(null);
+    setEditorMode('list');
+    setActiveTab('code');
+    setDirty(true);
+    setSaveError('');
+  };
+
+  const handleApplyAutoFix = (fix: ValidationAutoFix) => {
+    if (Array.isArray(fix.patch?.steps)) {
+      setSteps(fix.patch.steps.map((s: any, i: number) => ({ ...s, _id: s._id ?? Date.now() + i })));
+      setDirty(true);
+    } else if (fix.patch?.removeWaitSteps) {
+      setSteps((prev) => prev.filter((s) => s.type !== 'wait'));
+      setDirty(true);
+    } else if (fix.patch?.appendAssertion) {
+      setSteps((prev) => [...prev, { type: 'expect_visible', params: { selector: 'body' }, _id: Date.now() }]);
+      setDirty(true);
+    }
+  };
+
+  const handleInsertComponentSteps = (
+    componentSteps: { type: string; label: string; params: Record<string, string> }[],
+    componentName: string
+  ) => {
+    setSteps((prev) => [
+      ...prev,
+      ...componentSteps.map((s, i) => ({ ...s, _id: Date.now() + i })),
+    ]);
+    setNodes([]);
+    setEdges([]);
+    setEditorMode('list');
+    setActiveTab('code');
+    setDirty(true);
+    toast.success(`Bloco "${componentName}" inserido no caso de teste.`);
+  };
+
+  const handleSwitchToEditableCanvas = (graph: { nodes: Node[]; edges: Edge[] }) => {
+    setNodes(graph.nodes);
+    setEdges(graph.edges);
+    setEditorMode('canvas');
+    setDirty(true);
+    toast.info('Convertido para Canvas editável. Salve para persistir o fluxograma.');
+  };
+
+  const handleSwitchToListFromCanvas = () => {
+    const extracted: any[] = [];
+    for (const n of nodes) {
+      if (n.type === 'webFlow') {
+        if (n.data?.url) extracted.push({ type: 'goto', label: n.data.label || 'Abrir URL', params: { url: n.data.url }, _id: Date.now() + extracted.length });
+        for (const inner of n.data?.steps || []) {
+          extracted.push({ ...inner, _id: Date.now() + extracted.length });
+        }
+      } else if (n.type === 'httpCall') {
+        extracted.push({
+          type: 'api_call',
+          label: n.data?.label || 'Chamada API',
+          params: {
+            method: n.data?.method || 'GET',
+            url: n.data?.url || '',
+            body: n.data?.body || '',
+            expectedStatus: n.data?.expectedStatus || '200',
+            expectedBody: n.data?.expectedBody || '',
+            headers: n.data?.headers || '',
+            maxLatencyMs: n.data?.maxLatencyMs || '',
+            timeout: n.data?.timeout || '30000',
+          },
+          _id: Date.now() + extracted.length,
+        });
+      }
+    }
+    setSteps(extracted);
+    setEditorMode('list');
+    setDirty(true);
+    toast.info('Blocos convertidos para lista de passos.');
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <Loader2 className="w-6 h-6 animate-spin text-slate-500" />
+        <Loader2 className="w-6 h-6 animate-spin text-[var(--primary)]" />
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col h-full" style={{ height: 'calc(100vh - 0px)' }}>
-      
-      {/* Top Toolbar Navigation */}
-      <div className="flex items-center gap-3 px-6 py-3 border-b flex-shrink-0" style={{ borderColor: 'var(--border)', background: 'var(--surface-1)' }}>
-        <button onClick={() => navigate(-1)} className="btn-ghost p-1.5">
+    <div className="page-shell-wide flex min-h-full flex-col">
+      {/* Studio Top Toolbar */}
+      <div className="editor-header">
+        <button type="button" onClick={() => navigate(-1)} className="btn-ghost p-1.5" aria-label="Voltar">
           <ArrowLeft className="w-4 h-4" />
         </button>
-        <div className="flex-1 min-w-0">
-          <h1 className="text-base font-bold truncate" style={{ color: 'var(--text)' }}>{tc?.title || '...'}</h1>
-          <div className="flex items-center gap-2 flex-wrap mt-0.5">
-            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-              {activeTab === 'canvas' ? `${nodes.length} blocos visuais` : `${steps.length} passos sequenciais`}
+
+        <div className="flex-1 min-w-0 basis-full sm:basis-auto">
+          <h1 className="break-words text-[var(--text)]">{tc?.title || 'Editor de Caso'}</h1>
+          <div className="flex items-center gap-2 flex-wrap mt-1">
+            <p className="text-xs text-[var(--text-muted)] font-mono tabular-nums">
+              {editorMode === 'canvas' ? `${nodes.length} blocos` : `${steps.length} passos`}
             </p>
-            {tags.map(tag => (
-              <span key={tag} className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                <Tag className="w-2.5 h-2.5" />{tag}
+            {tags.map((tag) => (
+              <span
+                key={tag}
+                className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/25"
+              >
+                <Tag className="w-2.5 h-2.5" />
+                {tag}
+                <button type="button" onClick={() => removeTag(tag)} className="hover:text-[var(--error)]" aria-label={`Remover tag ${tag}`}>
+                  <X className="w-2.5 h-2.5" />
+                </button>
               </span>
             ))}
+            {showTagInput ? (
+              <input
+                autoFocus
+                className="input h-6 w-28 text-xs px-2 py-0"
+                placeholder="nova-tag"
+                value={tagInput}
+                onChange={(e) => setTagInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addTag(tagInput);
+                  } else if (e.key === 'Escape') {
+                    setShowTagInput(false);
+                  }
+                }}
+                onBlur={() => {
+                  if (tagInput.trim()) addTag(tagInput);
+                  else setShowTagInput(false);
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowTagInput(true)}
+                className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded border border-dashed border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] cursor-pointer"
+              >
+                <Plus className="w-2.5 h-2.5" /> Tag
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Tab Selector: Canvas vs Steps List vs Executions History */}
-        <div className="flex items-center bg-surface-2 border border-border p-0.5 rounded-lg mr-4">
+        {/* 3-Mode Studio Switcher + Runs */}
+        <div className="flex flex-wrap items-center bg-[var(--surface-2)] border border-[var(--border)] p-0.5 rounded-lg gap-0.5">
           <button
-            onClick={() => handleTabChange('canvas')}
-            className={`px-3 py-1 text-xs font-semibold rounded-md flex items-center gap-1.5 transition-all ${
-              activeTab === 'canvas' ? 'bg-primary text-white shadow-glow' : 'text-text-muted hover:text-text'
+            type="button"
+            aria-pressed={activeTab === 'guided'}
+            onClick={() => setActiveTab('guided')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md flex items-center gap-1.5 transition-colors cursor-pointer ${
+              activeTab === 'guided' ? 'bg-[var(--action)] text-white' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
             }`}
           >
-            <Layers className="w-3.5 h-3.5" /> Canvas
+            <Sparkles className="w-3.5 h-3.5" /> Modo Guiado
           </button>
           <button
-            onClick={() => handleTabChange('list')}
-            className={`px-3 py-1 text-xs font-semibold rounded-md flex items-center gap-1.5 transition-all ${
-              activeTab === 'list' ? 'bg-primary text-white shadow-glow' : 'text-text-muted hover:text-text'
+            type="button"
+            aria-pressed={activeTab === 'canvas'}
+            onClick={() => setActiveTab('canvas')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md flex items-center gap-1.5 transition-colors cursor-pointer ${
+              activeTab === 'canvas' ? 'bg-[var(--action)] text-white' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
             }`}
           >
-            <GripVertical className="w-3.5 h-3.5" /> Passos
+            <Layers className="w-3.5 h-3.5" /> Fluxo Visual
           </button>
           <button
-            onClick={() => handleTabChange('runs')}
-            className={`px-3 py-1 text-xs font-semibold rounded-md flex items-center gap-1.5 transition-all ${
-              activeTab === 'runs' ? 'bg-primary text-white shadow-glow' : 'text-text-muted hover:text-text'
+            type="button"
+            aria-pressed={activeTab === 'code'}
+            onClick={() => setActiveTab('code')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md flex items-center gap-1.5 transition-colors cursor-pointer ${
+              activeTab === 'code' ? 'bg-[var(--action)] text-white' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+            }`}
+          >
+            <Code2 className="w-3.5 h-3.5" /> Passos & Código
+          </button>
+          <button
+            type="button"
+            aria-pressed={activeTab === 'runs'}
+            onClick={() => setActiveTab('runs')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md flex items-center gap-1.5 transition-colors cursor-pointer ${
+              activeTab === 'runs' ? 'bg-[var(--action)] text-white' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
             }`}
           >
             <Zap className="w-3.5 h-3.5" /> Execuções
           </button>
         </div>
 
-        {dirty && <span className="text-xs text-warning font-medium">● não salvo</span>}
-
-        <button
-          className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg border border-border hover:text-text transition-colors"
-          onClick={() => save.mutate()}
-          disabled={save.isPending || !dirty}
-        >
-          {save.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-          Salvar
-        </button>
-        <button
-          className="flex items-center gap-1.5 px-3 py-1.5 text-sm rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition-colors"
-          onClick={() => setShowRunModal(true)}
-        >
-          <Play className="w-3.5 h-3.5" /> Executar
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {dirty && (
+            <span
+              role="status"
+              className="inline-flex items-center gap-1 rounded border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-2 py-1 text-xs font-medium text-[var(--warning)]"
+            >
+              <AlertCircle className="w-3 h-3" aria-hidden="true" />
+              Não salvo
+            </span>
+          )}
+          <button
+            type="button"
+            className="btn-secondary min-h-9 py-1.5 text-xs sm:text-sm disabled:opacity-50"
+            onClick={() => save.mutate()}
+            disabled={save.isPending || !dirty}
+          >
+            {save.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+            <span>Salvar</span>
+          </button>
+          <button
+            type="button"
+            className="btn-secondary min-h-9 py-1.5 text-xs sm:text-sm"
+            onClick={() => setShowValidationDrawer(true)}
+          >
+            <ShieldCheck className="w-3.5 h-3.5 text-[var(--primary)]" />
+            <span>Qualidade & IA</span>
+          </button>
+          <button
+            type="button"
+            className="btn-secondary min-h-9 py-1.5 text-xs sm:text-sm"
+            onClick={() => setShowRerunBaseModal(true)}
+          >
+            <Sliders className="w-3.5 h-3.5 text-[var(--primary)]" />
+            <span>Alterar Base & Re-executar</span>
+          </button>
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            disabled={hasReferences || (editorMode === 'list' && steps.length === 0)}
+            title={hasReferences ? 'Adapte os passos de referência antes de executar.' : undefined}
+            onClick={() => setShowRunModal(true)}
+          >
+            <Play className="w-3.5 h-3.5" />
+            <span>Executar</span>
+          </button>
+        </div>
       </div>
 
-      {/* Editor Content Area */}
-      <div className="flex flex-1 overflow-hidden">
-        
-        {/* VIEW 1: REACT FLOW CANVAS */}
+      {saveError && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 px-4 py-2.5 rounded-lg border border-[var(--error)]/40 bg-[var(--error)]/10 text-xs sm:text-sm text-[var(--text)]"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertCircle className="w-4 h-4 text-[var(--error)] shrink-0" aria-hidden="true" />
+            <span className="break-words">{saveError}</span>
+          </div>
+          <button type="button" onClick={() => setSaveError('')} aria-label="Dispensar erro" className="btn-ghost p-1 shrink-0">
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Active Mode Content */}
+      <div className="flex flex-1 flex-col min-w-0">
+        {activeTab === 'guided' && (
+          <GuidedModePanel
+            hasContent={editorMode === 'canvas' ? nodes.length > 0 : steps.length > 0}
+            projectId={tc?.project_id}
+            suiteId={suiteId}
+            onApply={handleApplyGuided}
+            onApplyRoutine={handleApplyRoutine}
+            onInsertComponentSteps={handleInsertComponentSteps}
+          />
+        )}
+
         {activeTab === 'canvas' && (
-          <div className="flex flex-1 overflow-hidden relative">
-            
-            {/* Sidebar Palette - Left */}
-            <div className="w-56 border-r flex flex-col flex-shrink-0" style={{ borderColor: 'var(--border)', background: 'var(--surface-1)' }}>
-              <div className="flex items-center justify-between px-4 py-3 border-b flex-shrink-0" style={{ borderColor: 'var(--border)' }}>
-                <span className="text-xs font-bold uppercase tracking-wider text-text-muted">Paleta de Blocos</span>
-              </div>
-              <div className="flex-1 overflow-y-auto p-3.5 space-y-2">
-                <button
-                  onClick={() => addNodeToCanvas('webFlow')}
-                  className="w-full flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-border hover:bg-surface-2 text-left text-xs transition-colors"
-                >
-                  <div className="w-6 h-6 rounded-md bg-cyan-500/10 flex items-center justify-center border border-cyan-500/20 text-cyan-400">
-                    <Globe className="w-3.5 h-3.5" />
-                  </div>
-                  <div>
-                    <span className="font-semibold text-text block">Fluxo Web</span>
-                    <span className="text-[9px] text-text-muted font-mono">WEB-FLOW</span>
-                  </div>
-                </button>
-                <button
-                  onClick={() => addNodeToCanvas('ifCondition')}
-                  className="w-full flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-border hover:bg-surface-2 text-left text-xs transition-colors"
-                >
-                  <div className="w-6 h-6 rounded-md bg-amber-500/10 flex items-center justify-center border border-amber-500/20 text-amber-400">
-                    <GitBranch className="w-3.5 h-3.5" />
-                  </div>
-                  <div>
-                    <span className="font-semibold text-text block">Bloco Se</span>
-                    <span className="text-[9px] text-text-muted font-mono">IF</span>
-                  </div>
-                </button>
-                <button
-                  onClick={() => addNodeToCanvas('postgresQuery')}
-                  className="w-full flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-border hover:bg-surface-2 text-left text-xs transition-colors"
-                >
-                  <div className="w-6 h-6 rounded-md bg-emerald-500/10 flex items-center justify-center border border-emerald-500/20 text-emerald-400">
-                    <Database className="w-3.5 h-3.5" />
-                  </div>
-                  <div>
-                    <span className="font-semibold text-text block">PostgreSQL</span>
-                    <span className="text-[9px] text-text-muted font-mono">DB QUERY</span>
-                  </div>
-                </button>
-                <button
-                  onClick={() => addNodeToCanvas('httpCall')}
-                  className="w-full flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-border hover:bg-surface-2 text-left text-xs transition-colors"
-                >
-                  <div className="w-6 h-6 rounded-md bg-purple-500/10 flex items-center justify-center border border-purple-500/20 text-purple-400">
-                    <Globe className="w-3.5 h-3.5" />
-                  </div>
-                  <div>
-                    <span className="font-semibold text-text block">Chamada API</span>
-                    <span className="text-[9px] text-text-muted font-mono">HTTP REQUEST</span>
-                  </div>
-                </button>
-                <button
-                  onClick={() => addNodeToCanvas('logNode')}
-                  className="w-full flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-border hover:bg-surface-2 text-left text-xs transition-colors"
-                >
-                  <div className="w-6 h-6 rounded-md bg-blue-500/10 flex items-center justify-center border border-blue-500/20 text-blue-400">
-                    <Terminal className="w-3.5 h-3.5" />
-                  </div>
-                  <div>
-                    <span className="font-semibold text-text block">Log</span>
-                    <span className="text-[9px] text-text-muted font-mono">LOG MESSAGE</span>
-                  </div>
-                </button>
-                <button
-                  onClick={() => addNodeToCanvas('stopAndFail')}
-                  className="w-full flex items-center gap-2 px-2.5 py-2.5 rounded-lg border border-border hover:bg-surface-2 text-left text-xs transition-colors"
-                >
-                  <div className="w-6 h-6 rounded-md bg-red-500/10 flex items-center justify-center border border-red-500/20 text-red-400">
-                    <XCircle className="w-3.5 h-3.5" />
-                  </div>
-                  <div>
-                    <span className="font-semibold text-text block">Falhar</span>
-                    <span className="text-[9px] text-text-muted font-mono">STOP & FAIL</span>
-                  </div>
-                </button>
-              </div>
-            </div>
-
-            {/* React Flow Graph Engine */}
-            <div className="flex-1 h-full bg-[#0a0d14]">
-              <ReactFlow
-                nodes={nodes}
-                edges={edges}
-                onNodesChange={onNodesChange}
-                onEdgesChange={onEdgesChange}
-                onConnect={onConnect}
-                nodeTypes={customNodeTypes}
-                onNodeClick={(_, node) => setSelectedNodeId(node.id)}
-                onPaneClick={() => setSelectedNodeId(null)}
-                fitView
-              >
-                <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#2a3352" />
-                <Controls />
-                <MiniMap style={{ background: 'var(--surface-1)', border: '1px solid var(--border)' }} />
-              </ReactFlow>
-            </div>
-
-            {/* Right Node Parameter Config Panel */}
-            {selectedNode && (
-              <div className="w-72 border-l flex flex-col flex-shrink-0" style={{ borderColor: 'var(--border)', background: 'var(--surface-1)' }}>
-                <div className="flex items-center justify-between px-4 py-3 border-b flex-shrink-0" style={{ borderColor: 'var(--border)' }}>
-                  <span className="text-xs font-bold uppercase tracking-wider text-text">Configurações do Bloco</span>
-                  <button onClick={() => setSelectedNodeId(null)} className="btn-ghost p-1">
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-                <div className="flex-1 overflow-y-auto p-4 space-y-4">
-                  
-                  {/* General Name */}
-                  <div className="space-y-1">
-                    <label className="text-[10px] uppercase font-bold text-text-muted">Etiqueta do Bloco</label>
-                    <input
-                      className="input"
-                      value={selectedNode.data?.label || ''}
-                      onChange={(e) => updateNodeData(selectedNode.id, 'label', e.target.value)}
-                    />
-                  </div>
-
-                  {/* Web Flow Parameters */}
-                  {selectedNode.type === 'webFlow' && (
-                    <>
-                      <div className="space-y-1">
-                        <label className="text-[10px] uppercase font-bold text-text-muted">URL do Navegador</label>
-                        <input
-                          className="input"
-                          value={selectedNode.data?.url || ''}
-                          onChange={(e) => updateNodeData(selectedNode.id, 'url', e.target.value)}
-                          placeholder="https://exemplo.com"
-                        />
-                      </div>
-                      <div className="space-y-2 pt-2 border-t border-border">
-                        <label className="text-[10px] uppercase font-bold text-text-muted block">Passos Internos ({selectedNode.data?.steps?.length || 0})</label>
-                        <button
-                          onClick={() => {
-                            const currentSteps = selectedNode.data?.steps || [];
-                            const updated = [...currentSteps, { type: 'click', params: { selector: 'button' } }];
-                            updateNodeData(selectedNode.id, 'steps', updated);
-                          }}
-                          className="btn-primary w-full text-xs flex items-center justify-center gap-1.5"
-                        >
-                          <Plus className="w-3.5 h-3.5" /> Adicionar Passo
-                        </button>
-                        <div className="space-y-1 max-h-48 overflow-y-auto">
-                          {(selectedNode.data?.steps || []).map((st: any, sIdx: number) => (
-                            <div key={sIdx} className="flex items-center gap-2 p-1.5 bg-surface-2 border border-border rounded text-[11px]">
-                              <span className="font-mono text-cyan-400">{st.type}</span>
-                              <input
-                                className="bg-transparent outline-none flex-1 font-mono text-[10px]"
-                                value={st.params?.selector || st.params?.url || ''}
-                                onChange={(e) => {
-                                  const cSteps = [...(selectedNode.data?.steps || [])];
-                                  const paramKey = st.type === 'goto' ? 'url' : 'selector';
-                                  cSteps[sIdx] = { ...st, params: { ...st.params, [paramKey]: e.target.value } };
-                                  updateNodeData(selectedNode.id, 'steps', cSteps);
-                                }}
-                              />
-                              <button
-                                onClick={() => {
-                                  const cSteps = (selectedNode.data?.steps || []).filter((_: any, idx: number) => idx !== sIdx);
-                                  updateNodeData(selectedNode.id, 'steps', cSteps);
-                                }}
-                                className="text-red-400 hover:text-red-500"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    </>
-                  )}
-
-                  {/* If Conditional Parameters */}
-                  {selectedNode.type === 'ifCondition' && (
-                    <div className="space-y-1">
-                      <label className="text-[10px] uppercase font-bold text-text-muted">Seletor de Elemento Visível</label>
-                      <input
-                        className="input font-mono"
-                        placeholder="Ex: #login-button"
-                        value={selectedNode.data?.selector || ''}
-                        onChange={(e) => updateNodeData(selectedNode.id, 'selector', e.target.value)}
-                      />
-                    </div>
-                  )}
-
-                  {/* Postgres Parameters */}
-                  {selectedNode.type === 'postgresQuery' && (
-                    <>
-                      <div className="space-y-1">
-                        <label className="text-[10px] uppercase font-bold text-text-muted">String de Conexão (Postgres)</label>
-                        <input
-                          className="input font-mono"
-                          placeholder="postgresql://user:pass@host:5432/db"
-                          value={selectedNode.data?.connectionString || ''}
-                          onChange={(e) => updateNodeData(selectedNode.id, 'connectionString', e.target.value)}
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[10px] uppercase font-bold text-text-muted">Consulta SQL</label>
-                        <textarea
-                          className="input font-mono text-xs h-24"
-                          placeholder="SELECT email FROM users LIMIT 1;"
-                          value={selectedNode.data?.query || ''}
-                          onChange={(e) => updateNodeData(selectedNode.id, 'query', e.target.value)}
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[10px] uppercase font-bold text-text-muted">Armazenar resultado em</label>
-                        <input
-                          className="input font-mono"
-                          value={selectedNode.data?.variableName || ''}
-                          onChange={(e) => updateNodeData(selectedNode.id, 'variableName', e.target.value)}
-                          placeholder="dbUser"
-                        />
-                      </div>
-                    </>
-                  )}
-
-                  {/* HTTP Call Parameters */}
-                  {selectedNode.type === 'httpCall' && (
-                    <>
-                      <div className="space-y-1">
-                        <label className="text-[10px] uppercase font-bold text-text-muted">Método HTTP</label>
-                        <select
-                          className="input"
-                          value={selectedNode.data?.method || 'GET'}
-                          onChange={(e) => updateNodeData(selectedNode.id, 'method', e.target.value)}
-                        >
-                          <option>GET</option>
-                          <option>POST</option>
-                          <option>PUT</option>
-                          <option>DELETE</option>
-                          <option>PATCH</option>
-                        </select>
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[10px] uppercase font-bold text-text-muted">URL da Requisição</label>
-                        <input
-                          className="input"
-                          placeholder="https://api.site.com/v1/users"
-                          value={selectedNode.data?.url || ''}
-                          onChange={(e) => updateNodeData(selectedNode.id, 'url', e.target.value)}
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-[10px] uppercase font-bold text-text-muted">Payload JSON (Body)</label>
-                        <textarea
-                          className="input font-mono text-xs h-20"
-                          placeholder='{"name": "test"}'
-                          value={selectedNode.data?.body || ''}
-                          onChange={(e) => updateNodeData(selectedNode.id, 'body', e.target.value)}
-                        />
-                      </div>
-                    </>
-                  )}
-
-                  {/* Log Parameters */}
-                  {selectedNode.type === 'logNode' && (
-                    <div className="space-y-1">
-                      <label className="text-[10px] uppercase font-bold text-text-muted">Mensagem a registrar</label>
-                      <input
-                        className="input"
-                        value={selectedNode.data?.message || ''}
-                        onChange={(e) => updateNodeData(selectedNode.id, 'message', e.target.value)}
-                      />
-                    </div>
-                  )}
-
-                  {/* Stop and Fail Parameters */}
-                  {selectedNode.type === 'stopAndFail' && (
-                    <div className="space-y-1">
-                      <label className="text-[10px] uppercase font-bold text-text-muted">Mensagem do erro</label>
-                      <input
-                        className="input"
-                        value={selectedNode.data?.message || ''}
-                        onChange={(e) => updateNodeData(selectedNode.id, 'message', e.target.value)}
-                      />
-                    </div>
-                  )}
-
-                  {/* Delete Node action */}
-                  <button
-                    onClick={() => removeNodeFromCanvas(selectedNode.id)}
-                    className="w-full flex items-center justify-center gap-1.5 py-2 rounded border border-red-500/30 text-red-400 hover:bg-red-500/10 transition-colors text-xs font-semibold mt-4"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" /> Remover Bloco
-                  </button>
-
-                </div>
-              </div>
-            )}
-          </div>
+          <VisualFlowCanvas
+            editorMode={editorMode}
+            steps={steps}
+            nodes={nodes}
+            edges={edges}
+            selectedNodeId={selectedNodeId}
+            setSelectedNodeId={setSelectedNodeId}
+            onNodesChange={onNodesChange}
+            onEdgesChange={onEdgesChange}
+            onConnect={onConnect}
+            addNodeToCanvas={addNodeToCanvas}
+            removeNodeFromCanvas={removeNodeFromCanvas}
+            updateNodeData={updateNodeData}
+            onMarkDirty={() => setDirty(true)}
+            onSwitchToEditableCanvas={handleSwitchToEditableCanvas}
+            onEditListStep={(index) => {
+              setExpandedIdx(index);
+              setActiveTab('code');
+              requestAnimationFrame(() => document.getElementById(`test-step-${index}`)?.scrollIntoView({ block: 'nearest' }));
+            }}
+          />
         )}
 
-        {/* VIEW 2: TRADITIONAL STEPS LIST */}
-        {activeTab === 'list' && (
-          <div className="flex flex-1 overflow-hidden">
-            {/* Catalog sidebar - Left */}
-            <div className="w-64 border-r flex flex-col flex-shrink-0" style={{ borderColor: 'var(--border)', background: 'var(--surface-1)' }}>
-              <div className="flex items-center justify-between px-4 py-3 border-b flex-shrink-0" style={{ borderColor: 'var(--border)' }}>
-                <span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Estações</span>
-              </div>
-              <div className="flex-1 overflow-y-auto p-3 space-y-4">
-                {STEP_CATALOG.map(group => (
-                  <div key={group.group}>
-                    <p className="text-xs font-semibold uppercase tracking-wider mb-2 px-1" style={{ color: 'var(--text-muted)' }}>{group.group}</p>
-                    <div className="space-y-0.5">
-                      {group.items.map(item => {
-                        const Icon = item.icon;
-                        const colorClass = COLOR_MAP[item.color] || COLOR_MAP.blue;
-                        return (
-                          <button
-                            key={item.type}
-                            className="w-full flex items-center gap-2.5 px-2 py-2 rounded-lg transition-colors text-left hover:bg-surface-2 group"
-                            style={{ color: 'var(--text)' }}
-                            onClick={() => addStep(item.type)}
-                          >
-                            <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 border ${colorClass}`}>
-                              <Icon className="w-3.5 h-3.5" />
-                            </div>
-                            <div className="min-w-0">
-                              <p className="text-xs font-medium truncate" style={{ color: 'var(--text)' }}>{item.label}</p>
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Step list Container */}
-            <div className="flex-1 overflow-y-auto px-6 py-4 space-y-2">
-              {steps.length === 0 && (
-                <div className="flex flex-col items-center justify-center py-16 text-center">
-                  <div className="w-16 h-16 rounded-2xl bg-blue-500/10 flex items-center justify-center mb-4">
-                    <Plus className="w-8 h-8 text-blue-400" />
-                  </div>
-                  <p className="font-medium mb-1" style={{ color: 'var(--text)' }}>Nenhum step ainda</p>
-                  <p className="text-sm mb-6" style={{ color: 'var(--text-muted)' }}>Adicione passos na paleta esquerda para montar seu teste</p>
-                </div>
-              )}
-
-              {steps.map((step, idx) => {
-                const meta = getStepMeta(step.type);
-                if (!meta) return null;
-                const Icon = meta.icon;
-                const colorClass = COLOR_MAP[meta.color] || COLOR_MAP.blue;
-                const isExpanded = expandedIdx === idx;
-
-                return (
-                  <div key={step._id ?? idx} className="card border rounded-xl overflow-hidden transition-all">
-                    <div
-                      className="flex items-center gap-3 px-4 py-3 cursor-pointer hover:bg-surface-2 transition-colors select-none"
-                      onClick={() => setExpandedIdx(isExpanded ? null : idx)}
-                    >
-                      <span className="text-xs font-mono text-slate-600 w-5 flex-shrink-0">{idx + 1}</span>
-                      <div className={`w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0 border ${colorClass}`}>
-                        <Icon className="w-3.5 h-3.5" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <span className="text-sm font-medium" style={{ color: 'var(--text)' }}>{meta.label}</span>
-                        <p className="text-xs truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>{meta.summary(step.params || {})}</p>
-                      </div>
-
-                      <div className="flex items-center gap-1">
-                        <button
-                          className="p-1 rounded hover:bg-red-500/10 hover:text-red-400 text-slate-600 transition-colors"
-                          onClick={e => { e.stopPropagation(); removeStep(idx); }}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                        {idx > 0 && (
-                          <button className="p-1 rounded hover:bg-white/10 text-slate-600 hover:text-slate-300 transition-colors"
-                            onClick={e => { e.stopPropagation(); moveStep(idx, idx - 1); }}>
-                            <ChevronUp className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                        {idx < steps.length - 1 && (
-                          <button className="p-1 rounded hover:bg-white/10 text-slate-600 hover:text-slate-300 transition-colors"
-                            onClick={e => { e.stopPropagation(); moveStep(idx, idx + 1); }}>
-                            <ChevronDown className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {isExpanded && (
-                      <div className="px-4 pb-4 pt-2 border-t space-y-3" style={{ borderColor: 'var(--border)' }}>
-                        {meta.fields.map(field => (
-                          <div key={field.key}>
-                            <label className="block text-xs font-medium text-slate-400 mb-1">{field.label}</label>
-                            {field.type === 'select' ? (
-                              <select
-                                className="input w-full text-sm"
-                                value={step.params?.[field.key] || ''}
-                                onChange={e => updateParam(idx, field.key, e.target.value)}
-                              >
-                                {(field as any).options?.map((o: string) => <option key={o} value={o}>{o}</option>)}
-                              </select>
-                            ) : (
-                              <input
-                                className="input w-full text-sm font-mono"
-                                type={field.type === 'number' ? 'number' : 'text'}
-                                placeholder={field.placeholder}
-                                value={step.params?.[field.key] || ''}
-                                onChange={e => updateParam(idx, field.key, e.target.value)}
-                              />
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+        {activeTab === 'code' && (
+          <StepsCodePanel
+            title={tc?.title || ''}
+            editorMode={editorMode}
+            steps={steps}
+            nodes={nodes}
+            edges={edges}
+            expandedIdx={expandedIdx}
+            setExpandedIdx={setExpandedIdx}
+            addStep={addStep}
+            updateParam={updateParam}
+            removeStep={removeStep}
+            moveStep={moveStep}
+            onAdaptReference={(idx, nextType, params) => {
+              setSteps((current) => current.map((item, index) => (index === idx ? { ...item, type: nextType, params } : item)));
+              setDirty(true);
+            }}
+            onSwitchToListMode={handleSwitchToListFromCanvas}
+          />
         )}
 
-        {/* VIEW 3: RUNS HISTORY */}
-        {activeTab === 'runs' && (
-          <div className="flex flex-1 overflow-y-auto flex-col px-8 py-6">
-            <h2 className="text-base font-bold mb-4">Histórico de Execuções</h2>
-            
-            {/* Metadata info */}
-            <div className="flex flex-wrap gap-4 mb-6">
-              <div className="bg-surface-1 border border-border p-4 rounded-xl flex-1 min-w-[200px]">
-                <span className="text-xs text-text-muted block font-medium uppercase tracking-wider">Total de Execuções</span>
-                <span className="text-2xl font-bold font-mono mt-1 block">{execHistory.length}</span>
-              </div>
-              <div className="bg-surface-1 border border-border p-4 rounded-xl flex-1 min-w-[200px]">
-                <span className="text-xs text-text-muted block font-medium uppercase tracking-wider">Taxa de Sucesso</span>
-                <span className="text-2xl font-bold font-mono mt-1 text-green-400 block">
-                  {execHistory.length > 0
-                    ? `${Math.round((execHistory.filter(h => h.status === 'passed').length / execHistory.length) * 100)}%`
-                    : '0%'}
-                </span>
-              </div>
-              {flakiness !== null && (
-                <div className="bg-surface-1 border border-border p-4 rounded-xl flex-1 min-w-[200px]">
-                  <span className="text-xs text-text-muted block font-medium uppercase tracking-wider">Instabilidade (Flaky)</span>
-                  <span className={`text-2xl font-bold font-mono mt-1 block ${flakiness > 0.3 ? 'text-amber-400' : 'text-green-400'}`}>
-                    {Math.round(flakiness * 100)}%
-                  </span>
-                </div>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              {execHistory.length === 0 ? (
-                <div className="py-12 text-center text-sm text-text-muted border border-dashed border-border rounded-xl">
-                  Nenhuma execução agendada ou executada recentemente.
-                </div>
-              ) : (
-                execHistory.map((exec) => (
-                  <div
-                    key={exec.id}
-                    className="flex items-center gap-4 bg-surface-1 border border-border p-4 rounded-xl hover:bg-surface-2 cursor-pointer transition-colors"
-                    onClick={() => navigate(`/executions/${exec.id}`)}
-                  >
-                    <div className="flex-shrink-0">
-                      {exec.status === 'passed' && <CheckCircle2 className="w-5 h-5 text-green-400" />}
-                      {exec.status === 'failed' && <XCircle className="w-5 h-5 text-red-400" />}
-                      {exec.status === 'error' && <AlertCircle className="w-5 h-5 text-warning" />}
-                      {(exec.status === 'running' || exec.status === 'queued') && <Loader2 className="w-5 h-5 text-blue-400 animate-spin" />}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-semibold text-text">Run #{exec.id.slice(0, 8)}</span>
-                        <span className="text-xs text-text-muted">{formatDate(exec.created_at)}</span>
-                      </div>
-                      <p className="text-xs text-text-muted mt-1 truncate">
-                        Agente: {exec.agent_name || '—'} · Navegador: {exec.browsers ? JSON.parse(exec.browsers).join(', ') : 'chromium'}
-                      </p>
-                    </div>
-                    {exec.duration_ms && (
-                      <div className="text-xs text-text-muted font-mono">
-                        {formatDuration(exec.duration_ms)}
-                      </div>
-                    )}
-                    <ExternalLink className="w-4 h-4 text-text-muted" />
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        )}
+        {activeTab === 'runs' && <RunsHistoryTab execHistory={execHistory} flakiness={flakiness} />}
       </div>
 
-      {/* Execution modal */}
-      {showRunModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="card rounded-xl w-full max-w-md p-5 shadow-glow space-y-4">
-            <h2 className="text-base font-bold">Iniciar Execução</h2>
-            <p className="text-xs text-text-muted">A execução será enviada em tempo real para um agente remoto disponível na rede.</p>
-            <div className="space-y-3">
-              <label className="flex items-center gap-2 text-xs font-semibold text-text cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={runScreenshot}
-                  onChange={(e) => setRunScreenshot(e.target.checked)}
-                  className="rounded border-border text-primary bg-surface-2 focus:ring-primary focus:ring-offset-0"
-                />
-                Gerar Capturas de Tela (Screenshots)
-              </label>
-              <label className="flex items-center gap-2 text-xs font-semibold text-text cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={runVideo}
-                  onChange={(e) => setRunVideo(e.target.checked)}
-                  className="rounded border-border text-primary bg-surface-2 focus:ring-primary focus:ring-offset-0"
-                />
-                Gravar Vídeo de Execução
-              </label>
+      <RunConfigModal
+        open={showRunModal}
+        environments={environmentData?.data?.items || []}
+        values={runConfig}
+        onChange={setRunConfig}
+        onClose={() => setShowRunModal(false)}
+        onConfirm={() => runExec.mutate()}
+        isPending={runExec.isPending}
+      />
+
+      <RerunWithBaseModal
+        open={showRerunBaseModal}
+        onClose={() => setShowRerunBaseModal(false)}
+        testCaseId={tcId}
+        defaultTitle={tc?.title}
+      />
+
+      {showValidationDrawer && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Auditoria de Qualidade e IA"
+          className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm"
+          onClick={() => setShowValidationDrawer(false)}
+        >
+          <div
+            className="flex h-full w-full max-w-2xl flex-col border-l border-[var(--border)] bg-[var(--surface-1)] shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-[var(--primary)]" />
+                <div>
+                  <h2 className="text-base font-bold text-[var(--text)]">Auditoria de Qualidade & IA</h2>
+                  <p className="text-xs text-[var(--text-muted)]">Verificação determinística + revisão assistida por IA</p>
+                </div>
+              </div>
+              <button type="button" onClick={() => setShowValidationDrawer(false)} className="btn-ghost p-1.5" aria-label="Fechar">
+                <X className="w-5 h-5" />
+              </button>
             </div>
-            <div className="flex gap-2 pt-2">
-              <button
-                className="btn-ghost flex-1 border border-border"
-                onClick={() => setShowRunModal(false)}
-              >
-                Cancelar
-              </button>
-              <button
-                className="btn-primary flex-1 flex items-center justify-center gap-1.5"
-                disabled={runExec.isPending}
-                onClick={() => {
-                  save.mutate();
-                  runExec.mutate();
-                }}
-              >
-                {runExec.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                Disparar
-              </button>
+            <div className="flex-1 overflow-y-auto p-5">
+              <CaseValidationPanel
+                title={tc?.title}
+                url={steps.find((s) => s.type === 'goto' && s.params?.url)?.params?.url || ''}
+                browser={runConfig.browsers?.[0] || 'chromium'}
+                steps={steps}
+                gherkin={guidedDesign?.description ?? tc?.description}
+                onApplyAutoFix={handleApplyAutoFix}
+              />
             </div>
           </div>
         </div>

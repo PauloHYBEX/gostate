@@ -15,10 +15,17 @@ build/
 .env.*.local
 
 # Database & runtime data
+data/
+**/data/
 backend/data/
 *.db
 *.db-shm
 *.db-wal
+
+# Python cache
+__pycache__/
+**/__pycache__/
+*.pyc
 
 # Artifacts (screenshots, videos)
 backend/data/artifacts/

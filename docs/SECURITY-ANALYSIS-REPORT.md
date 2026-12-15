@@ -1,3 +1,5 @@
+> Relatório histórico de 18/05/2026. As contagens e alegações abaixo não representam o estado atual. A revisão de 08/12/2026 confirmou que autenticação Socket.IO e hashing de tokens já existiam; chamadas db.exec em migrações estáticas não demonstram SQL injection. Consulte REVISAO-2026-12-08.md para os achados atuais.
+
 # Relatório de Análise de Segurança — goState
 
 **Data:** 2026-05-18

@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { environmentsApi } from '../lib/api';
-import { ArrowLeft, Plus, Trash2, Save, Eye, EyeOff, Loader2, Layers, X } from 'lucide-react';
+import { Plus, Trash2, Save, Eye, EyeOff, Loader2, Layers, X } from 'lucide-react';
 import { useToast } from '../components/Toast';
+import EphemeralProfileCard from '../features/ephemeral-environments/EphemeralProfileCard';
 
 interface EnvVar { key: string; value: string; secret: boolean; }
 
@@ -16,16 +16,18 @@ function VarRow({
 }) {
   const [showVal, setShowVal] = useState(false);
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
       <input
-        className="input flex-1 text-xs font-mono py-1.5"
+        className="input flex-1 min-w-[120px] text-xs font-mono py-1.5"
         placeholder="CHAVE"
+        aria-label="Chave da variável"
         value={v.key}
         onChange={e => onChange({ ...v, key: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '') })}
       />
       <input
-        className="input flex-1 text-xs font-mono py-1.5"
+        className="input flex-1 min-w-[120px] text-xs font-mono py-1.5"
         placeholder="valor"
+        aria-label="Valor da variável"
         type={v.secret && !showVal ? 'password' : 'text'}
         value={v.value}
         onChange={e => onChange({ ...v, value: e.target.value })}
@@ -94,7 +96,7 @@ function EnvCard({ env, projectId }: { env: any; projectId: string }) {
         <div className="flex items-center gap-1">
           <button
             className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg transition-colors"
-            style={{ background: 'var(--primary)', color: '#fff' }}
+            style={{ background: 'var(--action)', color: '#fff' }}
             disabled={update.isPending || !dirty}
             onClick={() => update.mutate()}
           >
@@ -114,7 +116,7 @@ function EnvCard({ env, projectId }: { env: any; projectId: string }) {
 
       {/* Variable rows */}
       <div className="space-y-2">
-        <div className="grid grid-cols-[1fr_1fr_28px_80px_28px] gap-2 px-0.5">
+        <div className="hidden sm:grid grid-cols-[1fr_1fr_28px_80px_28px] gap-2 px-0.5">
           <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>Chave</span>
           <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>Valor</span>
           <span />
@@ -143,16 +145,14 @@ function EnvCard({ env, projectId }: { env: any; projectId: string }) {
   );
 }
 
-export default function EnvironmentsPage() {
-  const { projectId } = useParams<{ projectId: string }>();
-  const navigate = useNavigate();
+export default function EnvironmentsPage({ projectId }: { projectId: string }) {
   const qc = useQueryClient();
   const toast = useToast();
 
   const [showForm, setShowForm] = useState(false);
   const [newName, setNewName] = useState('');
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ['environments', projectId],
     queryFn: () => environmentsApi.list(projectId!),
   });
@@ -170,28 +170,28 @@ export default function EnvironmentsPage() {
   });
 
   return (
-    <div className="p-6 space-y-5 max-w-3xl">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <button onClick={() => navigate(`/projects/${projectId}`)} className="btn-ghost p-2">
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div>
-            <h1 className="text-xl font-bold flex items-center gap-2" style={{ color: 'var(--text)' }}>
-              <Layers className="w-5 h-5 text-emerald-400" /> Ambientes
-            </h1>
-            <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              Variáveis de ambiente por contexto (dev, staging, produção)
-            </p>
-          </div>
+    <div className="page-shell">
+      <header className="page-header">
+        <div className="space-y-1 min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Planejamento · Configuração
+          </p>
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text)]">
+            Ambientes
+          </h1>
+          <p className="text-sm text-[var(--text-muted)] leading-relaxed">
+            Gerencie variáveis e segredos por contexto de execução (dev, staging, produção).
+          </p>
         </div>
-        <button className="btn-primary flex items-center gap-2 text-sm" onClick={() => setShowForm(v => !v)}>
-          <Plus className="w-4 h-4" /> Novo Ambiente
+        <button type="button" className="btn-primary w-full sm:w-auto shrink-0" onClick={() => setShowForm(v => !v)}>
+          <Plus className="w-4 h-4" aria-hidden="true" /> Novo Ambiente
         </button>
-      </div>
+      </header>
+
+      <EphemeralProfileCard projectId={projectId} />
 
       {showForm && (
-        <div className="card p-4 flex items-center gap-2">
+        <div className="card p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
           <input
             className="input flex-1 text-sm"
             placeholder="Nome do ambiente (ex: Produção, Staging, Dev)"
@@ -212,7 +212,7 @@ export default function EnvironmentsPage() {
         </div>
       )}
 
-      {isLoading ? (
+      {isError ? <p role="alert">Não foi possível consultar este módulo para o projeto selecionado.</p> : isLoading ? (
         <div className="space-y-3">
           {[...Array(2)].map((_, i) => (
             <div key={i} className="card p-4 h-24 animate-pulse" style={{ background: 'var(--surface-2)' }} />

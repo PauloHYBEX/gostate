@@ -1,0 +1,36 @@
+{
+  "checkedAt": "2026-12-09T01:14:34.043Z",
+  "layouts": [
+    {
+      "width": 1920,
+      "overflow": false,
+      "mainWidth": 1696
+    },
+    {
+      "width": 1366,
+      "overflow": false,
+      "mainWidth": 1142
+    },
+    {
+      "width": 1024,
+      "overflow": false,
+      "mainWidth": 800
+    },
+    {
+      "width": 412,
+      "overflow": false,
+      "mainWidth": 356
+    },
+    {
+      "width": 375,
+      "overflow": false,
+      "mainWidth": 319
+    },
+    {
+      "width": 360,
+      "overflow": false,
+      "mainWidth": 304
+    }
+  ],
+  "pageErrors": []
+}

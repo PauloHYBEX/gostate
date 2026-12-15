@@ -1,0 +1,47 @@
+{
+  "results": [
+    {
+      "case": "Contrato gerado",
+      "status": "passed",
+      "executionId": "438499df-87a1-40e5-9d70-b8a043a457cb"
+    },
+    {
+      "case": "Página criada pelo formulário",
+      "status": "passed",
+      "executionId": "9d14ee93-12ae-43c4-9a40-52b8208e412a"
+    }
+  ],
+  "measurements": [
+    {
+      "method": "POST",
+      "endpoint": "/api/qa-authoring/preview",
+      "status": 401,
+      "durationMs": 3
+    },
+    {
+      "method": "POST",
+      "endpoint": "/api/qa-authoring/preview",
+      "status": 200,
+      "durationMs": 3
+    },
+    {
+      "method": "POST",
+      "endpoint": "/api/qa-authoring/preview",
+      "status": 422,
+      "durationMs": 3
+    },
+    {
+      "method": "POST",
+      "endpoint": "/api/qa-authoring/preview",
+      "status": 403,
+      "durationMs": 3
+    }
+  ],
+  "viewports": [
+    1366,
+    360
+  ],
+  "authentication": "anonymous denied; viewer denied",
+  "persistence": "preview unchanged; applied case saved and reopened",
+  "isolated": true
+}

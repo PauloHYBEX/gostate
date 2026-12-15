@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { auditApi, usersApi } from '../lib/api';
 import { formatDate } from '../lib/utils';
@@ -31,14 +31,20 @@ function normalizeIp(raw: string | null | undefined): string {
 }
 
 const PAGE_SIZE = 10;
+const ACTIONS = ['create', 'update', 'delete', 'cancel', 'login'];
 
 export default function AuditPage() {
-  const [entityFilter, setEntityFilter] = useState('');
-  const [actionFilter, setActionFilter] = useState('');
-  const [userFilter,   setUserFilter]   = useState('');
-  const [page, setPage]                 = useState(0);
+  const [params, setParams] = useSearchParams();
+  const entity = params.get('entity') ?? '';
+  const action = params.get('action') ?? '';
+  const entityFilter = Object.keys(ENTITY_LABELS).includes(entity) ? entity : '';
+  const actionFilter = ACTIONS.includes(action) ? action : '';
+  const userFilter = params.get('user_id') ?? '';
+  const requestedPage = Number(params.get('page'));
+  const page = Number.isSafeInteger(requestedPage * PAGE_SIZE) && requestedPage >= 1 && Number.isInteger(requestedPage)
+    ? requestedPage - 1 : 0;
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ['audit', entityFilter, actionFilter, userFilter, page],
     queryFn: () => auditApi.list({
       entity:  entityFilter || undefined,
@@ -47,7 +53,6 @@ export default function AuditPage() {
       limit:   PAGE_SIZE,
       offset:  page * PAGE_SIZE,
     }),
-    refetchInterval: 30000,
   });
 
   const { data: usersData } = useQuery({
@@ -60,50 +65,57 @@ export default function AuditPage() {
   const total: number = data?.data?.total || 0;
   const totalPages    = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const clearFilters = () => { setEntityFilter(''); setActionFilter(''); setUserFilter(''); setPage(0); };
+  function setFilter(key: 'entity' | 'action' | 'user_id', value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    next.delete('page');
+    setParams(next);
+  }
+
+  function setPage(index: number) {
+    const next = new URLSearchParams(params);
+    if (index > 0) next.set('page', String(index + 1));
+    else next.delete('page');
+    setParams(next);
+  }
   const hasFilters   = !!(entityFilter || actionFilter || userFilter);
 
   return (
-    <div className="p-6 space-y-5">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <ScrollText className="w-5 h-5 text-cyan-400" />
-          <div>
-            <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>Logs</h1>
-            <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              Log de ações por usuário — {total} registro{total !== 1 ? 's' : ''}
-            </p>
-          </div>
+    <div className="page-shell-wide">
+      <header className="page-header">
+        <div>
+          <h1>Auditoria</h1>
+          <p className="mt-1 text-sm text-text-muted">Ações registradas por usuário</p>
         </div>
-      </div>
+      </header>
 
       {/* Filters */}
       <div className="card p-3 flex items-center gap-3 flex-wrap">
         <Filter className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
 
-        <select className="input text-sm py-1.5 w-36" value={entityFilter}
-          onChange={e => { setEntityFilter(e.target.value); setPage(0); }}>
+        <select aria-label="Entidade" className="input text-sm py-1.5 w-36 max-w-full" value={entityFilter}
+          onChange={e => setFilter('entity', e.target.value)}>
           <option value="">Entidade</option>
           {Object.entries(ENTITY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
 
-        <select className="input text-sm py-1.5 w-36" value={actionFilter}
-          onChange={e => { setActionFilter(e.target.value); setPage(0); }}>
+        <select aria-label="Ação" className="input text-sm py-1.5 w-36 max-w-full" value={actionFilter}
+          onChange={e => setFilter('action', e.target.value)}>
           <option value="">Ação</option>
-          {['create', 'update', 'delete', 'cancel', 'login'].map(a => (
+          {ACTIONS.map(a => (
             <option key={a} value={a}>{a}</option>
           ))}
         </select>
 
-        <select className="input text-sm py-1.5 w-48" value={userFilter}
-          onChange={e => { setUserFilter(e.target.value); setPage(0); }}>
+        <select aria-label="Usuário" className="input text-sm py-1.5 w-48 max-w-full" value={userFilter}
+          onChange={e => setFilter('user_id', e.target.value)}>
           <option value="">Usuário</option>
           {users.map((u: any) => <option key={u.id} value={u.id}>{u.name || u.email}</option>)}
         </select>
 
         {hasFilters && (
-          <button className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg hover:bg-red-500/10 text-red-400 transition-colors" onClick={clearFilters}>
+          <button className="flex items-center gap-1 text-xs px-2 py-1.5 rounded-lg hover:bg-red-500/10 text-red-400 transition-colors" onClick={() => setParams({})}>
             <X className="w-3 h-3" /> Limpar filtros
           </button>
         )}
@@ -114,9 +126,14 @@ export default function AuditPage() {
       </div>
 
       {/* Table */}
-      {isLoading ? (
+      {isError ? <p role="alert">Não foi possível carregar a auditoria.</p> : isLoading ? (
         <div className="flex justify-center py-12">
           <Loader2 className="w-6 h-6 animate-spin" style={{ color: 'var(--text-muted)' }} />
+        </div>
+      ) : page >= totalPages ? (
+        <div className="card p-4">
+          <p role="status">Esta página não está disponível para os filtros atuais.</p>
+          <button className="btn-ghost mt-2" onClick={() => setPage(0)}>Voltar à primeira página</button>
         </div>
       ) : logs.length === 0 ? (
         <div className="card p-12 text-center">
@@ -195,7 +212,7 @@ export default function AuditPage() {
               <button
                 className="flex items-center gap-1 text-xs btn-ghost py-1.5 px-3 disabled:opacity-30"
                 disabled={page === 0}
-                onClick={() => setPage(p => p - 1)}
+                onClick={() => setPage(page - 1)}
               >
                 <ChevronLeft className="w-3.5 h-3.5" /> Anterior
               </button>
@@ -225,7 +242,7 @@ export default function AuditPage() {
               <button
                 className="flex items-center gap-1 text-xs btn-ghost py-1.5 px-3 disabled:opacity-30"
                 disabled={page >= totalPages - 1}
-                onClick={() => setPage(p => p + 1)}
+                onClick={() => setPage(page + 1)}
               >
                 Próxima <ChevronRight className="w-3.5 h-3.5" />
               </button>

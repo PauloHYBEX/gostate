@@ -1,36 +1,18 @@
-# Screenshots
+# Capturas reais
 
-Esta pasta contém as imagens utilizadas na documentação do goState.
+Capturas produzidas por `node scripts/verify-ui.cjs` no ambiente local. Os exemplos incluem falhas intencionais para validar o executor. Capturas ausentes não são apresentadas como evidência.
 
-## Como adicionar prints
-
-Tire screenshots do sistema e salve aqui com os nomes referenciados em cada documento de documentação.
-Os arquivos abaixo são os esperados:
-
-| Arquivo | Usado em |
-|---------|----------|
-| `login.png` | 09-guia-usuario.md |
-| `dashboard.png` | 09-guia-usuario.md |
-| `dashboard-online.png` | 02-instalacao.md |
-| `criar-projeto.png` | 04-projetos-scripts.md, 09-guia-usuario.md |
-| `detalhe-projeto.png` | 04-projetos-scripts.md |
-| `editor-steps.png` | 04-projetos-scripts.md, 09-guia-usuario.md |
-| `editor-script.png` | 09-guia-usuario.md |
-| `execucoes-lista.png` | 05-execucoes.md |
-| `execucao-detalhe-logs.png` | 05-execucoes.md |
-| `execucao-steps.png` | 05-execucoes.md |
-| `execucao-artefatos.png` | 05-execucoes.md |
-| `execucao-ao-vivo.png` | 09-guia-usuario.md |
-| `artefatos.png` | 09-guia-usuario.md |
-| `criar-agendamento.png` | 06-agendamentos.md |
-| `lista-agendamentos.png` | 06-agendamentos.md |
-| `agendamento-ativo.png` | 09-guia-usuario.md |
-| `criar-integracao.png` | 07-integracoes.md |
-| `integracao-discord.png` | 07-integracoes.md |
-| `integracao-testar.png` | 07-integracoes.md |
-| `integracao-configurada.png` | 09-guia-usuario.md |
-| `agentes.png` | 09-guia-usuario.md |
-| `admin-login.png` | 03-agentes.md |
-| `admin-menu-agentes.png` | 03-agentes.md |
-| `admin-criar-agente.png` | 03-agentes.md |
-| `admin-wizard-agente.png` | 03-agentes.md |
+- [admin-dashboard.png](admin-dashboard.png)
+- [admin-login.png](admin-login.png)
+- [artefatos.png](artefatos.png)
+- [dashboard.png](dashboard.png)
+- [editor-1024.png](editor-1024.png)
+- [editor-1366.png](editor-1366.png)
+- [editor-1920.png](editor-1920.png)
+- [editor-360.png](editor-360.png)
+- [editor-375.png](editor-375.png)
+- [editor-412.png](editor-412.png)
+- [editor-config-360.png](editor-config-360.png)
+- [editor-steps.png](editor-steps.png)
+- [execucao-ao-vivo.png](execucao-ao-vivo.png)
+- [login.png](login.png)

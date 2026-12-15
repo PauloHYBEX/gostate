@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../../db/schema';
 import { authenticate, AuthRequest } from '../../shared/middleware/auth';
+import { parseJSON } from '../../shared/utils';
 
 const router = Router();
 router.use(authenticate);
@@ -11,6 +12,7 @@ router.use(authenticate);
 const CreateTokenSchema = z.object({
   name: z.string().min(1).max(100),
   expires_at: z.string().datetime().optional(),
+  scopes: z.array(z.enum(['ci:trigger', 'read:reports', 'admin:fleet'])).min(1).default(['ci:trigger', 'read:reports']),
 });
 
 function generateApiToken(): { raw: string; hash: string; prefix: string } {
@@ -23,16 +25,21 @@ function generateApiToken(): { raw: string; hash: string; prefix: string } {
 router.get('/', (req: AuthRequest, res: Response) => {
   const db = getDb();
   const tokens = db.prepare(
-    'SELECT id, name, token_prefix, last_used_at, expires_at, created_at FROM user_api_tokens WHERE user_id = ? ORDER BY created_at DESC'
-  ).all(req.user!.id);
-  res.json({ tokens });
+    'SELECT id, name, token_prefix, scopes, last_used_at, expires_at, created_at FROM user_api_tokens WHERE user_id = ? ORDER BY created_at DESC'
+  ).all(req.user!.id) as any[];
+  res.json({
+    tokens: tokens.map((t) => ({
+      ...t,
+      scopes: parseJSON<string[]>(t.scopes, ['ci:trigger', 'read:reports']),
+    })),
+  });
 });
 
 router.post('/', (req: AuthRequest, res: Response) => {
   const parse = CreateTokenSchema.safeParse(req.body);
   if (!parse.success) { res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() }); return; }
 
-  const { name, expires_at } = parse.data;
+  const { name, expires_at, scopes } = parse.data;
   const { raw, hash, prefix } = generateApiToken();
   const id = uuidv4();
   const db = getDb();
@@ -41,12 +48,16 @@ router.post('/', (req: AuthRequest, res: Response) => {
   if (existing.n >= 20) { res.status(400).json({ error: 'Limite de 20 tokens por usuário atingido' }); return; }
 
   db.prepare(
-    'INSERT INTO user_api_tokens (id, user_id, name, token_hash, token_prefix, expires_at) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(id, req.user!.id, name, hash, prefix, expires_at ?? null);
+    'INSERT INTO user_api_tokens (id, user_id, name, token_hash, token_prefix, scopes, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(id, req.user!.id, name, hash, prefix, JSON.stringify(scopes), expires_at ?? null);
 
   res.status(201).json({
     token: {
-      id, name, token_prefix: prefix, expires_at: expires_at ?? null,
+      id,
+      name,
+      token_prefix: prefix,
+      scopes,
+      expires_at: expires_at ?? null,
       created_at: new Date().toISOString(),
     },
     raw_token: raw,

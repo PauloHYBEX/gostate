@@ -1,3 +1,5 @@
+> Histórico de implementação. Para o estado verificado em 08/12/2026, consulte `docs/REVISAO-2026-12-08.md`; itens históricos marcados concluídos não equivalem à validação atual.
+
 # goState — Progresso de Implementação
 
 ## ✅ Concluído

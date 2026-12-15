@@ -6,7 +6,13 @@ import './index.css';
 
 const queryClient = new QueryClient({
   defaultOptions: {
-    queries: { staleTime: 30_000, retry: 1 },
+    queries: {
+      staleTime: 30_000,
+      gcTime: 300_000,
+      refetchOnWindowFocus: false,
+      refetchIntervalInBackground: false,
+      retry: 1,
+    },
     mutations: { retry: 0 },
   },
 });

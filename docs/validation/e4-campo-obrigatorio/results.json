@@ -1,0 +1,30 @@
+{
+  "results": [
+    {
+      "case": "Campo obrigatório no cadastro",
+      "status": "passed"
+    },
+    {
+      "case": "Controle sem aviso",
+      "status": "failed"
+    }
+  ],
+  "measurements": [
+    {
+      "status": 422,
+      "ms": 6
+    },
+    {
+      "status": 200,
+      "ms": 3
+    },
+    {
+      "status": 200,
+      "ms": 4
+    }
+  ],
+  "viewportWidths": [
+    1366,
+    360
+  ]
+}

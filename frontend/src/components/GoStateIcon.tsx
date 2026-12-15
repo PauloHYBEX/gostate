@@ -9,11 +9,11 @@ interface GoStateIconProps {
 
 export default function GoStateIcon({ size = 32, className = '', variant = 'fire' }: GoStateIconProps) {
   const uid = useId().replace(/:/g, '');
-  const isViolet = variant === 'cyan';
+  const isAdmin = variant === 'cyan';
 
-  const g0 = isViolet ? '#c4b5fd' : '#67e8f9';
-  const g1 = isViolet ? '#0891b2' : '#2563eb';
-  const bg = '#0b1120';
+  const g0 = isAdmin ? '#c3d1ff' : '#b3c5ff';
+  const g1 = isAdmin ? '#6386ff' : '#3859dc';
+  const bg = '#101624';
 
   return (
     <svg
@@ -26,11 +26,11 @@ export default function GoStateIcon({ size = 32, className = '', variant = 'fire
     >
       <defs>
         <linearGradient id={`${uid}-g`} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%"   stopColor={g0} />
+          <stop offset="0%" stopColor={g0} />
           <stop offset="100%" stopColor={g1} />
         </linearGradient>
         <linearGradient id={`${uid}-s`} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%"   stopColor={g0} />
+          <stop offset="0%" stopColor={g0} />
           <stop offset="100%" stopColor={g1} />
         </linearGradient>
       </defs>

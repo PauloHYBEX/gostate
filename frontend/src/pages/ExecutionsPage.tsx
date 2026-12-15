@@ -1,15 +1,44 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { executionsApi, projectsApi, agentsApi, API_BASE } from '../lib/api';
+import {
+  executionsApi,
+  projectsApi,
+  agentsApi,
+  suitesApi,
+  testPlansApi,
+  environmentsApi,
+} from '../lib/api';
+import { getSharedSocket, useThrottledQueryInvalidation } from '../lib/socket';
 import { formatDate, formatDuration, statusBadgeClass, statusLabel } from '../lib/utils';
 import {
-  PlayCircle, RefreshCw, X, Loader2, ExternalLink,
-  CheckCircle2, XCircle, Clock, AlertCircle, ChevronsLeft, ChevronLeft, ChevronRight,
-  RotateCcw, Columns2, Download, CalendarDays, Filter,
+  PlayCircle,
+  RefreshCw,
+  X,
+  Loader2,
+  ExternalLink,
+  CheckCircle2,
+  XCircle,
+  Clock,
+  AlertCircle,
+  Box,
+  ChevronsLeft,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  Columns2,
+  Download,
+  Filter,
+  Layers,
+  Sliders,
+  Zap,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
-import { io as socketIo } from 'socket.io-client';
 import { useToast } from '../components/Toast';
+import EphemeralExecutions from '../features/ephemeral-environments/EphemeralExecutions';
+import { execEngineApi, type BatchRecord } from '../features/executions/api';
+import RerunWithBaseModal from '../features/executions/RerunWithBaseModal';
 
 const STATUS_FILTERS = [
   { key: 'all', label: 'Todas' },
@@ -25,16 +54,42 @@ const PAGE_SIZE_OPTIONS = [9, 20, 50] as const;
 const VISIBLE_PAGES = 4;
 
 function StatusDot({ status }: { status: string }) {
-  if (status === 'running') return <span className="flex items-center gap-1 text-blue-400"><Loader2 className="w-3.5 h-3.5 animate-spin" /><span className="text-xs font-medium">Executando</span></span>;
-  if (status === 'passed') return <span className="flex items-center gap-1 text-green-400"><CheckCircle2 className="w-3.5 h-3.5" /><span className="text-xs font-medium">Passou</span></span>;
-  if (status === 'failed') return <span className="flex items-center gap-1 text-red-400"><XCircle className="w-3.5 h-3.5" /><span className="text-xs font-medium">Falhou</span></span>;
-  if (status === 'queued') return <span className="flex items-center gap-1 text-amber-400"><Clock className="w-3.5 h-3.5" /><span className="text-xs font-medium">Na fila</span></span>;
-  if (status === 'error') return <span className="flex items-center gap-1 text-orange-400"><AlertCircle className="w-3.5 h-3.5" /><span className="text-xs font-medium">Erro</span></span>;
+  if (status === 'running')
+    return (
+      <span className="flex items-center gap-1 text-sky-500 dark:text-sky-400">
+        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+        <span className="text-xs font-medium">Executando</span>
+      </span>
+    );
+  if (status === 'passed')
+    return (
+      <span className="flex items-center gap-1 text-[var(--success)]">
+        <CheckCircle2 className="w-3.5 h-3.5" />
+        <span className="text-xs font-medium">Passou</span>
+      </span>
+    );
+  if (status === 'failed')
+    return (
+      <span className="flex items-center gap-1 text-[var(--error)]">
+        <XCircle className="w-3.5 h-3.5" />
+        <span className="text-xs font-medium">Falhou</span>
+      </span>
+    );
+  if (status === 'queued')
+    return (
+      <span className="flex items-center gap-1 text-[var(--warning)]">
+        <Clock className="w-3.5 h-3.5" />
+        <span className="text-xs font-medium">Na fila</span>
+      </span>
+    );
+  if (status === 'error')
+    return (
+      <span className="flex items-center gap-1 text-orange-500 dark:text-orange-400">
+        <AlertCircle className="w-3.5 h-3.5" />
+        <span className="text-xs font-medium">Erro</span>
+      </span>
+    );
   return <span className={`${statusBadgeClass(status)} text-xs`}>{statusLabel(status)}</span>;
-}
-
-function toDateInputValue(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 export default function ExecutionsPage() {
@@ -42,20 +97,31 @@ export default function ExecutionsPage() {
   const navigate = useNavigate();
   const toast = useToast();
   const [filterStatus, setFilterStatus] = useState<string>('all');
-  const [filterProject, setFilterProject] = useState<string>('');
+  const [search, setSearch] = useSearchParams();
+  const filterProject = search.get('projectId') ?? '';
+  const setFilterProject = (projectId: string) => {
+    const next = new URLSearchParams(search);
+    if (projectId) next.set('projectId', projectId);
+    else next.delete('projectId');
+    setSearch(next, { replace: true });
+  };
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(9);
   const [compareSet, setCompareSet] = useState<Set<string>>(new Set());
   const [showCompare, setShowCompare] = useState(false);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [showBatchModal, setShowBatchModal] = useState(false);
+  const [expandedBatchId, setExpandedBatchId] = useState<string | null>(null);
+  const [showEphemeral, setShowEphemeral] = useState(false);
+  const [rerunTarget, setRerunTarget] = useState<{ executionId?: string; testCaseId?: string | null; title?: string } | null>(null);
 
   const toggleCompare = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setCompareSet(prev => {
+    setCompareSet((prev) => {
       const n = new Set(prev);
-      if (n.has(id)) { n.delete(id); }
-      else if (n.size < 2) { n.add(id); }
+      if (n.has(id)) n.delete(id);
+      else if (n.size < 2) n.add(id);
       return n;
     });
   };
@@ -72,35 +138,58 @@ export default function ExecutionsPage() {
   const { data, isLoading, refetch } = useQuery({
     queryKey: ['executions', queryParams],
     queryFn: () => executionsApi.list(queryParams),
-    refetchInterval: 5000,
+    refetchInterval: (q) => {
+      const list = q.state.data?.data?.executions || [];
+      const hasActive = list.some((e: any) => e.status === 'running' || e.status === 'queued' || e.status === 'paused');
+      return hasActive && !getSharedSocket()?.connected ? 5000 : false;
+    },
   });
+
+  const { data: batchesData } = useQuery({
+    queryKey: ['execution-batches', filterProject],
+    queryFn: async () => (await execEngineApi.listBatches({ project_id: filterProject || undefined, limit: 8 })).data,
+    refetchInterval: (q) => {
+      const list = q.state.data?.batches || [];
+      const hasActive = list.some((b: any) => b.status === 'running' || b.status === 'queued');
+      return hasActive && !getSharedSocket()?.connected ? 4000 : false;
+    },
+    retry: false,
+  });
+
+  const { data: expandedBatchDetail } = useQuery({
+    queryKey: ['execution-batch-detail', expandedBatchId],
+    queryFn: async () => (await execEngineApi.getBatch(expandedBatchId!)).data,
+    enabled: Boolean(expandedBatchId),
+    refetchInterval: (q) => {
+      const b = q.state.data?.batch;
+      const hasActive = Boolean(b && (b.status === 'running' || b.status === 'queued'));
+      return Boolean(expandedBatchId) && hasActive && !getSharedSocket()?.connected ? 3000 : false;
+    },
+  });
+
   const { data: projectsData } = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi.list() });
   const projects: any[] = projectsData?.data?.projects || [];
+  const onlyProject = projects.length === 1 ? (projects[0].id as string) : '';
+  useEffect(() => {
+    if (filterProject || !onlyProject) return;
+    const next = new URLSearchParams(search);
+    next.set('projectId', onlyProject);
+    setSearch(next, { replace: true });
+  }, [filterProject, onlyProject, search, setSearch]);
+
   const pageExecutions: any[] = data?.data?.executions || [];
   const total: number = data?.data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
-  // Reset to page 1 when filters or pageSize change
-  useEffect(() => { setPage(1); }, [filterStatus, filterProject, pageSize, dateFrom, dateTo]);
-  // Clamp page if total pages shrinks
-  useEffect(() => { if (page > totalPages) setPage(totalPages); }, [totalPages, page]);
-
-  // For summary cards: fetch counts without pagination (just status breakdown)
-  const { data: statsData } = useQuery({
-    queryKey: ['executions-stats', filterProject, dateFrom, dateTo],
-    queryFn: () => executionsApi.list({
-      limit: 1,
-      offset: 0,
-      ...(filterProject && { project_id: filterProject }),
-      ...(dateFrom && { date_from: dateFrom }),
-      ...(dateTo && { date_to: dateTo }),
-    }),
-    refetchInterval: 5000,
-  });
+  useEffect(() => {
+    setPage(1);
+  }, [filterStatus, filterProject, pageSize, dateFrom, dateTo]);
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [totalPages, page]);
 
   const filtered = pageExecutions;
 
-  // Pagination window: always show VISIBLE_PAGES buttons, sliding with current page
   const getPageNumbers = () => {
     if (totalPages <= VISIBLE_PAGES) {
       return Array.from({ length: totalPages }, (_, i) => i + 1);
@@ -114,9 +203,28 @@ export default function ExecutionsPage() {
     return Array.from({ length: end - start + 1 }, (_, i) => start + i);
   };
 
+  const quickRerun = useMutation({
+    mutationFn: (execId: string) => execEngineApi.rerunExecution(execId, {}),
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['executions'] });
+      toast.success('Re-execução iniciada');
+      if (res.data?.execution?.id) navigate(`/executions/${res.data.execution.id}`);
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.error || 'Erro ao re-executar'),
+  });
+
   const cancel = useMutation({
     mutationFn: (id: string) => executionsApi.cancel(id),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['executions'] }),
+  });
+
+  const cancelBatch = useMutation({
+    mutationFn: (id: string) => execEngineApi.cancelBatch(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['execution-batches'] });
+      qc.invalidateQueries({ queryKey: ['executions'] });
+      toast.info('Lote paralelo cancelado');
+    },
   });
 
   const rerunFailed = useMutation({
@@ -124,12 +232,14 @@ export default function ExecutionsPage() {
       const { data: agentsData } = await agentsApi.list();
       const agent = (agentsData?.agents || []).find((a: any) => a.status === 'online');
       if (!agent) throw new Error('Nenhum agente online disponível');
-      const failedInView = filtered.filter(e => (e.status === 'failed' || e.status === 'error') && e.test_case_id);
+      const failedInView = filtered.filter((e) => (e.status === 'failed' || e.status === 'error') && e.test_case_id);
       const uniqueTcIds = [...new Set(failedInView.map((e: any) => e.test_case_id))];
       if (uniqueTcIds.length === 0) throw new Error('Nenhum caso de teste com falha nesta visão');
-      await Promise.all(uniqueTcIds.map((tcId: any) =>
-        executionsApi.create({ test_case_id: tcId, browsers: ['chromium'], video_enabled: false, screenshot_enabled: true })
-      ));
+      await Promise.all(
+        uniqueTcIds.map((tcId: any) =>
+          executionsApi.create({ test_case_id: tcId, browsers: ['chromium'], video_enabled: true, screenshot_enabled: true })
+        )
+      );
       return uniqueTcIds.length;
     },
     onSuccess: (count) => {
@@ -139,21 +249,27 @@ export default function ExecutionsPage() {
     onError: (e: any) => toast.error(e?.message || 'Erro ao re-executar'),
   });
 
-  const failedCount = pageExecutions.filter(e => e.status === 'failed' || e.status === 'error').length;
+  const failedCount = pageExecutions.filter((e) => e.status === 'failed' || e.status === 'error').length;
 
   const exportCSV = () => {
     const headers = ['ID', 'Status', 'Caso / Script', 'Projeto', 'Browser', 'Agente', 'Duração (ms)', 'Iniciado'];
-    const rows = pageExecutions.map(e => [
+    const rows = pageExecutions.map((e) => [
       e.id,
       e.status,
       e.tc_title || e.script_filename || '',
       e.project_name || '',
-      (() => { try { return JSON.parse(e.browsers)?.[0] || ''; } catch { return e.browsers || ''; } })(),
+      (() => {
+        try {
+          return JSON.parse(e.browsers)?.[0] || '';
+        } catch {
+          return e.browsers || '';
+        }
+      })(),
       e.agent_name || '',
       e.duration_ms ?? '',
       e.created_at || '',
     ]);
-    const csv = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const csv = [headers, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -163,375 +279,498 @@ export default function ExecutionsPage() {
     URL.revokeObjectURL(url);
   };
 
-  useEffect(() => {
-    const token = localStorage.getItem('gostate:token');
-    if (!token) return;
-    const socket = socketIo(API_BASE, { auth: { token } });
-    const invalidate = () => {
-      qc.invalidateQueries({ queryKey: ['executions'] });
-      qc.invalidateQueries({ queryKey: ['executions-stats'] });
-    };
-    socket.on('exec:started', invalidate);
-    socket.on('exec:finished', invalidate);
-    socket.on('exec:update', invalidate);
-    socket.on('exec:cancelled', invalidate);
-    return () => { socket.disconnect(); };
-  }, [qc]);
+  useThrottledQueryInvalidation(
+    ['exec:created', 'exec:started', 'exec:finished', 'exec:update', 'exec:cancelled', 'batch:update'],
+    [
+      ['executions'],
+      ['execution-batches'],
+      ...(expandedBatchId ? [['execution-batch-detail', expandedBatchId]] : []),
+    ],
+    800
+  );
 
   const pageNums = getPageNumbers();
+  const batches: BatchRecord[] = batchesData?.batches || [];
 
   return (
-    <div className="p-6 flex flex-col gap-5" style={{ height: '100%' }}>
+    <div className="page-shell-wide">
       {/* Header */}
-      <div className="flex items-center justify-between flex-shrink-0">
-        <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>Execuções</h1>
-          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
-            {total} {total === 1 ? 'execução' : 'execuções'}{filterStatus !== 'all' || filterProject || dateFrom || dateTo ? ' (filtrado)' : ' no total'}
+      <div className="page-header">
+        <div className="min-w-0">
+          <h1 className="text-[var(--text)]">Execuções & Lotes Paralelos</h1>
+          <p className="text-sm mt-1 text-[var(--text-muted)]">
+            Dispare suítes ou planos em paralelo (1x–10x) e acompanhe execuções ao vivo.
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setShowBatchModal(true)}
+          className="btn-primary shrink-0 w-full sm:w-auto"
+        >
+          <Zap className="w-4 h-4" />
+          <span>Execução em Lote (Paralela)</span>
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <label htmlFor="execution-project" className="text-sm font-semibold text-[var(--text)]">
+          Projeto
+        </label>
+        {projects.length > 0 && (
+          <select
+            id="execution-project"
+            className="input text-sm py-1.5 px-3 w-full sm:max-w-sm"
+            value={filterProject}
+            onChange={(e) => setFilterProject(e.target.value)}
+          >
+            {(projects.length > 1 || !filterProject) && <option value="">Todos os projetos</option>}
+            {projects.map((p: any) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </div>
+
+      {/* Parallel Batches Strip */}
+      {batches.length > 0 && (
+        <section aria-label="Lotes paralelos recentes" className="card p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Layers className="w-4 h-4 text-[var(--primary)]" />
+              <h2 className="text-sm font-semibold text-[var(--text)]">Lotes Paralelos ({batches.length})</h2>
+            </div>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {batches.map((b) => {
+              const totalItems = Math.max(1, b.total_items || 0);
+              const passedPct = Math.round(((b.passed_items || 0) / totalItems) * 100);
+              const failedPct = Math.round(((b.failed_items || 0) / totalItems) * 100);
+              const isOpen = expandedBatchId === b.id;
+              return (
+                <div key={b.id} className="cv-auto rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/60 p-3.5 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-semibold text-[var(--text)] truncate">
+                          {b.label || `Lote #${b.id.slice(0, 8)}`}
+                        </span>
+                        <span className="rounded bg-[var(--surface-3)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--primary)]">
+                          {b.max_parallel}x
+                        </span>
+                        <span className="rounded border border-[var(--border)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-muted)]">
+                          {b.status}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                        {formatDate(b.created_at)} · {b.passed_items || 0}/{b.total_items || 0} passou
+                        {b.failed_items > 0 ? ` · ${b.failed_items} falhou` : ''}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      {(b.status === 'queued' || b.status === 'running') && (
+                        <button
+                          type="button"
+                          onClick={() => cancelBatch.mutate(b.id)}
+                          className="btn-ghost p-1 text-[var(--error)]"
+                          title="Cancelar lote"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setExpandedBatchId(isOpen ? null : b.id)}
+                        className="btn-ghost p-1"
+                        title={isOpen ? 'Recolher execuções' : 'Ver execuções do lote'}
+                      >
+                        {isOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="h-2 w-full rounded-full overflow-hidden flex bg-[var(--surface-3)]">
+                    <div className="bg-emerald-500 h-full transition-all" style={{ width: `${passedPct}%` }} />
+                    <div className="bg-rose-500 h-full transition-all" style={{ width: `${failedPct}%` }} />
+                  </div>
+                  {isOpen && expandedBatchDetail?.batch.id === b.id && (
+                    <div className="border-t border-[var(--border)] pt-2 space-y-1 max-h-44 overflow-y-auto">
+                      {(expandedBatchDetail.executions || []).map((ex: any) => (
+                        <button
+                          key={ex.id}
+                          type="button"
+                          onClick={() => navigate(`/executions/${ex.id}`)}
+                          className="w-full flex items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs hover:bg-[var(--surface-1)] cursor-pointer"
+                        >
+                          <span className="truncate text-[var(--text)]">{ex.tc_title || `#${ex.id.slice(0, 8)}`}</span>
+                          <StatusDot status={ex.status} />
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {filterProject && projects.some((project) => project.id === filterProject) && (
+        <div className="space-y-2">
+          <button
+            type="button"
+            onClick={() => setShowEphemeral((v) => !v)}
+            className="btn-secondary min-h-9 py-1.5 text-xs"
+          >
+            {showEphemeral ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            <span>{showEphemeral ? 'Ocultar Execuções Efêmeras Kiri' : 'Exibir Execuções Efêmeras Kiri'}</span>
+          </button>
+          {showEphemeral && <EphemeralExecutions key={filterProject} projectId={filterProject} />}
+        </div>
+      )}
+
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-base font-semibold text-[var(--text)]">Execuções por caso ou script</h2>
+        <div className="flex flex-wrap items-center gap-2">
           {compareSet.size === 2 && (
             <button
-              className="flex items-center gap-2 text-sm px-3 py-1.5 rounded-lg border transition-colors"
-              style={{ borderColor: 'var(--primary)', color: 'var(--primary)' }}
+              type="button"
+              className="btn-secondary min-h-9 py-1.5 text-xs"
               onClick={() => setShowCompare(true)}
             >
-              <Columns2 className="w-3.5 h-3.5" /> Comparar selecionadas
+              <Columns2 className="w-3.5 h-3.5 text-[var(--primary)]" /> Comparar selecionadas
             </button>
           )}
           {compareSet.size > 0 && (
             <button
-              className="text-xs px-2 py-1.5 rounded-lg transition-colors"
-              style={{ color: 'var(--text-muted)' }}
+              type="button"
+              className="text-xs px-2 py-1.5 rounded-lg text-[var(--text-muted)]"
               onClick={() => setCompareSet(new Set())}
             >
-              <X className="w-3 h-3 inline mr-1" />Limpar seleção ({compareSet.size}/2)
+              <X className="w-3 h-3 inline mr-1" />Limpar ({compareSet.size}/2)
             </button>
           )}
           {failedCount > 0 && (
             <button
-              className="flex items-center gap-2 text-sm px-3 py-1.5 rounded-lg border transition-colors disabled:opacity-50"
-              style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
+              type="button"
+              className="btn-secondary min-h-9 py-1.5 text-xs disabled:opacity-50"
               disabled={rerunFailed.isPending}
               onClick={() => rerunFailed.mutate()}
-              title={`Re-executar ${failedCount} caso${failedCount !== 1 ? 's' : ''} com falha`}
             >
-              {rerunFailed.isPending
-                ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                : <RotateCcw className="w-3.5 h-3.5" />}
+              {rerunFailed.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
               Re-executar falhos ({failedCount})
             </button>
           )}
-          <button
-            className="flex items-center gap-2 text-sm px-3 py-1.5 rounded-lg border transition-colors"
-            style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-            onClick={exportCSV}
-            title="Exportar lista filtrada como CSV"
-          >
+          <button type="button" className="btn-secondary min-h-9 py-1.5 text-xs" onClick={exportCSV}>
             <Download className="w-3.5 h-3.5" /> CSV
           </button>
-          <button className="btn-ghost flex items-center gap-2 text-sm" onClick={() => refetch()}>
+          <button type="button" className="btn-ghost flex items-center gap-2 text-sm" onClick={() => refetch()}>
             <RefreshCw className="w-3.5 h-3.5" /> Atualizar
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Summary cards — use the stats query (limit=1) which returns total without status filter */}
-      {(statsData?.data?.total ?? total) > 0 && (() => {
-        const allTotal: number = statsData?.data?.total ?? total;
-        const runningCount = pageExecutions.filter(e => e.status === 'running' || e.status === 'queued').length;
-        const passedCount = pageExecutions.filter(e => e.status === 'passed').length;
-        const failedCount2 = pageExecutions.filter(e => e.status === 'failed').length;
-        const pr = pageExecutions.length > 0 ? Math.round((passedCount / pageExecutions.length) * 100) : 0;
-        return (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-shrink-0">
-            <div className="card px-4 py-3">
-              <p className="text-xs mb-1" style={{ color: 'var(--text-muted)' }}>Pass Rate</p>
-              <div className="flex items-center gap-2">
-                <span className={`text-lg font-bold ${pr >= 80 ? 'text-green-400' : pr >= 50 ? 'text-yellow-400' : 'text-red-400'}`}>{pr}%</span>
-                <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--border)' }}>
-                  <div className={`h-full rounded-full ${pr >= 80 ? 'bg-green-500' : pr >= 50 ? 'bg-yellow-500' : 'bg-red-500'}`} style={{ width: `${pr}%` }} />
+      {/* Summary cards */}
+      {total > 0 &&
+        (() => {
+          const allTotal: number = total;
+          const runningCount = pageExecutions.filter((e) => e.status === 'running' || e.status === 'queued').length;
+          const passedCount = pageExecutions.filter((e) => e.status === 'passed').length;
+          const failedCount2 = pageExecutions.filter((e) => e.status === 'failed').length;
+          const pr = pageExecutions.length > 0 ? Math.round((passedCount / pageExecutions.length) * 100) : 0;
+          return (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-shrink-0">
+              <div className="card px-4 py-3">
+                <p className="text-xs mb-1 text-[var(--text-muted)]">Aprovação nesta página</p>
+                <div className="flex items-center gap-2">
+                  <span className={`text-lg font-bold font-mono tabular-nums ${pr >= 80 ? 'text-[var(--success)]' : pr >= 50 ? 'text-[var(--warning)]' : 'text-[var(--error)]'}`}>
+                    {pr}%
+                  </span>
+                  <div className="flex-1 h-1.5 rounded-full overflow-hidden bg-[var(--border)]">
+                    <div className={`h-full rounded-full ${pr >= 80 ? 'bg-emerald-500' : pr >= 50 ? 'bg-amber-500' : 'bg-rose-500'}`} style={{ width: `${pr}%` }} />
+                  </div>
                 </div>
               </div>
+              <div className="card px-4 py-3">
+                <p className="text-xs mb-0.5 text-[var(--text-muted)]">Passaram nesta página</p>
+                <p className="text-lg font-bold font-mono tabular-nums text-[var(--success)]">{passedCount}</p>
+              </div>
+              <div className="card px-4 py-3">
+                <p className="text-xs mb-0.5 text-[var(--text-muted)]">Falharam nesta página</p>
+                <p className="text-lg font-bold font-mono tabular-nums text-[var(--error)]">{failedCount2}</p>
+              </div>
+              <div className="card px-4 py-3">
+                <p className="text-xs mb-0.5 text-[var(--text-muted)]">Total filtrado</p>
+                <p className={`text-lg font-bold font-mono tabular-nums ${runningCount > 0 ? 'text-[var(--primary)]' : 'text-[var(--text)]'}`}>
+                  {allTotal}
+                </p>
+              </div>
             </div>
-            <div className="card px-4 py-3">
-              <p className="text-xs mb-0.5" style={{ color: 'var(--text-muted)' }}>Passaram</p>
-              <p className="text-lg font-bold text-green-400">{passedCount}</p>
-            </div>
-            <div className="card px-4 py-3">
-              <p className="text-xs mb-0.5" style={{ color: 'var(--text-muted)' }}>Falharam</p>
-              <p className="text-lg font-bold text-red-400">{failedCount2}</p>
-            </div>
-            <div className="card px-4 py-3">
-              <p className="text-xs mb-0.5" style={{ color: 'var(--text-muted)' }}>Total filtrado</p>
-              <p className={`text-lg font-bold ${runningCount > 0 ? 'text-blue-400' : 'text-slate-400'}`}>{allTotal}</p>
-            </div>
-          </div>
-        );
-      })()}
+          );
+        })()}
 
-      {/* Filters row: project + date range */}
-      <div className="flex items-center gap-2 flex-wrap flex-shrink-0">
-        {projects.length > 0 && (
-          <select
-            className="input text-sm py-1.5 px-3 w-52"
-            value={filterProject}
-            onChange={e => setFilterProject(e.target.value)}
-          >
-            <option value="">Todos os projetos</option>
-            {projects.map((p: any) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      {/* Filters */}
+      <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
+        <label className="col-span-2 grid gap-1.5 text-sm sm:w-44 text-[var(--text-muted)]">
+          Status
+          <select className="input h-10 w-full" value={filterStatus} onChange={(event) => setFilterStatus(event.target.value)}>
+            {STATUS_FILTERS.map((status) => (
+              <option key={status.key} value={status.key}>
+                {status.label}
+              </option>
+            ))}
           </select>
-        )}
-        <div className="flex items-center gap-1.5">
-          <CalendarDays className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
-          <input
-            type="date"
-            className="input text-xs py-1.5 px-2 w-36"
-            value={dateFrom}
-            onChange={e => setDateFrom(e.target.value)}
-            title="Data de início"
-          />
-          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>até</span>
-          <input
-            type="date"
-            className="input text-xs py-1.5 px-2 w-36"
-            value={dateTo}
-            onChange={e => setDateTo(e.target.value)}
-            title="Data de fim"
-          />
-        </div>
-        {(filterProject || dateFrom || dateTo) && (
+        </label>
+        <label className="grid min-w-0 gap-1.5 text-sm sm:w-44 text-[var(--text-muted)]">
+          De
+          <input type="date" className="input h-10 w-full min-w-0" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} />
+        </label>
+        <label className="grid min-w-0 gap-1.5 text-sm sm:w-44 text-[var(--text-muted)]">
+          Até
+          <input type="date" className="input h-10 w-full min-w-0" value={dateTo} onChange={(event) => setDateTo(event.target.value)} />
+        </label>
+        {(filterStatus !== 'all' || dateFrom || dateTo) && (
           <button
-            className="text-xs transition-colors"
-            style={{ color: 'var(--text-muted)' }}
-            onClick={() => { setFilterProject(''); setDateFrom(''); setDateTo(''); }}
+            type="button"
+            className="btn-ghost h-10"
+            onClick={() => {
+              setFilterStatus('all');
+              setDateFrom('');
+              setDateTo('');
+            }}
           >
             Limpar filtros
           </button>
         )}
       </div>
 
-      {/* Filter tabs */}
-      <div className="flex gap-1 border-b flex-shrink-0" style={{ borderColor: 'var(--border)' }}>
-        {STATUS_FILTERS.map(f => {
-          const count = f.key === 'all' ? total : (f.key === filterStatus ? total : 0);
-          return (
-            <button
-              key={f.key}
-              onClick={() => setFilterStatus(f.key)}
-              className="px-3 py-2 text-sm font-medium transition-colors border-b-2 -mb-px flex items-center gap-1.5"
-              style={filterStatus === f.key
-                ? { color: 'var(--primary)', borderColor: 'var(--primary)' }
-                : { color: 'var(--text-muted)', borderColor: 'transparent' }
-              }
-            >
-              {f.label}
-              {count > 0 && (
-                <span className="text-xs px-1.5 py-0.5 rounded-full"
-                  style={filterStatus === f.key
-                    ? { background: 'rgba(59,130,246,0.15)', color: 'var(--primary)' }
-                    : { background: 'var(--surface-2)', color: 'var(--text-muted)' }
-                  }>{count}</span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
       {/* Table area */}
       {isLoading ? (
-        <div className="flex justify-center py-12 flex-shrink-0"><Loader2 className="w-6 h-6 animate-spin text-slate-500" /></div>
+        <div className="flex justify-center py-12 flex-shrink-0">
+          <Loader2 className="w-6 h-6 animate-spin text-[var(--primary)]" />
+        </div>
       ) : filtered.length === 0 ? (
         <div className="card p-12 text-center flex-shrink-0">
           {filterStatus === 'all' && !filterProject && !dateFrom && !dateTo ? (
             <>
-              <PlayCircle className="w-10 h-10 mx-auto mb-3" style={{ color: 'var(--text-muted)' }} />
-              <p className="font-medium" style={{ color: 'var(--text)' }}>Nenhuma execução ainda</p>
-              <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>Execute um caso de teste em qualquer projeto para ver os resultados aqui</p>
-              <button
-                className="btn-primary mt-4 text-sm flex items-center gap-2 mx-auto"
-                onClick={() => navigate('/projects')}
-              >
-                <PlayCircle className="w-4 h-4" /> Ir para projetos
+              <PlayCircle className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" />
+              <p className="font-medium text-[var(--text)]">Nenhuma execução ainda</p>
+              <p className="text-sm mt-1 text-[var(--text-muted)]">Execute um caso de teste ou lote paralelo para ver os resultados aqui</p>
+              <button className="btn-primary mt-4 text-sm mx-auto" onClick={() => setShowBatchModal(true)}>
+                <Zap className="w-4 h-4" /> Disparar lote paralelo
               </button>
             </>
           ) : (
             <>
-              <Filter className="w-10 h-10 mx-auto mb-3" style={{ color: 'var(--text-muted)' }} />
-              <p className="font-medium" style={{ color: 'var(--text)' }}>Nenhuma execução encontrada</p>
-              <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>Tente ajustar os filtros aplicados</p>
+              <Filter className="w-10 h-10 mx-auto mb-3 text-[var(--text-muted)]" />
+              <p className="font-medium text-[var(--text)]">Nenhuma execução encontrada</p>
+              <p className="text-sm mt-1 text-[var(--text-muted)]">Tente ajustar os filtros aplicados</p>
               <button
-                className="btn-ghost mt-4 text-sm flex items-center gap-2 mx-auto"
-                onClick={() => { setFilterStatus('all'); setFilterProject(''); setDateFrom(''); setDateTo(''); }}
+                className="btn-ghost mt-4 text-sm mx-auto"
+                onClick={() => {
+                  setFilterStatus('all');
+                  setFilterProject('');
+                  setDateFrom('');
+                  setDateTo('');
+                }}
               >
-                <X className="w-4 h-4" /> Limpar filtros
+                <X className="w-4 h-4 inline mr-1" /> Limpar filtros
               </button>
             </>
           )}
         </div>
       ) : (
         <div className="card overflow-hidden flex-shrink-0">
-          {/* Fixed-height table — no vertical scroll */}
-          <table className="w-full text-sm table-fixed">
-            <thead>
-              <tr className="border-b text-left" style={{ borderColor: 'var(--border)' }}>
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider w-32" style={{ color: 'var(--text-muted)' }}>Status</th>
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider w-48" style={{ color: 'var(--text-muted)' }}>Caso / Script</th>
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider w-28" style={{ color: 'var(--text-muted)' }}>Projeto</th>
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider w-28" style={{ color: 'var(--text-muted)' }}>Browser</th>
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider w-32" style={{ color: 'var(--text-muted)' }}>Agente</th>
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider w-24" style={{ color: 'var(--text-muted)' }}>Duração</th>
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider w-40" style={{ color: 'var(--text-muted)' }}>Iniciado</th>
-                <th className="px-4 py-3 w-16"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {pageExecutions.map((exec) => (
-                <tr
-                  key={exec.id}
-                  className={`border-b transition-colors cursor-pointer group ${compareSet.has(exec.id) ? 'ring-1 ring-inset ring-blue-500/40' : ''}`}
-                  style={{ borderColor: 'var(--border)', background: compareSet.has(exec.id) ? 'rgba(59,130,246,0.05)' : '' }}
-                  onMouseEnter={e => { if (!compareSet.has(exec.id)) e.currentTarget.style.background = 'var(--surface-2)'; }}
-                  onMouseLeave={e => { if (!compareSet.has(exec.id)) e.currentTarget.style.background = 'transparent'; }}
-                  onClick={() => navigate(`/executions/${exec.id}`)}
-                >
-                  <td className="px-4 py-3"><StatusDot status={exec.status} /></td>
-                  <td className="px-4 py-3">
-                    <p className="font-medium truncate" style={{ color: 'var(--text)' }}>{exec.tc_title || exec.script_filename || `#${exec.id.slice(0, 8)}`}</p>
-                    {exec.suite_name && <p className="text-xs truncate mt-0.5" style={{ color: 'var(--text-muted)' }}>{exec.suite_name}</p>}
-                  </td>
-                  <td className="px-4 py-3 text-xs truncate" style={{ color: 'var(--text-muted)' }}>{exec.project_name || '—'}</td>
-                  <td className="px-4 py-3 text-xs">
-                    {exec.browsers ? (
-                      <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--surface-3)', color: 'var(--text-muted)', border: '1px solid var(--border)' }}>
-                        {(() => { try { return JSON.parse(exec.browsers)[0]; } catch { return exec.browsers; } })()}
-                      </span>
-                    ) : <span style={{ color: 'var(--text-muted)' }}>—</span>}
-                  </td>
-                  <td className="px-4 py-3 text-xs truncate" style={{ color: 'var(--text-muted)' }}>{exec.agent_name || '—'}</td>
-                  <td className="px-4 py-3 font-mono text-xs" style={{ color: 'var(--text)' }}>{formatDuration(exec.duration_ms)}</td>
-                  <td className="px-4 py-3 text-xs" style={{ color: 'var(--text-muted)' }}>{formatDate(exec.created_at)}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-1">
-                      <button
-                        className={`p-1.5 rounded transition-all ${
-                          compareSet.has(exec.id)
-                            ? 'text-blue-400 bg-blue-500/15'
-                            : 'opacity-0 group-hover:opacity-100 hover:bg-blue-500/10 hover:text-blue-400'
-                        } ${compareSet.size >= 2 && !compareSet.has(exec.id) ? 'opacity-20 pointer-events-none' : ''}`}
-                        style={{ color: compareSet.has(exec.id) ? undefined : 'var(--text-muted)' }}
-                        onClick={e => toggleCompare(exec.id, e)}
-                        title={compareSet.has(exec.id) ? 'Remover da comparação' : 'Selecionar para comparar'}
-                      >
-                        <Columns2 className="w-3.5 h-3.5" />
-                      </button>
-                      <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[780px] text-sm">
+              <thead>
+                <tr className="border-b text-left border-[var(--border)]">
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider w-32 text-[var(--text-muted)]">Status</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Caso / Script</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider w-32 text-[var(--text-muted)]">Projeto</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider w-24 text-[var(--text-muted)]">Browser</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider w-32 text-[var(--text-muted)]">Agente</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider w-24 text-[var(--text-muted)]">Duração</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider w-36 text-[var(--text-muted)]">Iniciado</th>
+                  <th className="px-4 py-3 w-20"></th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageExecutions.map((exec) => (
+                  <tr
+                    key={exec.id}
+                    className={`cv-auto border-b border-[var(--border)] transition-colors cursor-pointer group hover:bg-[var(--surface-2)] ${
+                      compareSet.has(exec.id) ? 'ring-1 ring-inset ring-sky-500/40 bg-sky-500/5' : ''
+                    }`}
+                    onClick={() => navigate(`/executions/${exec.id}`)}
+                  >
+                    <td className="px-4 py-3">
+                      <StatusDot status={exec.status} />
+                    </td>
+                    <td className="px-4 py-3 max-w-[240px]">
+                      <p className="font-medium truncate text-[var(--text)]">
+                        {exec.tc_title || exec.script_filename || `#${exec.id.slice(0, 8)}`}
+                      </p>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
+                        {exec.suite_name && <p className="text-xs truncate text-[var(--text-muted)]">{exec.suite_name}</p>}
+                        {(exec.ephemeral_name || exec.execution_mode === 'ephemeral') && (
+                          <span className="inline-flex items-center gap-1 rounded border border-cyan-500/35 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-cyan-600 dark:text-cyan-300">
+                            <Box className="w-2.5 h-2.5" /> {exec.ephemeral_name || 'Efêmero'}
+                          </span>
+                        )}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-xs truncate text-[var(--text-muted)]">{exec.project_name || '—'}</td>
+                    <td className="px-4 py-3 text-xs">
+                      {exec.browsers ? (
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-[var(--surface-3)] text-[var(--text-muted)] border border-[var(--border)]">
+                          {(() => {
+                            try {
+                              return JSON.parse(exec.browsers)[0];
+                            } catch {
+                              return exec.browsers;
+                            }
+                          })()}
+                        </span>
+                      ) : (
+                        <span className="text-[var(--text-muted)]">—</span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-xs truncate text-[var(--text-muted)]">{exec.agent_name || '—'}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-[var(--text)] tabular-nums">{formatDuration(exec.duration_ms)}</td>
+                    <td className="px-4 py-3 text-xs text-[var(--text-muted)]">{formatDate(exec.created_at)}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          className={`p-1.5 rounded transition-all ${
+                            compareSet.has(exec.id)
+                              ? 'text-sky-500 bg-sky-500/15'
+                              : 'opacity-70 sm:opacity-0 group-hover:opacity-100 hover:bg-sky-500/10 hover:text-sky-500 text-[var(--text-muted)]'
+                          } ${compareSet.size >= 2 && !compareSet.has(exec.id) ? 'opacity-20 pointer-events-none' : ''}`}
+                          onClick={(e) => toggleCompare(exec.id, e)}
+                          title={compareSet.has(exec.id) ? 'Remover da comparação' : 'Selecionar para comparar'}
+                        >
+                          <Columns2 className="w-3.5 h-3.5" />
+                        </button>
                         {['queued', 'running'].includes(exec.status) && (
                           <button
-                            className="p-1.5 rounded hover:bg-red-500/10 hover:text-red-400 transition-colors" style={{ color: 'var(--text-muted)' }}
-                            onClick={e => { e.stopPropagation(); cancel.mutate(exec.id); }}
+                            type="button"
+                            className="p-1.5 rounded hover:bg-rose-500/10 hover:text-rose-500 text-[var(--text-muted)]"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              cancel.mutate(exec.id);
+                            }}
                             title="Cancelar"
-                          ><X className="w-3.5 h-3.5" /></button>
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {!['queued', 'running', 'paused'].includes(exec.status) && (exec.test_case_id || exec.script_id) && (
+                          <>
+                            <button
+                              type="button"
+                              className="p-1.5 rounded hover:bg-emerald-500/10 hover:text-[var(--success)] text-[var(--text-muted)]"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                quickRerun.mutate(exec.id);
+                              }}
+                              title="Re-executar agora"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              className="p-1.5 rounded hover:bg-[var(--surface-3)] text-[var(--text-muted)]"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setRerunTarget({
+                                  executionId: exec.id,
+                                  testCaseId: exec.test_case_id,
+                                  title: exec.tc_title || exec.script_filename,
+                                });
+                              }}
+                              title="Alterar base & re-executar"
+                            >
+                              <Sliders className="w-3.5 h-3.5" />
+                            </button>
+                          </>
                         )}
                         <button
-                          className="p-1.5 rounded hover:bg-black/10 transition-colors" style={{ color: 'var(--text-muted)' }}
-                          onClick={e => { e.stopPropagation(); navigate(`/executions/${exec.id}`); }}
+                          type="button"
+                          className="p-1.5 rounded hover:bg-[var(--surface-3)] text-[var(--text-muted)]"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigate(`/executions/${exec.id}`);
+                          }}
                           title="Ver detalhes"
-                        ><ExternalLink className="w-3.5 h-3.5" /></button>
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                        </button>
                       </div>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
-          {/* Pagination footer */}
-          <div className="flex items-center justify-between px-4 py-3 border-t gap-3" style={{ borderColor: 'var(--border)' }}>
-
-            {/* Left: info + page size selector */}
+          {/* Pagination */}
+          <div className="flex flex-wrap items-center justify-between px-4 py-3 border-t border-[var(--border)] gap-3">
             <div className="flex items-center gap-3">
-              <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              <span className="text-xs text-[var(--text-muted)]">
                 {total === 0 ? '0' : `${(page - 1) * pageSize + 1}–${Math.min(page * pageSize, total)}`} de {total}
               </span>
               <select
-                className="text-xs rounded-md px-2 py-1 border outline-none"
-                style={{ background: 'var(--surface-2)', color: 'var(--text-muted)', borderColor: 'var(--border)' }}
+                className="text-xs rounded-md px-2 py-1 border border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-muted)] outline-none"
                 value={pageSize}
-                onChange={e => setPageSize(Number(e.target.value))}
+                onChange={(e) => setPageSize(Number(e.target.value))}
               >
-                {PAGE_SIZE_OPTIONS.map(n => (
-                  <option key={n} value={n}>{n} por página</option>
+                {PAGE_SIZE_OPTIONS.map((n) => (
+                  <option key={n} value={n}>
+                    {n} por página
+                  </option>
                 ))}
               </select>
             </div>
 
-            {/* Right: pagination controls */}
             {totalPages > 1 && (
               <div className="flex items-center gap-1">
-                {/* Back to first */}
                 <button
-                  className="p-1.5 rounded transition-colors disabled:opacity-30"
-                  style={{ color: 'var(--text-muted)' }}
+                  type="button"
+                  className="p-1.5 rounded disabled:opacity-30 text-[var(--text-muted)]"
                   disabled={page === 1}
                   onClick={() => setPage(1)}
                   title="Primeira página"
                 >
                   <ChevronsLeft className="w-3.5 h-3.5" />
                 </button>
-                {/* Previous */}
                 <button
-                  className="p-1.5 rounded transition-colors disabled:opacity-30"
-                  style={{ color: 'var(--text-muted)' }}
+                  type="button"
+                  className="p-1.5 rounded disabled:opacity-30 text-[var(--text-muted)]"
                   disabled={page === 1}
-                  onClick={() => setPage(p => Math.max(1, p - 1))}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
                   title="Página anterior"
                 >
                   <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
-
-                {/* Page number buttons */}
-                {pageNums[0] > 1 && (
-                  <>
-                    <button
-                      className="w-7 h-7 text-xs rounded transition-colors"
-                      style={{ color: 'var(--text-muted)' }}
-                      onClick={() => setPage(1)}
-                    >1</button>
-                    {pageNums[0] > 2 && <span className="text-xs px-1" style={{ color: 'var(--text-muted)' }}>…</span>}
-                  </>
-                )}
-
-                {pageNums.map(n => (
+                {pageNums.map((n) => (
                   <button
                     key={n}
+                    type="button"
                     onClick={() => setPage(n)}
-                    className="w-7 h-7 text-xs rounded font-medium transition-all"
-                    style={n === page
-                      ? { background: 'var(--primary)', color: '#fff' }
-                      : { color: 'var(--text-muted)', background: 'transparent' }
-                    }
-                  >{n}</button>
+                    className={`w-7 h-7 text-xs rounded font-medium ${
+                      n === page ? 'bg-[var(--action)] text-white' : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    {n}
+                  </button>
                 ))}
-
-                {pageNums[pageNums.length - 1] < totalPages && (
-                  <>
-                    {pageNums[pageNums.length - 1] < totalPages - 1 && <span className="text-xs px-1" style={{ color: 'var(--text-muted)' }}>…</span>}
-                    <button
-                      className="w-7 h-7 text-xs rounded transition-colors"
-                      style={{ color: 'var(--text-muted)' }}
-                      onClick={() => setPage(totalPages)}
-                    >{totalPages}</button>
-                  </>
-                )}
-
-                {/* Next */}
                 <button
-                  className="p-1.5 rounded transition-colors disabled:opacity-30"
-                  style={{ color: 'var(--text-muted)' }}
+                  type="button"
+                  className="p-1.5 rounded disabled:opacity-30 text-[var(--text-muted)]"
                   disabled={page === totalPages}
-                  onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                   title="Próxima página"
                 >
                   <ChevronRight className="w-3.5 h-3.5" />
@@ -542,14 +781,241 @@ export default function ExecutionsPage() {
         </div>
       )}
 
-      {/* Compare modal */}
       {showCompare && compareSet.size === 2 && (
-        <CompareModal
-          ids={Array.from(compareSet)}
-          allExecs={pageExecutions}
-          onClose={() => setShowCompare(false)}
+        <CompareModal ids={Array.from(compareSet)} allExecs={pageExecutions} onClose={() => setShowCompare(false)} />
+      )}
+
+      {showBatchModal && (
+        <LaunchBatchModal
+          projects={projects}
+          initialProjectId={filterProject}
+          onClose={() => setShowBatchModal(false)}
+          onLaunched={() => {
+            qc.invalidateQueries({ queryKey: ['execution-batches'] });
+            qc.invalidateQueries({ queryKey: ['executions'] });
+            setShowBatchModal(false);
+          }}
         />
       )}
+
+      <RerunWithBaseModal
+        open={Boolean(rerunTarget)}
+        onClose={() => setRerunTarget(null)}
+        executionId={rerunTarget?.executionId}
+        testCaseId={rerunTarget?.testCaseId}
+        defaultTitle={rerunTarget?.title}
+      />
+    </div>
+  );
+}
+
+function LaunchBatchModal({
+  projects,
+  initialProjectId,
+  onClose,
+  onLaunched,
+}: {
+  projects: any[];
+  initialProjectId: string;
+  onClose: () => void;
+  onLaunched: () => void;
+}) {
+  const toast = useToast();
+  const [projectId, setProjectId] = useState(initialProjectId || projects[0]?.id || '');
+  const [targetType, setTargetType] = useState<'suite' | 'plan'>('suite');
+  const [targetId, setTargetId] = useState('');
+  const [environmentId, setEnvironmentId] = useState('');
+  const [browser, setBrowser] = useState('chromium');
+  const [maxParallel, setMaxParallel] = useState(3);
+  const [videoEnabled, setVideoEnabled] = useState(true);
+  const [screenshotEnabled, setScreenshotEnabled] = useState(true);
+
+  const { data: suitesData } = useQuery({
+    queryKey: ['batch-suites', projectId],
+    queryFn: () => suitesApi.list(projectId),
+    enabled: Boolean(projectId),
+  });
+  const { data: plansData } = useQuery({
+    queryKey: ['batch-plans', projectId],
+    queryFn: () => testPlansApi.list(projectId),
+    enabled: Boolean(projectId),
+  });
+  const { data: envsData } = useQuery({
+    queryKey: ['batch-envs', projectId],
+    queryFn: () => environmentsApi.list(projectId),
+    enabled: Boolean(projectId),
+  });
+
+  const suites: any[] = suitesData?.data?.suites || [];
+  const plans: any[] = plansData?.data?.items || [];
+  const envs: any[] = envsData?.data?.items || [];
+
+  const launchMutation = useMutation({
+    mutationFn: () =>
+      execEngineApi.createBatch({
+        project_id: projectId,
+        ...(targetType === 'suite' ? { suite_id: targetId } : { test_plan_id: targetId }),
+        ...(environmentId ? { environment_id: environmentId } : {}),
+        max_parallel: maxParallel,
+        browsers: [browser],
+        video_enabled: videoEnabled,
+        screenshot_enabled: screenshotEnabled,
+        trigger_source: targetType === 'suite' ? 'suite' : 'plan',
+      }),
+    onSuccess: (res) => {
+      toast.success(`Lote paralelo criado (${res.data.executions?.length || res.data.batch.total_items} execuções, ${maxParallel}x)`);
+      onLaunched();
+    },
+    onError: (err: any) => toast.error(err?.response?.data?.error || 'Erro ao lançar lote paralelo'),
+  });
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Lançar lote paralelo"
+        className="card w-full max-w-lg p-5 space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
+          <div>
+            <h2 className="text-base font-bold text-[var(--text)]">Execução em Lote (Paralela)</h2>
+            <p className="text-xs text-[var(--text-muted)]">Execute uma suíte ou plano inteiro simultaneamente.</p>
+          </div>
+          <button type="button" onClick={onClose} className="btn-ghost p-1">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          <label className="block text-xs font-medium text-[var(--text-muted)]">
+            Projeto
+            <select
+              className="input mt-1"
+              value={projectId}
+              onChange={(e) => {
+                setProjectId(e.target.value);
+                setTargetId('');
+                setEnvironmentId('');
+              }}
+            >
+              <option value="">Selecione um projeto</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setTargetType('suite');
+                setTargetId('');
+              }}
+              className={`rounded-lg border py-2 text-xs font-semibold cursor-pointer ${
+                targetType === 'suite'
+                  ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--text)]'
+                  : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-muted)]'
+              }`}
+            >
+              Suíte / Coleção
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setTargetType('plan');
+                setTargetId('');
+              }}
+              className={`rounded-lg border py-2 text-xs font-semibold cursor-pointer ${
+                targetType === 'plan'
+                  ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--text)]'
+                  : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-muted)]'
+              }`}
+            >
+              Plano de Teste
+            </button>
+          </div>
+
+          <label className="block text-xs font-medium text-[var(--text-muted)]">
+            {targetType === 'suite' ? 'Suíte' : 'Plano de Teste'}
+            <select className="input mt-1" value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+              <option value="">Selecione…</option>
+              {(targetType === 'suite' ? suites : plans).map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="block text-xs font-medium text-[var(--text-muted)]">
+              Ambiente
+              <select className="input mt-1" value={environmentId} onChange={(e) => setEnvironmentId(e.target.value)}>
+                <option value="">Padrão</option>
+                {envs.map((env) => (
+                  <option key={env.id} value={env.id}>
+                    {env.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-medium text-[var(--text-muted)]">
+              Browser
+              <select className="input mt-1" value={browser} onChange={(e) => setBrowser(e.target.value)}>
+                <option value="chromium">Chromium</option>
+                <option value="firefox">Firefox</option>
+                <option value="webkit">WebKit</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-medium text-[var(--text-muted)]">Testes simultâneos (`max_parallel`)</span>
+              <span className="font-mono font-bold text-[var(--primary)] tabular-nums">{maxParallel}x</span>
+            </div>
+            <input
+              type="range"
+              min={1}
+              max={10}
+              value={maxParallel}
+              onChange={(e) => setMaxParallel(Number(e.target.value))}
+              className="w-full accent-[var(--action)]"
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-4 pt-1">
+            <label className="flex items-center gap-2 text-xs text-[var(--text)] cursor-pointer">
+              <input type="checkbox" checked={screenshotEnabled} onChange={(e) => setScreenshotEnabled(e.target.checked)} />
+              Screenshots
+            </label>
+            <label className="flex items-center gap-2 text-xs text-[var(--text)] cursor-pointer">
+              <input type="checkbox" checked={videoEnabled} onChange={(e) => setVideoEnabled(e.target.checked)} />
+              Vídeo
+            </label>
+          </div>
+        </div>
+
+        <div className="flex gap-2 pt-2 border-t border-[var(--border)]">
+          <button type="button" className="btn-secondary flex-1" onClick={onClose}>
+            Cancelar
+          </button>
+          <button
+            type="button"
+            disabled={!projectId || !targetId || launchMutation.isPending}
+            onClick={() => launchMutation.mutate()}
+            className="btn-primary flex-1"
+          >
+            {launchMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+            <span>Disparar {maxParallel}x</span>
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -564,119 +1030,82 @@ function ComparePanel({ exec }: { exec: any }) {
 
   return (
     <div className="flex flex-col gap-3 h-full overflow-y-auto">
-      {/* Header */}
-      <div className="rounded-lg p-3 space-y-1" style={{ background: 'var(--surface-3)' }}>
+      <div className="rounded-lg p-3 space-y-1 bg-[var(--surface-3)]">
         <div className="flex items-center gap-2 flex-wrap">
           <StatusDot status={exec.status} />
-          <span className="text-xs font-medium truncate" style={{ color: 'var(--text)' }}>
+          <span className="text-xs font-medium truncate text-[var(--text)]">
             {exec.tc_title || exec.script_filename || `#${exec.id.slice(0, 8)}`}
           </span>
         </div>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-          <span>ID: <code className="font-mono">#{exec.id.slice(0, 8)}</code></span>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs text-[var(--text-muted)]">
+          <span>
+            ID: <code className="font-mono">#{exec.id.slice(0, 8)}</code>
+          </span>
           <span>Duração: {formatDuration(exec.duration_ms)}</span>
           <span>Agente: {exec.agent_name || '—'}</span>
           <span>Iniciado: {formatDate(exec.created_at)}</span>
-          {exec.browsers && <span>Browser: {(() => { try { return JSON.parse(exec.browsers)[0]; } catch { return exec.browsers; } })()}</span>}
-          {exec.project_name && <span>Projeto: {exec.project_name}</span>}
         </div>
       </div>
 
-      {/* Steps */}
       {steps.length > 0 ? (
         <div className="space-y-1">
-          <p className="text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>Steps ({steps.length})</p>
+          <p className="text-xs font-semibold text-[var(--text-muted)]">Steps ({steps.length})</p>
           {steps.map((s: any, i: number) => (
-            <div
-              key={s.id || i}
-              className="flex items-start gap-2 px-2 py-1.5 rounded text-xs"
-              style={{ background: 'var(--surface-2)' }}
-            >
+            <div key={s.id || i} className="flex items-start gap-2 px-2 py-1.5 rounded text-xs bg-[var(--surface-2)]">
               <span className="flex-shrink-0 mt-0.5">
-                {s.status === 'passed' ? <CheckCircle2 className="w-3 h-3 text-green-400" /> :
-                 s.status === 'failed' ? <XCircle className="w-3 h-3 text-red-400" /> :
-                 s.status === 'error' ? <AlertCircle className="w-3 h-3 text-orange-400" /> :
-                 <Clock className="w-3 h-3 text-slate-500" />}
+                {s.status === 'passed' ? (
+                  <CheckCircle2 className="w-3 h-3 text-[var(--success)]" />
+                ) : s.status === 'failed' ? (
+                  <XCircle className="w-3 h-3 text-[var(--error)]" />
+                ) : (
+                  <Clock className="w-3 h-3 text-[var(--text-muted)]" />
+                )}
               </span>
               <div className="flex-1 min-w-0">
-                <span className="truncate block" style={{ color: 'var(--text)' }}>
-                  {s.action || s.description || `Step ${i + 1}`}
-                </span>
-                {s.error_message && (
-                  <span className="text-red-400 block mt-0.5 truncate">{s.error_message}</span>
-                )}
+                <span className="truncate block text-[var(--text)]">{s.name || s.action || `Step ${i + 1}`}</span>
+                {s.error_message && <span className="text-[var(--error)] block mt-0.5 truncate">{s.error_message}</span>}
               </div>
               {s.duration_ms != null && (
-                <span className="flex-shrink-0 font-mono" style={{ color: 'var(--text-muted)' }}>
-                  {formatDuration(s.duration_ms)}
-                </span>
+                <span className="flex-shrink-0 font-mono text-[var(--text-muted)]">{formatDuration(s.duration_ms)}</span>
               )}
             </div>
           ))}
         </div>
       ) : (
-        <p className="text-xs text-center py-4" style={{ color: 'var(--text-muted)' }}>
-          {detail ? 'Sem steps registrados' : 'Carregando...'}
-        </p>
+        <p className="text-xs text-center py-4 text-[var(--text-muted)]">{detail ? 'Sem steps registrados' : 'Carregando...'}</p>
       )}
     </div>
   );
 }
 
 function CompareModal({ ids, allExecs, onClose }: { ids: string[]; allExecs: any[]; onClose: () => void }) {
-  const execA = allExecs.find(e => e.id === ids[0]);
-  const execB = allExecs.find(e => e.id === ids[1]);
+  const execA = allExecs.find((e) => e.id === ids[0]);
+  const execB = allExecs.find((e) => e.id === ids[1]);
   if (!execA || !execB) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/70 backdrop-blur-sm p-4"
-      onClick={onClose}
-    >
-      <div
-        className="flex flex-col w-full max-w-6xl rounded-xl overflow-hidden"
-        style={{ background: 'var(--surface)', border: '1px solid var(--border)' }}
-        onClick={e => e.stopPropagation()}
-      >
-        {/* Modal header */}
-        <div className="flex items-center justify-between px-5 py-3 border-b flex-shrink-0" style={{ borderColor: 'var(--border)' }}>
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
+      <div className="card flex flex-col w-full max-w-6xl rounded-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 py-3 border-b border-[var(--border)] flex-shrink-0">
           <div className="flex items-center gap-2">
-            <Columns2 className="w-4 h-4 text-blue-400" />
-            <span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Comparação de Execuções</span>
+            <Columns2 className="w-4 h-4 text-[var(--primary)]" />
+            <span className="text-sm font-semibold text-[var(--text)]">Comparação de Execuções</span>
           </div>
-          <button
-            className="p-1.5 rounded hover:bg-white/10 transition-colors"
-            style={{ color: 'var(--text-muted)' }}
-            onClick={onClose}
-          >
+          <button type="button" className="btn-ghost p-1.5" onClick={onClose}>
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        {/* Column headers */}
-        <div className="grid grid-cols-2 border-b flex-shrink-0" style={{ borderColor: 'var(--border)' }}>
-          {[execA, execB].map((exec, i) => (
-            <div
-              key={exec.id}
-              className={`px-5 py-2 text-xs font-semibold flex items-center gap-2 ${i === 0 ? 'border-r' : ''}`}
-              style={{ borderColor: 'var(--border)', color: 'var(--text-muted)', background: 'var(--surface-2)' }}
-            >
-              <span className="rounded px-1.5 py-0.5 text-xs" style={{ background: 'var(--surface-3)' }}>
-                {i === 0 ? 'A' : 'B'}
-              </span>
-              <span className="truncate">{exec.tc_title || exec.script_filename || `#${exec.id.slice(0, 8)}`}</span>
+        <div className="grid grid-cols-1 md:grid-cols-2 flex-1 overflow-auto divide-y md:divide-y-0 md:divide-x divide-[var(--border)]">
+          {[execA, execB].map((exec, idx) => (
+            <div key={exec.id} className="p-4 space-y-3 overflow-y-auto">
+              <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-muted)]">
+                <span className="rounded px-1.5 py-0.5 bg-[var(--surface-3)]">{idx === 0 ? 'A' : 'B'}</span>
+                <span className="truncate">{exec.tc_title || exec.script_filename || `#${exec.id.slice(0, 8)}`}</span>
+              </div>
+              <ComparePanel exec={exec} />
             </div>
           ))}
-        </div>
-
-        {/* Split panels */}
-        <div className="grid grid-cols-2 flex-1 overflow-hidden">
-          <div className="border-r p-4 overflow-y-auto" style={{ borderColor: 'var(--border)' }}>
-            <ComparePanel exec={execA} />
-          </div>
-          <div className="p-4 overflow-y-auto">
-            <ComparePanel exec={execB} />
-          </div>
         </div>
       </div>
     </div>

@@ -16,6 +16,8 @@ export { JWT_SECRET };
 
 export interface AuthRequest extends Request {
   user?: JwtPayload;
+  projectRole?: ProjectRole;
+  tokenScopes?: string[];
 }
 
 export function authenticate(req: AuthRequest, res: Response, next: NextFunction): void {
@@ -32,7 +34,7 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
       const db = getDb();
       const hash = crypto.createHash('sha256').update(token).digest('hex');
       const row = db.prepare(`
-        SELECT t.id, t.user_id, t.expires_at, u.email, u.name, u.role
+        SELECT t.id, t.user_id, t.expires_at, t.scopes, u.email, u.name, u.role
         FROM user_api_tokens t
         JOIN users u ON u.id = t.user_id
         WHERE t.token_hash = ? AND u.active = 1
@@ -46,7 +48,14 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
       db.prepare('UPDATE user_api_tokens SET last_used_at = ? WHERE id = ?')
         .run(new Date().toISOString(), row.id);
 
+      let scopes: string[] = ['ci:trigger', 'read:reports'];
+      try {
+        const parsed = JSON.parse(row.scopes || '[]');
+        if (Array.isArray(parsed) && parsed.length > 0) scopes = parsed;
+      } catch {}
+
       req.user = { id: row.user_id, email: row.email, name: row.name, role: row.role };
+      req.tokenScopes = scopes;
       next();
     } catch {
       res.status(401).json({ error: 'Erro ao validar API token' });
@@ -56,7 +65,9 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
 
   try {
     const payload = jwt.verify(token, JWT_SECRET) as JwtPayload;
-    req.user = payload;
+    const current = getDb().prepare('SELECT id,email,name,role FROM users WHERE id=? AND active=1').get(payload.id) as JwtPayload | undefined;
+    if (!current) { res.status(401).json({error:'Usuário inativo ou removido'}); return; }
+    req.user = current;
     next();
   } catch {
     res.status(401).json({ error: 'Token inválido ou expirado' });
@@ -67,6 +78,16 @@ export function requireRole(...roles: string[]) {
   return (req: AuthRequest, res: Response, next: NextFunction): void => {
     if (!req.user || !roles.includes(req.user.role)) {
       res.status(403).json({ error: 'Permissão insuficiente' });
+      return;
+    }
+    next();
+  };
+}
+
+export function requireTokenScope(requiredScope: string) {
+  return (req: AuthRequest, res: Response, next: NextFunction): void => {
+    if (req.tokenScopes && !req.tokenScopes.includes(requiredScope)) {
+      res.status(403).json({ error: `API token sem permissão para o escopo "${requiredScope}"`, code: 'INSUFFICIENT_SCOPE' });
       return;
     }
     next();
@@ -98,7 +119,7 @@ export function requireProjectAccess(
     if (!req.user) { res.status(401).json({ error: 'Não autenticado' }); return; }
 
     // Admins globais têm acesso total
-    if (req.user.role === 'admin') { next(); return; }
+    if (req.user.role === 'admin') { req.projectRole = 'admin'; next(); return; }
 
     const projectId: string | undefined = resolveProjectId
       ? resolveProjectId(req)
@@ -124,6 +145,7 @@ export function requireProjectAccess(
       return;
     }
 
+    req.projectRole = member.role;
     next();
   };
 }

@@ -11,7 +11,8 @@ services:
       #   BACKEND_URL: http://1.2.3.4:4000
       BACKEND_URL:  http://host.docker.internal:4000
       NODE_ENV: production
-      AGENT_MAX_CONCURRENT: ${AGENT_MAX_CONCURRENT:-3}  
+      AGENT_MAX_CONCURRENT: ${AGENT_MAX_CONCURRENT:-3}
+      AGENT_HOST_TYPE: ${AGENT_HOST_TYPE:-docker}
       PLAYWRIGHT_BROWSERS_PATH: /root/.cache/ms-playwright
       TZ: ${TZ:-America/Sao_Paulo}
       LANG: C.UTF-8

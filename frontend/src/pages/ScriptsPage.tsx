@@ -6,7 +6,7 @@ import {
   Code2, Plus, Trash2, Play, Save, X, Loader2, FileCode,
   ChevronDown, RefreshCw, Video, Circle
 } from 'lucide-react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useToast } from '../components/Toast';
 import { normalizeRecordedScript } from '../lib/scriptNormalizer';
 
@@ -55,7 +55,8 @@ export default function ScriptsPage() {
   });
   const projects: any[] = projectsData?.data?.projects || [];
 
-  const [filterProject, setFilterProject] = useState('');
+  const [search] = useSearchParams();
+  const [filterProject, setFilterProject] = useState(() => search.get('projectId') ?? '');
 
   const { data: scriptsData, isLoading } = useQuery({
     queryKey: ['scripts', filterProject],
@@ -222,11 +223,11 @@ export default function ScriptsPage() {
   }
 
   return (
-    <div className="flex h-full" style={{ height: 'calc(100vh - 0px)' }}>
+    <div className="flex min-h-full flex-col md:h-full md:flex-row">
       {/* Discard confirmation modal */}
       {showDiscardModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60">
-          <div className="rounded-xl border p-6 w-full max-w-sm shadow-2xl" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
+          <div className="rounded-xl border p-6 w-full max-w-sm shadow-2xl" style={{ background: 'var(--surface-1)', borderColor: 'var(--border)' }}>
             <h3 className="text-base font-semibold mb-2" style={{ color: 'var(--text)' }}>Alterações não salvas</h3>
             <p className="text-sm mb-5" style={{ color: 'var(--text-muted)' }}>Há alterações não salvas neste script. Deseja descartá-las e abrir outro script?</p>
             <div className="flex gap-3 justify-end">
@@ -249,7 +250,7 @@ export default function ScriptsPage() {
       )}
       {showDeleteModal && selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="rounded-xl border p-6 w-full max-w-md shadow-2xl" style={{ background: 'var(--surface)', borderColor: 'var(--border)' }}>
+          <div className="rounded-xl border p-6 w-full max-w-md shadow-2xl" style={{ background: 'var(--surface-1)', borderColor: 'var(--border)' }}>
             <div className="flex items-start gap-3 mb-4">
               <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-red-500/10 border border-red-500/20 flex-shrink-0">
                 <Trash2 className="w-4 h-4 text-red-400" />
@@ -286,7 +287,7 @@ export default function ScriptsPage() {
         </div>
       )}
       {/* Sidebar */}
-      <div className="w-64 border-r flex flex-col flex-shrink-0" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
+      <div className="w-full max-h-64 border-b flex flex-col flex-shrink-0 md:w-64 md:max-h-none md:border-b-0 md:border-r" style={{ borderColor: 'var(--border)', background: 'var(--surface-1)' }}>
         <div className="p-3 border-b flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
           <span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Scripts</span>
           <div className="flex items-center gap-1">
@@ -362,7 +363,7 @@ export default function ScriptsPage() {
         {selected ? (
           <>
             {/* Editor toolbar */}
-            <div className="flex items-center gap-2 px-4 py-2 border-b flex-shrink-0" style={{ borderColor: 'var(--border)', background: 'var(--surface)' }}>
+            <div className="flex items-center gap-2 px-4 py-2 border-b flex-shrink-0" style={{ borderColor: 'var(--border)', background: 'var(--surface-1)' }}>
               <Code2 className="w-4 h-4 text-slate-500" />
               {editingFilename ? (
                 <input
@@ -454,7 +455,7 @@ export default function ScriptsPage() {
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
           <div className="card w-full max-w-md p-6 space-y-4">
             <div className="flex items-center justify-between">
-              <h3 className="font-semibold text-white">Novo Script</h3>
+              <h3 className="font-semibold text-[var(--text)]">Novo Script</h3>
               <button onClick={() => setShowNew(false)} className="btn-ghost p-1"><X className="w-4 h-4" /></button>
             </div>
             <div className="space-y-3">
@@ -503,7 +504,7 @@ export default function ScriptsPage() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <div className="w-2 h-2 rounded-full bg-red-500 animate-pulse" />
-                <h3 className="font-semibold text-white">Playwright Recorder</h3>
+                <h3 className="font-semibold text-[var(--text)]">Playwright Recorder</h3>
               </div>
               <button onClick={() => setShowRecorder(false)} className="btn-ghost p-1"><X className="w-4 h-4" /></button>
             </div>
@@ -538,9 +539,9 @@ export default function ScriptsPage() {
               </ol>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs text-slate-400 mb-1 block">URL alvo (para o comando)</label>
+                <label className="text-xs text-[var(--text-muted)] mb-1 block">URL alvo (para o comando)</label>
                 <input
                   className="input w-full font-mono text-sm"
                   placeholder="https://sua-url.com"
@@ -652,7 +653,7 @@ test('test', async ({ page }) => {
           <div className="card w-full max-w-md p-6 space-y-4">
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="font-semibold text-white">Executar Script</h3>
+                <h3 className="font-semibold text-[var(--text)]">Executar Script</h3>
                 <p className="text-xs text-slate-500 mt-0.5 font-mono">{selected.filename}</p>
               </div>
               <button onClick={() => setShowRunModal(false)} className="btn-ghost p-1"><X className="w-4 h-4" /></button>

@@ -1,0 +1,8 @@
+{
+  "id": "bcbc0f26-6b66-4810-86c7-d222586a7ac2",
+  "ttlSeconds": 300,
+  "cleanupAt": "2026-12-09T17:29:46.494Z",
+  "destroyEventAt": "2026-12-09T17:29:46.0000000+00:00",
+  "engine": "kiri",
+  "containerPresent": false
+}

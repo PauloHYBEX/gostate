@@ -1,15 +1,16 @@
-import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { testPlansApi, suitesApi, testcasesApi, API_BASE } from '../lib/api';
+import { testPlansApi, suitesApi, testcasesApi } from '../lib/api';
+import { getSharedSocket, useThrottledQueryInvalidation } from '../lib/socket';
 import { formatDate } from '../lib/utils';
 import {
   Plus, Play, Trash2, Loader2, ClipboardList, CheckCircle2,
-  XCircle, AlertCircle, RotateCcw, ChevronDown, ChevronUp, ArrowLeft,
+  XCircle, AlertCircle, RotateCcw, ChevronDown, ChevronUp,
   Clock, RefreshCw, GripVertical, ListOrdered,
 } from 'lucide-react';
 import { useToast } from '../components/Toast';
-import { io as socketIo } from 'socket.io-client';
+import { execEngineApi } from '../features/executions/api';
 
 function PlanProgressBar({ passed, failed, error, running, total }: any) {
   if (!total) return null;
@@ -32,8 +33,7 @@ function StatusIcon({ status }: { status?: string }) {
   return <Clock className="w-3.5 h-3.5 text-slate-500" />;
 }
 
-export default function TestPlansPage() {
-  const { projectId } = useParams<{ projectId: string }>();
+export default function TestPlansPage({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
@@ -47,10 +47,9 @@ export default function TestPlansPage() {
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const [orderedTcIds, setOrderedTcIds] = useState<string[]>([]);
 
-  const { data: plansData, isLoading } = useQuery({
+  const { data: plansData, isLoading, isError } = useQuery({
     queryKey: ['test-plans', projectId],
     queryFn: () => testPlansApi.list(projectId!),
-    refetchInterval: 8000,
   });
   const plans: any[] = plansData?.data?.items || [];
 
@@ -75,24 +74,19 @@ export default function TestPlansPage() {
     queryKey: ['plan-latest-run', expandedPlan],
     queryFn: () => testPlansApi.latestRun(expandedPlan!),
     enabled: !!expandedPlan,
-    refetchInterval: expandedPlan ? 3000 : false,
+    refetchInterval: (q) => {
+      const st = q.state.data?.data?.data?.status;
+      const active = st === 'running' || st === 'queued';
+      return expandedPlan && active && !getSharedSocket()?.connected ? 3000 : false;
+    },
   });
   const runData = latestRun?.data?.data;
 
-  useEffect(() => {
-    const token = localStorage.getItem('gostate:token');
-    if (!token) return;
-    const socket = socketIo(API_BASE, { auth: { token } });
-    socket.on('exec:finished', () => {
-      qc.invalidateQueries({ queryKey: ['test-plans', projectId] });
-      if (expandedPlan) refetchRun();
-    });
-    socket.on('plan:started', () => {
-      qc.invalidateQueries({ queryKey: ['test-plans', projectId] });
-      if (expandedPlan) refetchRun();
-    });
-    return () => { socket.disconnect(); };
-  }, [qc, projectId, expandedPlan, refetchRun]);
+  useThrottledQueryInvalidation(
+    ['exec:finished', 'plan:started', 'batch:update'],
+    [['test-plans', projectId], ...(expandedPlan ? [['plan-latest-run', expandedPlan]] : [])],
+    800
+  );
 
   const create = useMutation({
     mutationFn: () => testPlansApi.create({
@@ -113,11 +107,19 @@ export default function TestPlansPage() {
   });
 
   const runPlan = useMutation({
-    mutationFn: (id: string) => testPlansApi.run(id),
-    onSuccess: (_, id) => {
+    mutationFn: (plan: any) =>
+      execEngineApi.createBatch({
+        project_id: projectId,
+        test_plan_id: plan.id,
+        label: `Plano: ${plan.name}`,
+        max_parallel: Math.max(1, Math.min(10, Number(plan.max_parallel || 1))),
+        trigger_source: 'plan',
+      }).catch(() => testPlansApi.run(plan.id)),
+    onSuccess: (_, plan) => {
       qc.invalidateQueries({ queryKey: ['test-plans', projectId] });
-      toast.success('Execução iniciada');
-      setExpandedPlan(id);
+      qc.invalidateQueries({ queryKey: ['execution-batches'] });
+      toast.success(`Execução iniciada (${plan.max_parallel || 1}x paralelo)`);
+      setExpandedPlan(plan.id);
     },
     onError: () => toast.error('Erro ao iniciar execução'),
   });
@@ -191,29 +193,28 @@ export default function TestPlansPage() {
   };
 
   return (
-    <div className="p-6 space-y-5 max-w-5xl">
+    <div className="page-shell">
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <button onClick={() => navigate(`/projects/${projectId}`)} className="btn-ghost p-2">
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div>
-            <h1 className="text-xl font-bold flex items-center gap-2" style={{ color: 'var(--text)' }}>
-              <ClipboardList className="w-5 h-5 text-blue-400" /> Test Plans
-            </h1>
-            <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              Agrupe e execute múltiplos casos de teste em lote
-            </p>
-          </div>
+      <header className="page-header">
+        <div className="space-y-1 min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Planejamento · Campanhas
+          </p>
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text)]">
+            Planos de teste
+          </h1>
+          <p className="text-sm text-[var(--text-muted)] leading-relaxed">
+            Agrupe e execute múltiplos casos de teste em lote com controle de paralelismo.
+          </p>
         </div>
         <button
-          className="btn-primary flex items-center gap-2 text-sm"
+          type="button"
+          className="btn-primary w-full sm:w-auto shrink-0"
           onClick={() => setShowForm(v => !v)}
         >
-          <Plus className="w-4 h-4" /> Novo Plano
+          <Plus className="w-4 h-4" aria-hidden="true" /> Novo Plano
         </button>
-      </div>
+      </header>
 
       {/* Create form */}
       {showForm && (
@@ -233,7 +234,7 @@ export default function TestPlansPage() {
             <div>
               <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Paralelos simultâneos</label>
               <select className="input w-full" value={form.max_parallel} onChange={e => setForm(f => ({ ...f, max_parallel: Number(e.target.value) }))}>
-                {[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n} agente{n > 1 ? 's' : ''}</option>)}
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => <option key={n} value={n}>{n}x paralelo ({n} slot{n > 1 ? 's' : ''})</option>)}
               </select>
             </div>
           </div>
@@ -313,7 +314,7 @@ export default function TestPlansPage() {
       )}
 
       {/* Plans list */}
-      {isLoading ? (
+      {isError ? <p role="alert">Não foi possível consultar este módulo para o projeto selecionado.</p> : isLoading ? (
         <div className="space-y-3">
           {[...Array(3)].map((_, i) => (
             <div key={i} className="card p-4 h-20 animate-pulse" style={{ background: 'var(--surface-2)' }} />
@@ -340,7 +341,7 @@ export default function TestPlansPage() {
             return (
               <div key={plan.id} className="card overflow-hidden">
                 <div className="p-4">
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className="font-semibold text-sm truncate" style={{ color: 'var(--text)' }}>{plan.name}</h3>
@@ -382,12 +383,12 @@ export default function TestPlansPage() {
                     <div className="flex items-center gap-1 flex-shrink-0">
                       <button
                         className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
-                        style={{ background: 'var(--primary)', color: '#fff' }}
+                        style={{ background: 'var(--action)', color: '#fff' }}
                         disabled={runPlan.isPending}
-                        onClick={() => runPlan.mutate(plan.id)}
-                        title="Executar plano"
+                        onClick={() => runPlan.mutate(plan)}
+                        title="Executar plano em paralelo"
                       >
-                        {runPlan.isPending && runPlan.variables === plan.id
+                        {runPlan.isPending && (runPlan.variables as any)?.id === plan.id
                           ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
                           : <Play className="w-3.5 h-3.5" />}
                         Executar
@@ -448,7 +449,7 @@ export default function TestPlansPage() {
                     ) : (
                       <>
                         {/* Stats row */}
-                        <div className="grid grid-cols-5 gap-2 mb-3">
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-3">
                           {[
                             { label: 'Total', value: runData.total, color: 'var(--text)' },
                             { label: 'Passou', value: runData.passed, color: '#10b981' },

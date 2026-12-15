@@ -104,7 +104,18 @@ router.delete('/:id', (req: AuthRequest, res: Response) => {
   const db = getDb();
   const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(req.params.id) as any;
   if (!project) { res.status(404).json({ error: 'Projeto não encontrado' }); return; }
-  db.prepare('DELETE FROM projects WHERE id = ?').run(req.params.id);
+  const projectId = req.params.id;
+  db.transaction(() => {
+    db.prepare(`
+      DELETE FROM executions
+      WHERE test_case_id IN (SELECT tc.id FROM test_cases tc JOIN suites s ON s.id = tc.suite_id WHERE s.project_id = ?)
+         OR script_id IN (SELECT id FROM scripts WHERE project_id = ?)
+         OR test_plan_id IN (SELECT id FROM test_plans WHERE project_id = ?)
+         OR batch_id IN (SELECT id FROM execution_batches WHERE project_id = ?)
+    `).run(projectId, projectId, projectId, projectId);
+    db.prepare('DELETE FROM execution_batches WHERE project_id = ?').run(projectId);
+    db.prepare('DELETE FROM projects WHERE id = ?').run(projectId);
+  })();
   logAudit({ user_id: req.user!.id, action: 'delete', entity: 'project', entity_id: req.params.id, detail: project.name, ip: req.ip });
   res.json({ message: 'Projeto excluído com sucesso' });
 });

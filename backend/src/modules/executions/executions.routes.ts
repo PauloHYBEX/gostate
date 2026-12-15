@@ -1,3 +1,4 @@
+import { signArtifactUrl } from '../../shared/artifact-url';
 import { Router, Request, Response, NextFunction } from 'express';
 import { checkPlanCompletion } from '../test-plans/test-plans.routes';
 import { z } from 'zod';
@@ -10,10 +11,14 @@ import { getDb } from '../../db/schema';
 import { authenticate, requireProjectAccess, AuthRequest } from '../../shared/middleware/auth';
 import { logAudit } from '../../shared/audit';
 import { getIo } from '../../realtime/gateway';
-import { resolveAndDispatch } from '../../shared/dispatch';
+import { drainExecutionQueue, recomputeAgentCapacity, syncBatchStatus } from '../execution-engine/queue-dispatcher';
+import { recordAgentOutcome } from '../execution-engine/load-balancer';
+import { notifyVideoUploadedForExecution, scheduleEphemeralDestroyWithVideoFlush, spawnEphemeralExecution } from '../container-runtime/ephemeral-orchestrator';
+import { emitPulseUpdate } from '../stats/pulse.routes';
+import { AutomationBaseSchema, buildExecutableStepsFromAutomationBase, buildScenarioPlaywrightScript, mergeAutomationBase } from '../qa-hub/qa-automation-base';
 import { buildPayload, sendSmtpEmail } from '../integrations/integrations.routes';
 import { readExecLog } from '../../shared/exec-logs';
-import { redactSecrets } from '../../shared/utils';
+import { parseJSON, redactSecrets } from '../../shared/utils';
 
 const createExecLimiter = rateLimit({
   windowMs: 60 * 1000,
@@ -33,6 +38,8 @@ function authenticateAgentOrUser(req: Request, res: Response, next: NextFunction
     const hash = crypto.createHash('sha256').update(agentToken).digest('hex');
     const agent = db.prepare('SELECT id FROM agents WHERE token_hash = ?').get(hash) as any;
     if (!agent) { res.status(401).json({ error: 'Token de agente inválido' }); return; }
+    const assigned = db.prepare('SELECT agent_id FROM executions WHERE id = ?').get(req.params.id) as any;
+    if (!assigned || assigned.agent_id !== agent.id) { res.status(403).json({error:'Execução não pertence ao agente'}); return; }
     (req as any).agentId = agent.id;
     (req as any).isAgent = true;
     next();
@@ -76,9 +83,9 @@ const CreateExecSchema = z.object({
   test_plan_id: z.string().uuid().optional(),
   environment_id: z.string().uuid().optional(),
   scriptContent: z.string().optional(),
-  video_enabled: z.boolean().default(false),
+  video_enabled: z.boolean().default(true),
   screenshot_enabled: z.boolean().default(true),
-  browsers: z.array(z.string()).default(['chromium']),
+  browsers: z.array(z.enum(['chromium','firefox','webkit'])).min(1).default(['chromium']),
   timeout: z.number().int().min(5000).max(300000).default(60000),
 });
 
@@ -100,10 +107,33 @@ const UpdateExecutionInterventionSchema = z.object({
   status: z.enum(['pending', 'approved', 'applied', 'rejected', 'cancelled']),
 });
 
+const ReviewExecutionSchema = z.object({
+  quality_review_status: z.enum(['pending', 'approved', 'approved_with_remarks', 'rejected']),
+  quality_review_note: z.string().max(4000).optional(),
+});
+
+const RerunExecutionSchema = z.object({
+  automation_base_override: AutomationBaseSchema.partial().optional(),
+  scriptContent: z.string().max(100000).optional(),
+  persist_to_case: z.boolean().default(false),
+  execution_mode: z.enum(['standard', 'ephemeral']).default('standard'),
+  ephemeral_config: z.object({
+    template_id: z.string().optional(),
+    base_image: z.string().optional(),
+    memory_mb: z.number().int().min(128).max(8192).optional(),
+    ttl_seconds: z.number().int().min(30).max(3600).optional(),
+  }).optional(),
+  environment_id: z.string().uuid().nullable().optional(),
+  browsers: z.array(z.enum(['chromium', 'firefox', 'webkit'])).min(1).optional(),
+  video_enabled: z.boolean().optional(),
+  screenshot_enabled: z.boolean().optional(),
+  timeout: z.number().int().min(5000).max(300000).optional(),
+});
+
 router.get('/', authenticate, requireProjectAccess('viewer', (req) => req.query.project_id as string | undefined), (req: AuthRequest, res: Response) => {
   const db = getDb();
   const {
-    project_id, status,
+    project_id, status, batch_id, trigger_source,
     limit = '50', offset = '0',
     date_from, date_to,
     test_case_id, test_plan_id,
@@ -117,6 +147,7 @@ router.get('/', authenticate, requireProjectAccess('viewer', (req) => req.query.
     LEFT JOIN projects p ON p.id = COALESCE(s.project_id, su.project_id)
     LEFT JOIN agents a ON a.id = e.agent_id
     LEFT JOIN users u ON u.id = e.triggered_by
+    LEFT JOIN ephemeral_containers ec ON ec.id = e.ephemeral_container_id
   `;
 
   const conditions: string[] = [];
@@ -124,6 +155,8 @@ router.get('/', authenticate, requireProjectAccess('viewer', (req) => req.query.
 
   if (status) { conditions.push('e.status = ?'); params.push(status); }
   if (project_id) { conditions.push('COALESCE(s.project_id, su.project_id) = ?'); params.push(project_id); }
+  if (batch_id) { conditions.push('e.batch_id = ?'); params.push(batch_id); }
+  if (trigger_source) { conditions.push('e.trigger_source = ?'); params.push(trigger_source); }
   if (test_case_id) { conditions.push('e.test_case_id = ?'); params.push(test_case_id); }
   if (test_plan_id) { conditions.push('e.test_plan_id = ?'); params.push(test_plan_id); }
   if (date_from) { conditions.push("date(e.created_at) >= date(?)"); params.push(date_from); }
@@ -136,6 +169,8 @@ router.get('/', authenticate, requireProjectAccess('viewer', (req) => req.query.
   const listQuery = `
     SELECT 
       e.id, e.test_plan_id, e.test_case_id, e.script_id, e.agent_id, e.triggered_by, 
+      e.batch_id, e.trigger_source, e.quality_review_status, e.quality_review_note,
+      e.execution_mode, e.ephemeral_container_id, ec.name as ephemeral_name,
       e.status, e.started_at, e.finished_at, e.duration_ms, e.video_enabled, 
       e.screenshot_enabled, e.browsers, e.environment_id, e.schedule_id, e.created_at,
       tc.title as tc_title,
@@ -172,8 +207,6 @@ router.post('/', authenticate, createExecLimiter, requireProjectAccess('editor',
   if (!parse.success) { res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() }); return; }
   const db = getDb();
 
-  const availableAgent = db.prepare('SELECT * FROM agents WHERE status = ? ORDER BY last_heartbeat DESC LIMIT 1').get('online') as any;
-
   const id = uuidv4();
   const {
     test_case_id,
@@ -189,13 +222,14 @@ router.post('/', authenticate, createExecLimiter, requireProjectAccess('editor',
 
   db.prepare(`
     INSERT INTO executions (id, test_plan_id, test_case_id, script_id, environment_id, agent_id, triggered_by, status, video_enabled, screenshot_enabled, browsers)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(id, test_plan_id || null, test_case_id || null, script_id || null, environment_id || null, availableAgent?.id || null, req.user!.id, 'queued', video_enabled ? 1 : 0, screenshot_enabled ? 1 : 0, browsersJson);
+    VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)
+  `).run(id, test_plan_id || null, test_case_id || null, script_id || null, environment_id || null, req.user!.id, 'queued', video_enabled ? 1 : 0, screenshot_enabled ? 1 : 0, browsersJson);
 
-  const execution = db.prepare('SELECT * FROM executions WHERE id = ?').get(id) as any;
+  db.prepare('UPDATE executions SET timeout = ?, script_content = ? WHERE id = ?').run(parse.data.timeout, bodyScriptContent || null, id);
 
   const io = getIo();
-  io.emit('exec:created', execution);
+  const queuedInitial = db.prepare('SELECT * FROM executions WHERE id = ?').get(id) as any;
+  io.emit('exec:created', queuedInitial);
 
   // Fire webhooks for queued status (needs project info)
   const queuedExec = db.prepare(`
@@ -215,21 +249,8 @@ router.post('/', authenticate, createExecLimiter, requireProjectAccess('editor',
     });
   }
 
-  if (availableAgent) {
-    db.prepare('UPDATE executions SET agent_id = ? WHERE id = ?').run(availableAgent.id, id);
-    resolveAndDispatch(db, io, {
-      id,
-      agent_id: availableAgent.id,
-      test_case_id: test_case_id || null,
-      script_id: script_id || null,
-      video_enabled,
-      screenshot_enabled,
-      browsers: browsersJson,
-      environment_id: environment_id || null,
-      timeout: parse.data.timeout,
-      scriptContent: bodyScriptContent || undefined,
-    });
-  }
+  drainExecutionQueue(db, io);
+  const execution = db.prepare('SELECT * FROM executions WHERE id = ?').get(id) as any;
 
   const tcForAudit = test_case_id ? db.prepare('SELECT title FROM test_cases WHERE id = ?').get(test_case_id) as any : null;
   const auditDetail = tcForAudit?.title ? `TC: ${tcForAudit.title}` : (test_case_id ? `TC: ${test_case_id.slice(0, 8)}` : 'Script avulso');
@@ -240,9 +261,10 @@ router.post('/', authenticate, createExecLimiter, requireProjectAccess('editor',
 router.get('/:id', authenticate, (req: AuthRequest, res: Response) => {
   const db = getDb();
   const execution = db.prepare(`
-    SELECT e.*, a.name as agent_name
+    SELECT e.*, a.name as agent_name, ec.name as ephemeral_name
     FROM executions e
     LEFT JOIN agents a ON a.id = e.agent_id
+    LEFT JOIN ephemeral_containers ec ON ec.id = e.ephemeral_container_id
     WHERE e.id = ?
   `).get(req.params.id) as any;
   if (!execution) { res.status(404).json({ error: 'Execução não encontrada' }); return; }
@@ -262,7 +284,198 @@ router.get('/:id', authenticate, (req: AuthRequest, res: Response) => {
     WHERE i.execution_id = ?
     ORDER BY i.created_at ASC
   `).all(req.params.id);
-  res.json({ execution, steps, artifacts, comments, interventions });
+  res.json({
+    execution: {
+      ...execution,
+      api_metrics: parseJSON(execution.api_metrics, []),
+      source_meta: execution.source_meta ? parseJSON(execution.source_meta, null) : null,
+      automation_base_override: execution.automation_base_override ? parseJSON(execution.automation_base_override, null) : null,
+    },
+    steps,
+    artifacts: (artifacts as any[]).map(signArtifactUrl),
+    comments,
+    interventions,
+  });
+});
+
+router.get('/:id/automation-base', authenticate, (req: AuthRequest, res: Response) => {
+  const db = getDb();
+  const execution = db.prepare(`
+    SELECT e.id, e.test_case_id, e.script_id, e.execution_mode, e.ephemeral_container_id,
+           e.automation_base_override, e.script_content,
+           tc.title AS tc_title, tc.automation_base AS tc_automation_base
+    FROM executions e
+    LEFT JOIN test_cases tc ON tc.id = e.test_case_id
+    WHERE e.id = ?
+  `).get(req.params.id) as any;
+
+  if (!execution) { res.status(404).json({ error: 'Execução não encontrada' }); return; }
+
+  const tcBase = parseJSON<Record<string, any>>(execution.tc_automation_base, {});
+  const execOverride = parseJSON<Record<string, any>>(execution.automation_base_override, {});
+  const resolvedBase = mergeAutomationBase(tcBase, execOverride);
+  const scriptContent = execution.script_content
+    || resolvedBase.customScript
+    || buildScenarioPlaywrightScript(resolvedBase, execution.tc_title || 'goState Scenario');
+
+  res.json({
+    execution_id: execution.id,
+    test_case_id: execution.test_case_id,
+    execution_mode: execution.execution_mode || 'standard',
+    ephemeral_container_id: execution.ephemeral_container_id || null,
+    automation_base: tcBase,
+    automation_base_override: execution.automation_base_override ? execOverride : null,
+    resolved_base: resolvedBase,
+    script_content: scriptContent,
+  });
+});
+
+router.post('/:id/rerun', authenticate, createExecLimiter, async (req: AuthRequest, res: Response) => {
+  const parse = RerunExecutionSchema.safeParse(req.body || {});
+  if (!parse.success) {
+    res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() });
+    return;
+  }
+
+  const db = getDb();
+  const orig = db.prepare('SELECT * FROM executions WHERE id = ?').get(req.params.id) as any;
+  if (!orig) { res.status(404).json({ error: 'Execução original não encontrada' }); return; }
+
+  const tc = orig.test_case_id
+    ? (db.prepare('SELECT id, title, steps, automation_base FROM test_cases WHERE id = ?').get(orig.test_case_id) as any)
+    : null;
+
+  const tcBase = parseJSON<Record<string, any>>(tc?.automation_base, {});
+  const prevOverride = parseJSON<Record<string, any>>(orig.automation_base_override, {});
+  const nextOverride = parse.data.automation_base_override
+    ? { ...prevOverride, ...parse.data.automation_base_override }
+    : (orig.automation_base_override ? prevOverride : null);
+
+  const resolvedBase = mergeAutomationBase(tcBase, nextOverride);
+  const effectiveScript = parse.data.scriptContent
+    || resolvedBase.customScript
+    || orig.script_content
+    || (tc ? buildScenarioPlaywrightScript(resolvedBase, tc.title) : null);
+
+  if (parse.data.persist_to_case && tc) {
+    const nextSteps = buildExecutableStepsFromAutomationBase(resolvedBase, tc.title);
+    const baseToSave = { ...resolvedBase, ...(parse.data.scriptContent ? { customScript: parse.data.scriptContent } : {}) };
+    db.prepare(`
+      UPDATE test_cases
+      SET automation_base = ?, steps = ?, status = 'active', updated_at = datetime('now')
+      WHERE id = ?
+    `).run(JSON.stringify(baseToSave), JSON.stringify(nextSteps), tc.id);
+    const lastVer = (db.prepare('SELECT MAX(version) AS v FROM tc_versions WHERE tc_id = ?').get(tc.id) as any)?.v ?? 0;
+    db.prepare('INSERT INTO tc_versions (id, tc_id, version, steps, comment, author) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(uuidv4(), tc.id, lastVer + 1, JSON.stringify(nextSteps), 'Base de automação atualizada via re-execução', req.user!.id);
+  }
+
+  const newExecId = uuidv4();
+  const browsersJson = JSON.stringify(parse.data.browsers || parseJSON<string[]>(orig.browsers, ['chromium']));
+  const environmentId = parse.data.environment_id !== undefined ? parse.data.environment_id : orig.environment_id;
+  const videoEnabled = parse.data.video_enabled !== undefined ? (parse.data.video_enabled ? 1 : 0) : (orig.video_enabled ?? 0);
+  const screenshotEnabled = parse.data.screenshot_enabled !== undefined ? (parse.data.screenshot_enabled ? 1 : 0) : (orig.screenshot_enabled ?? 1);
+  const timeout = parse.data.timeout || orig.timeout || 60000;
+  const executionMode = parse.data.execution_mode || 'standard';
+
+  db.prepare(`
+    INSERT INTO executions (
+      id, test_plan_id, test_case_id, script_id, environment_id, agent_id,
+      triggered_by, status, trigger_source, video_enabled, screenshot_enabled,
+      browsers, timeout, script_content, automation_base_override, execution_mode
+    ) VALUES (?, ?, ?, ?, ?, NULL, ?, 'queued', 'qa_replay', ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    newExecId,
+    orig.test_plan_id || null,
+    orig.test_case_id || null,
+    orig.script_id || null,
+    environmentId || null,
+    req.user!.id,
+    videoEnabled,
+    screenshotEnabled,
+    browsersJson,
+    timeout,
+    effectiveScript || null,
+    nextOverride ? JSON.stringify(nextOverride) : null,
+    executionMode,
+  );
+
+  let io: ReturnType<typeof getIo> | null = null;
+  try { io = getIo(); } catch { io = null; }
+
+  const initialRow = db.prepare('SELECT * FROM executions WHERE id = ?').get(newExecId) as any;
+  io?.emit('exec:created', initialRow);
+
+  if (executionMode === 'ephemeral') {
+    await spawnEphemeralExecution(db, io, newExecId, parse.data.ephemeral_config || {});
+  } else {
+    drainExecutionQueue(db, io);
+  }
+  emitPulseUpdate(db, io);
+
+  const created = db.prepare('SELECT * FROM executions WHERE id = ?').get(newExecId) as any;
+  logAudit({
+    user_id: req.user!.id,
+    action: 'rerun',
+    entity: 'execution',
+    entity_id: newExecId,
+    detail: `from=${req.params.id} mode=${executionMode}`,
+    ip: req.ip,
+  });
+
+  res.status(201).json({
+    execution: {
+      ...created,
+      api_metrics: parseJSON(created?.api_metrics, []),
+      source_meta: created?.source_meta ? parseJSON(created.source_meta, null) : null,
+      automation_base_override: created?.automation_base_override ? parseJSON(created.automation_base_override, null) : null,
+    },
+    rerun_from: req.params.id,
+  });
+});
+
+router.patch('/:id/review', authenticate, (req: AuthRequest, res: Response) => {
+  const parse = ReviewExecutionSchema.safeParse(req.body);
+  if (!parse.success) {
+    res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() });
+    return;
+  }
+
+  const db = getDb();
+  const execution = db.prepare('SELECT id FROM executions WHERE id = ?').get(req.params.id) as any;
+  if (!execution) { res.status(404).json({ error: 'Execução não encontrada' }); return; }
+
+  db.prepare(`
+    UPDATE executions
+    SET quality_review_status = ?, quality_review_note = ?
+    WHERE id = ?
+  `).run(parse.data.quality_review_status, parse.data.quality_review_note ?? null, req.params.id);
+
+  const updated = db.prepare('SELECT * FROM executions WHERE id = ?').get(req.params.id) as any;
+  try {
+    getIo().emit('exec:update', {
+      id: req.params.id,
+      quality_review_status: updated.quality_review_status,
+      quality_review_note: updated.quality_review_note,
+    });
+  } catch {}
+
+  logAudit({
+    user_id: req.user!.id,
+    action: 'review',
+    entity: 'execution',
+    entity_id: req.params.id,
+    detail: parse.data.quality_review_status,
+    ip: req.ip,
+  });
+
+  res.json({
+    execution: {
+      ...updated,
+      api_metrics: parseJSON(updated.api_metrics, []),
+      source_meta: updated.source_meta ? parseJSON(updated.source_meta, null) : null,
+    },
+  });
 });
 
 router.get('/:id/logs', authenticate, (req: AuthRequest, res: Response) => {
@@ -277,12 +490,20 @@ router.post('/:id/cancel', authenticate, (req: AuthRequest, res: Response) => {
   const db = getDb();
   const execution = db.prepare('SELECT * FROM executions WHERE id = ?').get(req.params.id) as any;
   if (!execution) { res.status(404).json({ error: 'Execução não encontrada' }); return; }
-  if (!['queued', 'running'].includes(execution.status)) {
-    res.status(400).json({ error: 'Só é possível cancelar execuções com status queued ou running' });
+  if (!['queued', 'running', 'paused'].includes(execution.status)) {
+    res.status(400).json({ error: 'Só é possível cancelar execuções com status queued, running ou paused' });
     return;
   }
   db.prepare('UPDATE executions SET status = ?, finished_at = datetime(\'now\') WHERE id = ?').run('cancelled', req.params.id);
   const io = getIo();
+  if (execution.agent_id) {
+    recomputeAgentCapacity(db, io, execution.agent_id);
+    io.to(`agent:${execution.agent_id}`).emit('exec:cancel', { execId: req.params.id });
+  }
+  if (execution.batch_id) {
+    syncBatchStatus(db, io, execution.batch_id);
+  }
+  drainExecutionQueue(db, io);
   io.emit('exec:cancelled', { id: req.params.id });
   logAudit({ user_id: req.user!.id, action: 'cancel', entity: 'execution', entity_id: req.params.id, ip: req.ip });
   res.json({ message: 'Execução cancelada' });
@@ -304,6 +525,19 @@ router.post('/:id/artifacts', authenticateAgentOrUser, upload.single('file'), (r
 
   db.prepare('INSERT INTO exec_artifacts (id, execution_id, type, filename, path, url, size_bytes) VALUES (?, ?, ?, ?, ?, ?, ?)').run(id, req.params.id, type, req.file.filename, relPath, url, size);
 
+  if (type === 'video') {
+    notifyVideoUploadedForExecution(req.params.id);
+  }
+
+  if (type === 'json_report' && req.file.filename.toLowerCase().endsWith('api-metrics.json')) {
+    try {
+      const parsedMetrics = JSON.parse(fs.readFileSync(req.file.path, 'utf8'));
+      if (Array.isArray(parsedMetrics)) {
+        db.prepare('UPDATE executions SET api_metrics = ? WHERE id = ?').run(JSON.stringify(parsedMetrics), req.params.id);
+      }
+    } catch {}
+  }
+
   const artifact = {
     id,
     execution_id: req.params.id,
@@ -316,9 +550,9 @@ router.post('/:id/artifacts', authenticateAgentOrUser, upload.single('file'), (r
   };
 
   const io = getIo();
-  io.emit('exec:artifact', { execId: req.params.id, artifact });
+  io.emit('exec:artifact', { execId: req.params.id, artifact: signArtifactUrl(artifact) });
 
-  res.status(201).json({ artifact });
+  res.status(201).json({ artifact: signArtifactUrl(artifact) });
 });
 
 router.post('/:id/comments', authenticate, (req: AuthRequest, res: Response) => {
@@ -413,23 +647,36 @@ router.patch('/:id/interventions/:interventionId', authenticate, (req: AuthReque
 
 router.patch('/:id/status', authenticateAgentOrUser, (req: Request, res: Response) => {
   const db = getDb();
-  const { status, logs, result, duration_ms, steps } = req.body;
+  const { status, logs, result, duration_ms, steps, api_metrics } = req.body;
   const execution = db.prepare('SELECT * FROM executions WHERE id = ?').get(req.params.id) as any;
   if (!execution) { res.status(404).json({ error: 'Execução não encontrada' }); return; }
 
+  if (!['running','paused','passed','failed','error','cancelled'].includes(status)) { res.status(400).json({error:'Status inválido'}); return; }
+  if (['cancelled','passed','failed','error'].includes(execution.status)) { res.json({execution}); return; }
   const finished = ['passed', 'failed', 'error', 'cancelled'].includes(status);
   const redactedResult = result ? redactSecrets(result) : null;
   const redactedLogs = logs ? redactSecrets(logs) : (execution.logs || null);
+  const serializedApiMetrics = api_metrics !== undefined
+    ? JSON.stringify(typeof api_metrics === 'string' ? parseJSON(api_metrics, []) : (Array.isArray(api_metrics) ? api_metrics : []))
+    : null;
   const setParts = [
     'status = ?',
     'logs = ?',
     'result = ?',
     'duration_ms = ?',
+    ...(serializedApiMetrics !== null ? ['api_metrics = ?'] : []),
     ...(finished ? ['finished_at = datetime(\'now\')'] : []),
-    ...(status === 'running' ? ['started_at = datetime(\'now\')'] : []),
+    ...(status === 'running' ? ['started_at = COALESCE(started_at, datetime(\'now\'))'] : []),
   ];
-  db.prepare(`UPDATE executions SET ${setParts.join(', ')} WHERE id = ?`
-  ).run(status, redactedLogs, redactedResult, duration_ms || null, req.params.id);
+  const updateParams = [
+    status,
+    redactedLogs,
+    redactedResult,
+    duration_ms || null,
+    ...(serializedApiMetrics !== null ? [serializedApiMetrics] : []),
+    req.params.id,
+  ];
+  db.prepare(`UPDATE executions SET ${setParts.join(', ')} WHERE id = ?`).run(...updateParams);
 
   if (steps && Array.isArray(steps)) {
     for (const step of steps) {
@@ -438,24 +685,28 @@ router.patch('/:id/status', authenticateAgentOrUser, (req: Request, res: Respons
     }
   }
 
+  let io: ReturnType<typeof getIo> | null = null;
+  try { io = getIo(); } catch { io = null; }
+
   if (finished && execution.agent_id) {
-    db.prepare('UPDATE agents SET status = ? WHERE id = ?').run('online', execution.agent_id);
+    recordAgentOutcome(execution.agent_id, status as 'passed' | 'failed' | 'error' | 'cancelled');
   }
 
-  // --- Optimização de Espaço: 
-  // Deletar artefatos se o teste PASSOU (pois não precisam de depuração) e manter nos testes com falha/erro.
-  if (status === 'passed') {
-    try {
-      const execDir = path.join(__dirname, '..', '..', '..', 'data', 'artifacts', `exec_${req.params.id}`);
-      if (fs.existsSync(execDir)) {
-        fs.rmSync(execDir, { recursive: true, force: true });
-      }
-      db.prepare('DELETE FROM exec_artifacts WHERE execution_id = ?').run(req.params.id);
-      db.prepare('UPDATE exec_steps SET screenshot_url = NULL WHERE execution_id = ?').run(req.params.id);
-    } catch (err) {
-      console.error('[Cleanup] Erro ao limpar artefatos de teste com sucesso:', err);
-    }
+  if (execution.agent_id) {
+    recomputeAgentCapacity(db, io, execution.agent_id);
   }
+  if (execution.batch_id) {
+    syncBatchStatus(db, io, execution.batch_id);
+  }
+  if (finished) {
+    if (execution.execution_mode === 'ephemeral' || execution.ephemeral_container_id) {
+      void scheduleEphemeralDestroyWithVideoFlush(db, io, req.params.id, `exec_${status}`);
+    }
+    drainExecutionQueue(db, io);
+  }
+  emitPulseUpdate(db, io);
+
+  // Preserve successful evidence until the configured retention cleanup.
 
   const updatedExec = db.prepare(`
     SELECT e.*, tc.title as tc_title,
@@ -470,10 +721,9 @@ router.patch('/:id/status', authenticateAgentOrUser, (req: Request, res: Respons
     WHERE e.id = ?
   `).get(req.params.id) as any;
 
-  const io = getIo();
-  if (status === 'running') io.emit('exec:started', updatedExec);
-  else if (finished) io.emit('exec:finished', updatedExec);
-  else io.emit('exec:update', updatedExec);
+  if (status === 'running') io?.emit('exec:started', updatedExec);
+  else if (finished) io?.emit('exec:finished', updatedExec);
+  else io?.emit('exec:update', updatedExec);
 
   // Fire webhooks on every status transition (running, passed, failed, error, etc.)
   fireWebhooks(db, status, updatedExec, !!updatedExec.schedule_id).catch((e: any) => {
@@ -486,7 +736,13 @@ router.patch('/:id/status', authenticateAgentOrUser, (req: Request, res: Respons
     });
   }
 
-  res.json({ execution: updatedExec });
+  res.json({
+    execution: {
+      ...updatedExec,
+      api_metrics: parseJSON(updatedExec?.api_metrics, []),
+      source_meta: updatedExec?.source_meta ? parseJSON(updatedExec.source_meta, null) : null,
+    },
+  });
 });
 
 export async function fireWebhooksFromGateway(db: any, status: string, exec: any, fromSchedule = false) {

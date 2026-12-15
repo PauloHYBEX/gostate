@@ -1,14 +1,55 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { KeyRound, Plus, Trash2, Copy, CheckCircle2, Loader2, AlertTriangle, Eye, EyeOff, X, Info, ChevronDown } from 'lucide-react';
-import { apiTokensApi } from '../api';
+import {
+  KeyRound,
+  Plus,
+  Trash2,
+  Copy,
+  CheckCircle2,
+  Loader2,
+  AlertTriangle,
+  Eye,
+  EyeOff,
+  X,
+  Info,
+  ChevronDown,
+  ShieldCheck,
+} from 'lucide-react';
+import { apiTokensApi, ApiTokenRecord, TokenScope } from '../api';
+import { ToastBanner, ToastState } from '../components/Toast';
+
+const SCOPE_OPTIONS: { id: TokenScope; label: string; description: string }[] = [
+  {
+    id: 'ci:trigger',
+    label: 'ci:trigger',
+    description: 'Disparar execuções e lotes paralelos em pipelines CI/CD',
+  },
+  {
+    id: 'read:reports',
+    label: 'read:reports',
+    description: 'Consultar status de lotes, relatórios JUnit XML e métricas',
+  },
+  {
+    id: 'admin:fleet',
+    label: 'admin:fleet',
+    description: 'Provisionar, drenar e ajustar capacidade dos agentes da frota',
+  },
+];
 
 function formatDate(d: string | null | undefined) {
   if (!d) return '—';
   const normalized = d.includes('T') ? d : d.replace(' ', 'T') + 'Z';
   try {
-    return new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(normalized));
-  } catch { return d; }
+    return new Intl.DateTimeFormat('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+    }).format(new Date(normalized));
+  } catch {
+    return d;
+  }
 }
 
 function isExpired(expiresAt: string | null | undefined) {
@@ -16,79 +57,174 @@ function isExpired(expiresAt: string | null | undefined) {
   return new Date(expiresAt) < new Date();
 }
 
-function NewTokenModal({ onClose, onCreate }: { onClose: () => void; onCreate: (raw: string) => void }) {
+function parseScopes(raw: ApiTokenRecord['scopes']): TokenScope[] {
+  if (Array.isArray(raw)) return raw as TokenScope[];
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed;
+    } catch {
+      // ignore
+    }
+  }
+  return ['ci:trigger', 'read:reports'];
+}
+
+function NewTokenModal({
+  onClose,
+  onCreate,
+}: {
+  onClose: () => void;
+  onCreate: (raw: string) => void;
+}) {
   const qc = useQueryClient();
   const [name, setName] = useState('');
   const [expires, setExpires] = useState('');
+  const [scopes, setScopes] = useState<TokenScope[]>(['ci:trigger', 'read:reports']);
   const [error, setError] = useState('');
 
+  const toggleScope = (scope: TokenScope) => {
+    setScopes((prev) =>
+      prev.includes(scope) ? prev.filter((s) => s !== scope) : [...prev, scope]
+    );
+  };
+
   const create = useMutation({
-    mutationFn: () => apiTokensApi.create({ name: name.trim(), expires_at: expires ? new Date(expires).toISOString() : undefined }),
+    mutationFn: () =>
+      apiTokensApi.create({
+        name: name.trim(),
+        scopes,
+        expires_at: expires ? new Date(expires).toISOString() : undefined,
+      }),
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['admin-api-tokens'] });
       onCreate(res.data.raw_token);
     },
     onError: (err: any) => {
-      setError(err?.response?.data?.error || 'Erro ao criar token');
+      setError(err?.response?.data?.error || 'Erro ao criar token.');
     },
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
-      <div className="w-full max-w-md rounded-2xl p-6 space-y-4" style={{ background: '#0d1117', border: '1px solid #2a3352' }} onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-semibold text-white">Novo API Token</h3>
-          <button className="p-1.5 rounded-lg hover:bg-white/10 transition-colors text-slate-400" onClick={onClose}><X className="w-4 h-4" /></button>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="new-token-title"
+        className="card w-full max-w-lg p-6 space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <span className="eyebrow">Integração & CI/CD</span>
+            <h2 id="new-token-title" className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+              Novo API Token
+            </h2>
+          </div>
+          <button type="button" className="btn-ghost !p-1.5" onClick={onClose} aria-label="Fechar modal">
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-4">
           <div>
-            <label className="block text-xs font-medium text-slate-400 mb-1">Nome do token <span className="text-red-400">*</span></label>
+            <label htmlFor="token-name-input" className="field-label mb-1">
+              Identificação do token
+            </label>
+            <p className="field-hint mb-1.5">Use um nome claro para rastrear onde o token está em uso.</p>
             <input
-              className="w-full px-3 py-2 rounded-lg text-sm text-white placeholder-slate-600 outline-none focus:ring-1 focus:ring-cyan-500"
-              style={{ background: '#0a0d14', border: '1px solid #2a3352' }}
-              placeholder="Ex: CI/CD GitHub Actions, Deploy Pipeline..."
+              id="token-name-input"
+              className="input"
+              placeholder="Ex: GitHub Actions — Essence QA"
               value={name}
-              onChange={e => setName(e.target.value)}
+              onChange={(e) => setName(e.target.value)}
               autoFocus
-              onKeyDown={e => e.key === 'Enter' && name.trim() && create.mutate()}
             />
           </div>
+
           <div>
-            <label className="block text-xs font-medium text-slate-400 mb-1">
-              Expiração <span className="text-xs font-normal text-slate-600">(opcional — deixe em branco para não expirar)</span>
+            <span className="field-label mb-1">Permissões (Escopos)</span>
+            <p className="field-hint mb-2">Selecione o menor privilégio necessário para a integração.</p>
+            <div className="space-y-2">
+              {SCOPE_OPTIONS.map((opt) => {
+                const checked = scopes.includes(opt.id);
+                return (
+                  <label
+                    key={opt.id}
+                    className="flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors"
+                    style={{
+                      borderColor: checked ? 'var(--primary)' : 'var(--border)',
+                      background: checked ? 'var(--sidebar-active-bg)' : 'var(--surface-2)',
+                    }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleScope(opt.id)}
+                      className="mt-0.5 h-4 w-4 accent-[var(--action)]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <span className="font-mono text-xs font-semibold" style={{ color: 'var(--text)' }}>
+                        {opt.label}
+                      </span>
+                      <p className="mt-0.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                        {opt.description}
+                      </p>
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="token-expiry-input" className="field-label mb-1">
+              Expiração (opcional)
             </label>
+            <p className="field-hint mb-1.5">Deixe vazio para um token sem data de vencimento.</p>
             <input
-              className="w-full px-3 py-2 rounded-lg text-sm text-white placeholder-slate-600 outline-none focus:ring-1 focus:ring-cyan-500"
-              style={{ background: '#0a0d14', border: '1px solid #2a3352' }}
+              id="token-expiry-input"
+              className="input"
               type="datetime-local"
               value={expires}
-              onChange={e => setExpires(e.target.value)}
+              onChange={(e) => setExpires(e.target.value)}
             />
           </div>
         </div>
 
         {error && (
-          <div className="flex items-center gap-2 text-xs text-red-400 rounded-lg px-3 py-2 bg-red-500/10 border border-red-500/20">
-            <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" /> {error}
+          <div
+            role="alert"
+            className="flex items-center gap-2 rounded-lg px-3 py-2 text-xs"
+            style={{
+              background: 'color-mix(in srgb, var(--error) 12%, var(--surface-1))',
+              color: 'var(--error)',
+            }}
+          >
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{error}</span>
           </div>
         )}
 
-        <div className="flex gap-2 pt-1">
-          <button
-            className="flex-1 flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all disabled:opacity-50"
-            style={{ background: 'rgba(124,58,237,0.25)', color: '#22d3ee', border: '1px solid rgba(124,58,237,0.4)' }}
-            disabled={!name.trim() || create.isPending}
-            onClick={() => create.mutate()}
-          >
-            {create.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
-            Criar Token
+        <div className="flex flex-wrap justify-end gap-2 pt-2">
+          <button type="button" className="btn-secondary" onClick={onClose}>
+            Cancelar
           </button>
           <button
-            className="px-4 py-2 rounded-lg text-sm text-slate-400 hover:text-white hover:bg-white/5 transition-all"
-            onClick={onClose}
+            type="button"
+            className="btn-primary"
+            disabled={!name.trim() || scopes.length === 0 || create.isPending}
+            onClick={() => create.mutate()}
           >
-            Cancelar
+            {create.isPending ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Plus className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span>Gerar Token</span>
           </button>
         </div>
       </div>
@@ -101,63 +237,98 @@ function RevealTokenModal({ rawToken, onClose }: { rawToken: string; onClose: ()
   const [visible, setVisible] = useState(true);
 
   const copy = () => {
-    navigator.clipboard.writeText(rawToken).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
+    navigator.clipboard.writeText(rawToken).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    });
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
-      <div className="w-full max-w-lg rounded-2xl p-6 space-y-4" style={{ background: '#0d1117', border: '1px solid #2a3352' }} onClick={e => e.stopPropagation()}>
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-semibold text-white">Token criado com sucesso</h3>
-          <button className="p-1.5 rounded-lg hover:bg-white/10 transition-colors text-slate-400" onClick={onClose}><X className="w-4 h-4" /></button>
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="reveal-token-title"
+        className="card w-full max-w-lg p-6 space-y-4"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <span className="eyebrow">Exibição única</span>
+            <h2 id="reveal-token-title" className="text-base font-semibold" style={{ color: 'var(--text)' }}>
+              Token criado com sucesso
+            </h2>
+          </div>
+          <button type="button" className="btn-ghost !p-1.5" onClick={onClose} aria-label="Fechar">
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
 
-        <div className="flex items-start gap-2 rounded-lg px-3 py-2.5 text-xs bg-yellow-500/10 border border-yellow-500/20">
-          <AlertTriangle className="w-3.5 h-3.5 text-yellow-400 flex-shrink-0 mt-0.5" />
-          <span className="text-yellow-200/80">Copie este token agora. Por segurança, ele não será exibido novamente.</span>
+        <div
+          className="flex items-start gap-2.5 rounded-lg px-3.5 py-2.5 text-xs"
+          style={{
+            background: 'color-mix(in srgb, var(--warning) 14%, var(--surface-1))',
+            border: '1px solid color-mix(in srgb, var(--warning) 35%, var(--surface-1))',
+            color: 'var(--warning)',
+          }}
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>
+            Copie e armazene este segredo agora. Por segurança, ele é salvo apenas como hash SHA-256 e não poderá ser exibido novamente.
+          </span>
         </div>
 
-        <div className="rounded-xl overflow-hidden" style={{ background: '#020409', border: '1px solid #2a3352' }}>
-          <div className="flex items-center justify-between px-3 py-2 border-b" style={{ borderColor: '#2a3352' }}>
-            <span className="text-xs font-mono text-slate-500">API Token</span>
+        <div className="code-block overflow-hidden">
+          <div
+            className="flex items-center justify-between border-b px-3.5 py-2"
+            style={{ borderColor: 'var(--border)' }}
+          >
+            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              Secret Token
+            </span>
             <div className="flex items-center gap-1">
-              <button className="p-1.5 rounded hover:bg-white/10 transition-colors text-slate-400" onClick={() => setVisible(v => !v)} title={visible ? 'Ocultar' : 'Mostrar'}>
-                {visible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              <button
+                type="button"
+                className="btn-ghost !min-h-7 !px-2 text-xs"
+                onClick={() => setVisible((v) => !v)}
+              >
+                {visible ? <EyeOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Eye className="h-3.5 w-3.5" aria-hidden="true" />}
+                <span>{visible ? 'Ocultar' : 'Mostrar'}</span>
               </button>
               <button
-                className="flex items-center gap-1 px-2 py-1 rounded text-xs hover:bg-white/10 transition-colors"
-                style={{ color: copied ? '#4ade80' : '#94a3b8' }}
+                type="button"
+                className="btn-ghost !min-h-7 !px-2 text-xs"
+                style={{ color: copied ? 'var(--success)' : 'var(--primary)' }}
                 onClick={copy}
               >
-                {copied ? <CheckCircle2 className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied ? 'Copiado!' : 'Copiar'}
+                {copied ? <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                <span>{copied ? 'Copiado' : 'Copiar'}</span>
               </button>
             </div>
           </div>
-          <div className="p-4 font-mono text-sm break-all select-all text-cyan-300">
+          <div className="p-4 text-sm break-all select-all" style={{ color: 'var(--primary)' }}>
             {visible ? rawToken : rawToken.slice(0, 12) + '•'.repeat(Math.max(0, rawToken.length - 12))}
           </div>
         </div>
 
-        <div className="rounded-xl p-4 space-y-2 text-xs" style={{ background: '#0a0f1a', border: '1px solid #1e2a3a' }}>
-          <p className="font-semibold text-slate-300">Como usar</p>
-          <p className="text-slate-500">Inclua no header <code className="text-cyan-400">Authorization: Bearer SEU_TOKEN</code> em todas as requisições à API.</p>
-          <div className="rounded-lg p-3 font-mono text-xs mt-2" style={{ background: 'rgba(0,0,0,0.4)', border: '1px solid #2a3352' }}>
-            <p className="text-slate-500"># Exemplo com curl</p>
-            <p className="text-slate-300 mt-1">curl -H "Authorization: Bearer {rawToken.slice(0, 16)}..." \</p>
-            <p className="text-slate-300">{'  '}https://seu-backend.com/api/executions</p>
-            <p className="text-slate-500 mt-2"># GitHub Actions secrets</p>
-            <p className="text-slate-300">env:</p>
-            <p className="text-slate-300">{'  '}GOSTATE_TOKEN: {'${{ secrets.GOSTATE_TOKEN }}'}</p>
-          </div>
+        <div className="card-muted p-3.5 space-y-2 text-xs">
+          <p className="font-semibold" style={{ color: 'var(--text)' }}>
+            Exemplo de uso em CI/CD
+          </p>
+          <pre className="code-block overflow-x-auto p-3 text-[11px] leading-relaxed">
+{`curl -X POST http://localhost:4000/api/cicd/trigger \\
+  -H "Authorization: Bearer ${rawToken.slice(0, 16)}..." \\
+  -H "Content-Type: application/json" \\
+  -d '{"project_id":"...","max_parallel":3}'`}
+          </pre>
         </div>
 
-        <button
-          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-all"
-          style={{ background: 'rgba(34,197,94,0.15)', color: '#4ade80', border: '1px solid rgba(34,197,94,0.3)' }}
-          onClick={onClose}
-        >
-          <CheckCircle2 className="w-4 h-4" /> Já copiei, fechar
+        <button type="button" className="btn-primary w-full" onClick={onClose}>
+          <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
+          <span>Já copiei o token</span>
         </button>
       </div>
     </div>
@@ -170,17 +341,27 @@ export default function ApiTokensPage() {
   const [rawToken, setRawToken] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(false);
+  const [toast, setToast] = useState<ToastState | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['admin-api-tokens'],
     queryFn: () => apiTokensApi.listMine(),
-    refetchInterval: 30000,
   });
-  const tokens: any[] = data?.data?.tokens || [];
+
+  const tokens: ApiTokenRecord[] = data?.data?.tokens || [];
 
   const remove = useMutation({
     mutationFn: (id: string) => apiTokensApi.remove(id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['admin-api-tokens'] }); setDeletingId(null); },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['admin-api-tokens'] });
+      setDeletingId(null);
+      setToast({ message: 'Token revogado com sucesso.', tone: 'info' });
+      setTimeout(() => setToast(null), 3000);
+    },
+    onError: () => {
+      setToast({ message: 'Erro ao revogar token.', tone: 'error' });
+      setTimeout(() => setToast(null), 3000);
+    },
   });
 
   const handleCreate = (raw: string) => {
@@ -189,172 +370,211 @@ export default function ApiTokensPage() {
   };
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="admin-page">
+      <ToastBanner toast={toast} onClose={() => setToast(null)} />
       {showNewModal && <NewTokenModal onClose={() => setShowNewModal(false)} onCreate={handleCreate} />}
       {rawToken && <RevealTokenModal rawToken={rawToken} onClose={() => setRawToken(null)} />}
 
       {/* Header */}
-      <div className="flex items-center justify-between px-6 py-5 border-b flex-shrink-0" style={{ borderColor: '#1e2a3a' }}>
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style={{ background: 'rgba(124,58,237,0.2)' }}>
-            <KeyRound className="w-4 h-4 text-cyan-400" />
-          </div>
-          <div>
-            <h1 className="text-lg font-bold text-white">API Tokens</h1>
-            <p className="text-xs text-slate-500">Tokens pessoais para integrar CI/CD, scripts e sistemas externos com a API do goState</p>
-          </div>
+      <header className="page-header">
+        <div>
+          <span className="eyebrow">Automação & Integrações</span>
+          <h1 className="mt-1 flex items-center gap-2.5">
+            <KeyRound className="h-5 w-5 shrink-0" style={{ color: 'var(--primary)' }} aria-hidden="true" />
+            <span>API Tokens</span>
+          </h1>
+          <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
+            Credenciais de serviço com escopos granulares para CI/CD, pipelines e scripts externos.
+          </p>
         </div>
+
         <button
-          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all disabled:opacity-40"
-          style={{ background: 'rgba(124,58,237,0.25)', color: '#22d3ee', border: '1px solid rgba(124,58,237,0.4)' }}
+          type="button"
+          className="btn-primary"
           onClick={() => setShowNewModal(true)}
           disabled={tokens.length >= 20}
         >
-          <Plus className="w-4 h-4" /> Novo Token
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          <span>Novo Token</span>
         </button>
-      </div>
+      </header>
 
-      {/* Content — scrollable */}
-      <div className="flex-1 overflow-y-auto p-6 space-y-5">
+      {/* Collapsible quick guide */}
+      <div className="card overflow-hidden">
+        <button
+          type="button"
+          aria-expanded={showGuide}
+          onClick={() => setShowGuide((v) => !v)}
+          className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left transition-colors hover:bg-[var(--surface-2)]"
+        >
+          <div className="flex items-center gap-2.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+            <Info className="h-4 w-4 shrink-0" style={{ color: 'var(--primary)' }} aria-hidden="true" />
+            <span>
+              Tokens com prefixo <code className="font-semibold" style={{ color: 'var(--primary)' }}>gst_</code> autenticam via{' '}
+              <code>Authorization: Bearer</code>. Limite de <strong style={{ color: 'var(--text)' }}>20 tokens</strong> ativos ({tokens.length}/20).
+            </span>
+          </div>
+          <ChevronDown
+            className={`h-4 w-4 shrink-0 transition-transform ${showGuide ? 'rotate-180' : ''}`}
+            style={{ color: 'var(--text-muted)' }}
+            aria-hidden="true"
+          />
+        </button>
 
-        {/* Info box */}
-        <div className="rounded-xl overflow-hidden" style={{ border: '1px solid #1e2a3a' }}>
-          <button
-            className="w-full flex items-center justify-between px-4 py-3 text-left transition-colors hover:bg-white/[0.02]"
-            style={{ background: '#0a0f1a' }}
-            onClick={() => setShowGuide(v => !v)}
-          >
-            <div className="flex items-center gap-2 text-xs text-slate-400">
-              <Info className="w-3.5 h-3.5 text-blue-400 flex-shrink-0" />
-              <span>Tokens com prefixo <code className="text-cyan-400">gst_</code> autenticam via header <code className="text-cyan-400">Authorization: Bearer</code>. Limite: <strong className="text-white">20 tokens</strong> por usuário.</span>
-            </div>
-            <ChevronDown className={`w-3.5 h-3.5 text-slate-600 flex-shrink-0 ml-3 transition-transform ${showGuide ? 'rotate-180' : ''}`} />
-          </button>
-          {showGuide && (
-            <div className="px-4 pb-4 pt-1 space-y-3 text-xs" style={{ background: '#0a0f1a', borderTop: '1px solid #1e2a3a' }}>
-              <p className="text-slate-400">Use tokens de API para integrar pipelines CI/CD, scripts e ferramentas externas sem compartilhar suas credenciais de login.</p>
-              <div className="rounded-lg p-3 font-mono space-y-1" style={{ background: '#020409', border: '1px solid #2a3352' }}>
-                <p className="text-slate-500"># curl</p>
-                <p className="text-slate-300">curl -H "Authorization: Bearer gst_..." https://backend/api/executions</p>
-                <p className="text-slate-500 mt-2"># GitHub Actions</p>
-                <p className="text-slate-300">{'- run: curl -H "Authorization: Bearer ${{ secrets.GOSTATE_TOKEN }}" ...'}</p>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Tokens count */}
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-white">
-            Tokens ativos
-            <span className="ml-2 text-xs font-normal text-slate-500">({tokens.length}/20)</span>
-          </h2>
-          {tokens.length > 0 && (
-            <div className="flex gap-1">
-              {[...Array(20)].map((_, i) => (
-                <div
-                  key={i}
-                  className="w-2 h-2 rounded-full"
-                  style={{ background: i < tokens.length ? 'rgba(124,58,237,0.7)' : '#1e2a3a' }}
-                />
+        {showGuide && (
+          <div className="border-t px-4 py-4 space-y-3 text-xs" style={{ borderColor: 'var(--border)' }}>
+            <p style={{ color: 'var(--text-muted)' }}>
+              Os escopos restringem o que cada pipeline pode fazer sem expor credenciais de administrador.
+            </p>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              {SCOPE_OPTIONS.map((s) => (
+                <div key={s.id} className="card-muted p-3">
+                  <p className="font-mono font-semibold" style={{ color: 'var(--primary)' }}>
+                    {s.label}
+                  </p>
+                  <p className="mt-1" style={{ color: 'var(--text-muted)' }}>
+                    {s.description}
+                  </p>
+                </div>
               ))}
             </div>
-          )}
-        </div>
-
-        {/* Token list */}
-        {isLoading ? (
-          <div className="flex justify-center py-16">
-            <Loader2 className="w-6 h-6 animate-spin text-slate-600" />
-          </div>
-        ) : tokens.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 rounded-2xl" style={{ background: '#0a0f1a', border: '1px dashed #2a3352' }}>
-            <div className="w-14 h-14 rounded-2xl flex items-center justify-center mb-4" style={{ background: 'rgba(124,58,237,0.1)' }}>
-              <KeyRound className="w-7 h-7 text-cyan-600" />
-            </div>
-            <p className="text-slate-400 font-medium mb-1">Nenhum token criado</p>
-            <p className="text-sm text-slate-600 mb-5 text-center max-w-xs">Crie um token para integrar CI/CD pipelines, GitHub Actions ou scripts externos com a API do goState</p>
-            <button
-              className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all"
-              style={{ background: 'rgba(124,58,237,0.25)', color: '#22d3ee', border: '1px solid rgba(124,58,237,0.4)' }}
-              onClick={() => setShowNewModal(true)}
-            >
-              <Plus className="w-4 h-4" /> Criar primeiro token
-            </button>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {tokens.map((token: any) => {
-              const expired = isExpired(token.expires_at);
-              return (
-                <div
-                  key={token.id}
-                  className="flex items-center gap-4 px-5 py-4 rounded-xl transition-all"
-                  style={{
-                    background: '#0d1117',
-                    border: `1px solid ${expired ? 'rgba(239,68,68,0.2)' : '#1e2a3a'}`,
-                    opacity: expired ? 0.65 : 1,
-                  }}
-                >
-                  {/* Icon */}
-                  <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${expired ? 'bg-red-500/10' : 'bg-cyan-500/10'}`}>
-                    <KeyRound className={`w-4 h-4 ${expired ? 'text-red-400' : 'text-cyan-400'}`} />
-                  </div>
-
-                  {/* Info */}
-                  <div className="flex-1 min-w-0 space-y-0.5">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold text-sm text-white truncate">{token.name}</span>
-                      {expired && (
-                        <span className="text-xs px-1.5 py-0.5 rounded-full font-medium bg-red-500/15 text-red-400 border border-red-500/20">
-                          Expirado
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-4 text-xs flex-wrap">
-                      <code className="font-mono text-cyan-400">{token.token_prefix}••••••••</code>
-                      <span className="text-slate-600">Criado: {formatDate(token.created_at)}</span>
-                      {token.last_used_at && <span className="text-slate-600">Último uso: {formatDate(token.last_used_at)}</span>}
-                      {token.expires_at
-                        ? <span className={expired ? 'text-red-400' : 'text-slate-600'}>Expira: {formatDate(token.expires_at)}</span>
-                        : <span className="text-slate-700">Sem expiração</span>
-                      }
-                    </div>
-                  </div>
-
-                  {/* Delete */}
-                  {deletingId === token.id ? (
-                    <div className="flex items-center gap-2 flex-shrink-0">
-                      <span className="text-xs text-slate-500">Revogar?</span>
-                      <button
-                        className="text-xs px-3 py-1.5 rounded-lg font-medium transition-all bg-red-500/20 text-red-400 hover:bg-red-500/30 border border-red-500/20"
-                        onClick={() => remove.mutate(token.id)}
-                        disabled={remove.isPending}
-                      >
-                        {remove.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Sim, revogar'}
-                      </button>
-                      <button
-                        className="text-xs px-3 py-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/5 transition-all"
-                        onClick={() => setDeletingId(null)}
-                      >
-                        Cancelar
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      className="p-2 rounded-lg text-slate-600 hover:text-red-400 hover:bg-red-500/10 transition-all flex-shrink-0"
-                      title="Revogar token"
-                      onClick={() => setDeletingId(token.id)}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
           </div>
         )}
       </div>
+
+      {/* Token list */}
+      {isLoading ? (
+        <div className="card flex items-center justify-center gap-2 py-16 text-sm" style={{ color: 'var(--text-muted)' }}>
+          <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+          <span>Carregando tokens...</span>
+        </div>
+      ) : isError ? (
+        <div role="alert" className="card flex flex-wrap items-center justify-between gap-3 p-5">
+          <div className="flex items-center gap-2 text-sm" style={{ color: 'var(--error)' }}>
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Erro ao carregar seus API tokens.</span>
+          </div>
+          <button type="button" className="btn-secondary" onClick={() => refetch()}>
+            Tentar novamente
+          </button>
+        </div>
+      ) : tokens.length === 0 ? (
+        <div className="card p-12 text-center space-y-3">
+          <div
+            className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl"
+            style={{ background: 'var(--sidebar-active-bg)', color: 'var(--primary)' }}
+          >
+            <KeyRound className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+              Nenhum token configurado
+            </p>
+            <p className="mx-auto mt-1 max-w-sm text-xs" style={{ color: 'var(--text-muted)' }}>
+              Crie um API Token para acionar suítes via GitHub Actions, GitLab CI, Jenkins ou scripts locais.
+            </p>
+          </div>
+          <button type="button" className="btn-primary" onClick={() => setShowNewModal(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Criar primeiro token</span>
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          {tokens.map((token) => {
+            const expired = isExpired(token.expires_at);
+            const scopes = parseScopes(token.scopes);
+            return (
+              <div
+                key={token.id}
+                className="card p-4 transition-colors"
+                style={{ opacity: expired ? 0.7 : 1 }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex min-w-0 flex-1 items-start gap-3.5">
+                    <div
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
+                      style={{
+                        background: expired
+                          ? 'color-mix(in srgb, var(--error) 14%, var(--surface-1))'
+                          : 'var(--sidebar-active-bg)',
+                        color: expired ? 'var(--error)' : 'var(--primary)',
+                      }}
+                    >
+                      <KeyRound className="h-4 w-4" aria-hidden="true" />
+                    </div>
+
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="truncate text-sm font-semibold" style={{ color: 'var(--text)' }}>
+                          {token.name}
+                        </span>
+                        {expired && (
+                          <span className="status-pill" data-tone="error">
+                            Expirado
+                          </span>
+                        )}
+                        {scopes.map((sc) => (
+                          <span key={sc} className="status-pill font-mono" data-tone="primary">
+                            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+                            <span>{sc}</span>
+                          </span>
+                        ))}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                        <code className="font-mono font-semibold" style={{ color: 'var(--primary)' }}>
+                          {token.token_prefix}••••••••
+                        </code>
+                        <span className="tabular-nums">Criado: {formatDate(token.created_at)}</span>
+                        {token.last_used_at && (
+                          <span className="tabular-nums">Último uso: {formatDate(token.last_used_at)}</span>
+                        )}
+                        <span className="tabular-nums" style={{ color: expired ? 'var(--error)' : 'var(--text-muted)' }}>
+                          {token.expires_at ? `Expira: ${formatDate(token.expires_at)}` : 'Sem expiração'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {deletingId === token.id ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          className="btn-danger !min-h-8 !px-3 text-xs"
+                          disabled={remove.isPending}
+                          onClick={() => remove.mutate(token.id)}
+                        >
+                          {remove.isPending && <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />}
+                          <span>Confirmar revogação</span>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn-ghost !min-h-8 text-xs"
+                          onClick={() => setDeletingId(null)}
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn-ghost !p-2 hover:!text-[var(--error)]"
+                        aria-label={`Revogar token ${token.name}`}
+                        title="Revogar token"
+                        onClick={() => setDeletingId(token.id)}
+                      >
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

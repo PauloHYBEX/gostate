@@ -61,7 +61,6 @@ function ScheduleHistoryDrawer({ schedule, onClose }: { schedule: any; onClose: 
       else if (schedule.project_id) params.project_id = schedule.project_id;
       return executionsApi.list(params);
     },
-    refetchInterval: 10000,
   });
   const execs: any[] = data?.data?.executions || [];
 
@@ -144,7 +143,7 @@ export default function SchedulerPage() {
     enabled: true,
   });
 
-  const { data, isLoading } = useQuery({ queryKey: ['schedules'], queryFn: () => schedulesApi.list(), refetchInterval: 30000 });
+  const { data, isLoading } = useQuery({ queryKey: ['schedules'], queryFn: () => schedulesApi.list() });
   const { data: projectsData } = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi.list() });
   const { data: agentsData } = useQuery({ queryKey: ['agents'], queryFn: () => agentsApi.list() });
   const { data: envsData } = useQuery({
@@ -233,10 +232,10 @@ export default function SchedulerPage() {
   });
 
   return (
-    <div className="p-6 space-y-6">
+    <div className="page-shell-wide">
       {historySchedule && <ScheduleHistoryDrawer schedule={historySchedule} onClose={() => setHistorySchedule(null)} />}
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="page-header">
         <div>
           <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>Agendamentos</h1>
           <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
@@ -270,12 +269,12 @@ export default function SchedulerPage() {
       {showForm && (
         <div className="card p-5 space-y-4">
           <h3 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Novo Agendamento</h3>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="sm:col-span-2">
               <label className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>Rótulo *</label>
               <input className="input" placeholder="Ex: Smoke Tests — Produção" value={form.label} onChange={e => setForm(f => ({ ...f, label: e.target.value }))} autoFocus />
             </div>
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <label className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>Tipo de alvo</label>
               <div className="flex gap-2">
                 <button
@@ -310,7 +309,7 @@ export default function SchedulerPage() {
                 {agents.map((a: any) => <option key={a.id} value={a.id}>{a.name} {a.status === 'online' ? '●' : '○'}</option>)}
               </select>
             </div>
-            <div className="col-span-2">
+            <div className="sm:col-span-2">
               <label className="block text-xs mb-1.5" style={{ color: 'var(--text-muted)' }}>Frequência</label>
               <CronBuilder value={form.cron} onChange={v => setForm(f => ({ ...f, cron: v }))} />
             </div>
@@ -376,7 +375,8 @@ export default function SchedulerPage() {
         </div>
       ) : (
         <div className="card overflow-hidden">
-          <table className="w-full text-sm">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[680px] text-sm">
             <thead>
               <tr className="border-b text-left" style={{ borderColor: 'var(--border)' }}>
                 <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Rótulo</th>
@@ -475,7 +475,7 @@ export default function SchedulerPage() {
                       ) : (
                         <>
                           <button
-                            className="opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-green-500/10 hover:text-green-400 transition-all" style={{ color: 'var(--text-muted)' }}
+                            className="opacity-80 sm:opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-green-500/10 hover:text-green-400 transition-all" style={{ color: 'var(--text-muted)' }}
                             onClick={() => runNow.mutate(s)}
                             title="Executar agora"
                             disabled={runNow.isPending}
@@ -483,21 +483,21 @@ export default function SchedulerPage() {
                             <Play className="w-3.5 h-3.5" />
                           </button>
                           <button
-                            className="opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-slate-500/10 transition-all" style={{ color: 'var(--text-muted)' }}
+                            className="opacity-80 sm:opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-slate-500/10 transition-all" style={{ color: 'var(--text-muted)' }}
                             onClick={() => setHistorySchedule(s)}
                             title="Ver histórico"
                           >
                             <History className="w-3.5 h-3.5" />
                           </button>
                           <button
-                            className="opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-blue-500/10 hover:text-blue-400 transition-all" style={{ color: 'var(--text-muted)' }}
+                            className="opacity-80 sm:opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-blue-500/10 hover:text-blue-400 transition-all" style={{ color: 'var(--text-muted)' }}
                             onClick={() => startEdit(s)}
                             title="Editar agendamento"
                           >
                             <Pencil className="w-3.5 h-3.5" />
                           </button>
                           <button
-                            className="opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-red-500/10 hover:text-red-400 transition-all" style={{ color: 'var(--text-muted)' }}
+                            className="opacity-80 sm:opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-red-500/10 hover:text-red-400 transition-all" style={{ color: 'var(--text-muted)' }}
                             onClick={() => { if (confirm(`Remover "${s.label}"?`)) remove.mutate(s.id); }}
                             title="Remover agendamento"
                           >
@@ -511,6 +511,7 @@ export default function SchedulerPage() {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
     </div>

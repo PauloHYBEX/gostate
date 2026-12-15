@@ -21,7 +21,7 @@ Um agendamento permite executar testes automaticamente em intervalos definidos u
 | Browser | Browser para execução | `chromium` |
 | Ativo | Liga/desliga o agendamento | ✅ |
 
-![Screenshot: Formulário de criação de agendamento](./screenshots/criar-agendamento.png)
+> Captura desta etapa ainda não disponível.
 
 ---
 
@@ -51,7 +51,7 @@ Na lista de agendamentos você pode:
 - **Editar** — alterar configurações
 - **Excluir** — remover permanentemente
 
-![Screenshot: Lista de agendamentos com ações](./screenshots/lista-agendamentos.png)
+> Captura desta etapa ainda não disponível.
 
 ---
 
@@ -69,10 +69,10 @@ A coluna **"Última execução"** na lista mostra o resultado mais recente com b
 
 ## Comportamento do Scheduler
 
-- O scheduler verifica os agendamentos a cada **30 segundos**
-- Se nenhum agente estiver disponível no momento do disparo, a execução fica em `queued` aguardando
+- O scheduler verifica os agendamentos a cada **minuto**
+- Se nenhum agente estiver disponível no momento do disparo, esta rodada não cria execução
 - Agendamentos desativados (`ativo = false`) são ignorados
-- O próximo disparo é calculado automaticamente após cada execução
+- Os cinco campos CRON são comparados com o calendário no fuso TZ do backend
 
 ---
 
@@ -81,3 +81,5 @@ A coluna **"Última execução"** na lista mostra o resultado mais recente com b
 Para receber notificações quando execuções agendadas passam ou falham, configure uma **Integração** (Discord, Slack, SMTP, etc.) e marque o evento `execution.started` e/ou `execution.passed`/`execution.failed`.
 
 Veja [07 — Integrações](./07-integracoes.md) para detalhes.
+
+O ambiente selecionado é persistido no agendamento e copiado para as execuções. O agendamento por projeto executa o script mais recente desse projeto; para seleção explícita de casos, use um plano. O estimador de próximo horário da interface é uma aproximação e não define a regra de execução do backend.

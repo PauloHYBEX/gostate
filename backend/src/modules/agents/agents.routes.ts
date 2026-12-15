@@ -6,45 +6,350 @@ import { getDb } from '../../db/schema';
 import { authenticate, requireRole, AuthRequest } from '../../shared/middleware/auth';
 import { getIo } from '../../realtime/gateway';
 import { parseJSON } from '../../shared/utils';
+import { getEnvConfig } from '../../platform/env-config';
+import { drainExecutionQueue, recomputeAgentCapacity } from '../execution-engine/queue-dispatcher';
+import { logAudit } from '../../shared/audit';
 
 const router = Router();
 router.use(authenticate);
 
 const CreateAgentSchema = z.object({
   name: z.string().min(1).max(100),
+  host_type: z.enum(['kiri', 'docker', 'vps', 'node']).default('docker'),
+  max_concurrent: z.number().int().min(1).max(20).optional(),
   capabilities: z.object({
     browsers: z.array(z.string()).default(['chromium']),
     frameworks: z.array(z.string()).default(['playwright']),
     os: z.string().optional(),
-    max_concurrent: z.number().int().min(1).max(20).default(2),
+    max_concurrent: z.number().int().min(1).max(20).default(3),
   }).default({}),
 });
 
-router.get('/', (req: AuthRequest, res: Response) => {
+const ProvisionAgentSchema = z.object({
+  name: z.string().min(1).max(100),
+  host_type: z.enum(['kiri', 'docker', 'vps', 'node']).default('docker'),
+  max_concurrent: z.number().int().min(1).max(20).default(3),
+  browsers: z.array(z.enum(['chromium', 'firefox', 'webkit'])).min(1).default(['chromium']),
+  backend_url: z.string().max(400).optional(),
+});
+
+const PatchAgentSchema = z.object({
+  name: z.string().min(1).max(100).optional(),
+  max_concurrent: z.number().int().min(1).max(20).optional(),
+  draining: z.boolean().optional(),
+  host_type: z.enum(['kiri', 'docker', 'vps', 'node']).optional(),
+  browsers: z.array(z.enum(['chromium', 'firefox', 'webkit'])).min(1).optional(),
+});
+
+function formatAgentRow(a: any) {
+  const caps = parseJSON<Record<string, any>>(a.capabilities, {});
+  return {
+    id: a.id,
+    name: a.name,
+    status: a.status,
+    host_type: a.host_type || 'docker',
+    max_concurrent: Math.max(1, Number(a.max_concurrent || caps.max_concurrent || 3)),
+    active_slots: Number(a.active_slots || 0),
+    draining: Boolean(a.draining),
+    capabilities: caps,
+    system_metrics: parseJSON(a.system_metrics || '{}', {}),
+    deploy_config: parseJSON(a.deploy_config || '{}', {}),
+    last_heartbeat: a.last_heartbeat,
+    created_at: a.created_at,
+  };
+}
+
+function buildProvisionCommands(params: {
+  agentName: string;
+  token: string;
+  backendUrl: string;
+  maxConcurrent: number;
+  browsers: string[];
+}) {
+  const slug = params.agentName.toLowerCase().replace(/[^a-z0-9]/g, '-') || 'runner';
+  const dockerBackendUrl = params.backendUrl
+    .replace('localhost', 'host.docker.internal')
+    .replace('127.0.0.1', 'host.docker.internal');
+  const browsersCsv = params.browsers.join(',');
+
+  const kiri_powershell = `$env:AGENT_TOKEN="${params.token}"
+$env:BACKEND_URL="${params.backendUrl}"
+$env:AGENT_MAX_CONCURRENT="${params.maxConcurrent}"
+$env:AGENT_BROWSERS="${browsersCsv}"
+$env:AGENT_HOST_TYPE="kiri"
+npm.cmd run dev --prefix agent`;
+
+  const docker_bash = `docker run -d \\
+  --name gostate-agent-${slug} \\
+  --restart unless-stopped \\
+  --add-host=host.docker.internal:host-gateway \\
+  -e AGENT_TOKEN="${params.token}" \\
+  -e BACKEND_URL="${dockerBackendUrl}" \\
+  -e AGENT_MAX_CONCURRENT="${params.maxConcurrent}" \\
+  -e AGENT_BROWSERS="${browsersCsv}" \\
+  -e AGENT_HOST_TYPE="docker" \\
+  gostate-agent:latest`;
+
+  const docker_powershell = `docker run -d \`
+  --name gostate-agent-${slug} \`
+  --restart unless-stopped \`
+  --add-host=host.docker.internal:host-gateway \`
+  -e "AGENT_TOKEN=${params.token}" \`
+  -e "BACKEND_URL=${dockerBackendUrl}" \`
+  -e "AGENT_MAX_CONCURRENT=${params.maxConcurrent}" \`
+  -e "AGENT_BROWSERS=${browsersCsv}" \`
+  -e "AGENT_HOST_TYPE=docker" \`
+  gostate-agent:latest`;
+
+  const docker_compose = `services:
+  agent-${slug}:
+    build: ./agent
+    restart: unless-stopped
+    environment:
+      AGENT_TOKEN: "${params.token}"
+      BACKEND_URL: "${dockerBackendUrl}"
+      AGENT_MAX_CONCURRENT: ${params.maxConcurrent}
+      AGENT_BROWSERS: "${browsersCsv}"
+      AGENT_HOST_TYPE: "docker"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"`;
+
+  const vps_bash = `cat << 'EOF' > .env.agent
+AGENT_TOKEN=${params.token}
+BACKEND_URL=${params.backendUrl}
+AGENT_MAX_CONCURRENT=${params.maxConcurrent}
+AGENT_BROWSERS=${browsersCsv}
+AGENT_HOST_TYPE=vps
+NODE_ENV=production
+EOF
+docker run -d --name gostate-agent-${slug} --restart unless-stopped --env-file .env.agent gostate-agent:latest`;
+
+  const vps_systemd = `[Unit]
+Description=goState QA Agent (${params.agentName})
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/gostate/agent
+Environment=AGENT_TOKEN=${params.token}
+Environment=BACKEND_URL=${params.backendUrl}
+Environment=AGENT_MAX_CONCURRENT=${params.maxConcurrent}
+Environment=AGENT_BROWSERS=${browsersCsv}
+Environment=AGENT_HOST_TYPE=vps
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/node dist/agent.js
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target`;
+
+  const node_bash = `AGENT_TOKEN="${params.token}" BACKEND_URL="${params.backendUrl}" AGENT_MAX_CONCURRENT=${params.maxConcurrent} AGENT_BROWSERS="${browsersCsv}" AGENT_HOST_TYPE=node npm start --prefix agent`;
+  const node_powershell = `$env:AGENT_TOKEN="${params.token}"; $env:BACKEND_URL="${params.backendUrl}"; $env:AGENT_MAX_CONCURRENT="${params.maxConcurrent}"; $env:AGENT_BROWSERS="${browsersCsv}"; $env:AGENT_HOST_TYPE="node"; npm.cmd start --prefix agent`;
+
+  return {
+    kiri_powershell,
+    docker_bash,
+    docker_powershell,
+    docker_compose,
+    vps_bash,
+    vps_systemd,
+    node_bash,
+    node_powershell,
+  };
+}
+
+router.get('/', (_req: AuthRequest, res: Response) => {
   const db = getDb();
-  const agents = db.prepare('SELECT id, name, status, capabilities, deploy_config, last_heartbeat, created_at FROM agents ORDER BY created_at DESC').all();
-  res.json({ agents: agents.map((a: any) => ({ ...a, capabilities: parseJSON(a.capabilities, {}), deploy_config: parseJSON(a.deploy_config || '{}', {}) })) });
+  const agents = db.prepare(`
+    SELECT id, name, status, host_type, max_concurrent, active_slots, draining,
+      capabilities, system_metrics, deploy_config, last_heartbeat, created_at
+    FROM agents
+    ORDER BY created_at DESC
+  `).all();
+  res.json({ agents: agents.map(formatAgentRow) });
+});
+
+router.post('/provision', requireRole('admin'), (req: AuthRequest, res: Response) => {
+  const parse = ProvisionAgentSchema.safeParse(req.body);
+  if (!parse.success) {
+    res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() });
+    return;
+  }
+
+  const { name, host_type, max_concurrent, browsers, backend_url } = parse.data;
+  const id = uuidv4();
+  const token = uuidv4() + '-' + uuidv4();
+  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  const tokenPrefix = token.slice(0, 8);
+  const resolvedBackendUrl = (backend_url || getEnvConfig().backendUrl).replace(/\/+$/, '');
+  const capabilities = {
+    browsers,
+    frameworks: ['playwright'],
+    max_concurrent,
+  };
+  const deployConfig = {
+    backend_url: resolvedBackendUrl,
+    max_concurrent: String(max_concurrent),
+    host_type,
+  };
+
+  const db = getDb();
+  db.prepare(`
+    INSERT INTO agents (
+      id, name, token, token_hash, token_prefix, status, host_type,
+      max_concurrent, active_slots, draining, capabilities, deploy_config
+    ) VALUES (?, ?, ?, ?, ?, 'offline', ?, ?, 0, 0, ?, ?)
+  `).run(
+    id,
+    name.trim(),
+    'sha256:' + tokenHash,
+    tokenHash,
+    tokenPrefix,
+    host_type,
+    max_concurrent,
+    JSON.stringify(capabilities),
+    JSON.stringify(deployConfig),
+  );
+
+  const created = db.prepare('SELECT * FROM agents WHERE id = ?').get(id);
+  const commands = buildProvisionCommands({
+    agentName: name.trim(),
+    token,
+    backendUrl: resolvedBackendUrl,
+    maxConcurrent: max_concurrent,
+    browsers,
+  });
+
+  logAudit({
+    user_id: req.user!.id,
+    action: 'provision',
+    entity: 'agent',
+    entity_id: id,
+    detail: `${name.trim()} (${host_type}, ${max_concurrent}x)`,
+    ip: req.ip,
+  });
+
+  res.status(201).json({
+    agent: { ...formatAgentRow(created), token_prefix: tokenPrefix },
+    token,
+    commands,
+  });
 });
 
 router.post('/', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const parse = CreateAgentSchema.safeParse(req.body);
   if (!parse.success) { res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() }); return; }
-  const { name, capabilities } = parse.data;
+  const { name, capabilities, host_type } = parse.data;
+  const maxConcurrent = parse.data.max_concurrent ?? capabilities.max_concurrent ?? 3;
+  const mergedCaps = { ...capabilities, max_concurrent: maxConcurrent };
+
   const id = uuidv4();
   const token = uuidv4() + '-' + uuidv4();
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   const tokenPrefix = token.slice(0, 8);
   const db = getDb();
-  db.prepare('INSERT INTO agents (id, name, token_hash, token_prefix, capabilities) VALUES (?, ?, ?, ?, ?)').run(id, name, tokenHash, tokenPrefix, JSON.stringify(capabilities));
-  // Return token ONLY ONCE at creation — it cannot be retrieved later
-  res.status(201).json({ agent: { id, name, token, token_prefix: tokenPrefix, capabilities, status: 'offline' } });
+  db.prepare(`
+    INSERT INTO agents (id, name, token, token_hash, token_prefix, host_type, max_concurrent, capabilities)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(id, name, 'sha256:' + tokenHash, tokenHash, tokenPrefix, host_type, maxConcurrent, JSON.stringify(mergedCaps));
+
+  res.status(201).json({
+    agent: {
+      id,
+      name,
+      token,
+      token_prefix: tokenPrefix,
+      host_type,
+      max_concurrent: maxConcurrent,
+      active_slots: 0,
+      draining: false,
+      capabilities: mergedCaps,
+      status: 'offline',
+    },
+  });
 });
 
 router.get('/:id', (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const agent = db.prepare('SELECT id, name, status, capabilities, deploy_config, last_heartbeat, created_at FROM agents WHERE id = ?').get(req.params.id) as any;
+  const agent = db.prepare(`
+    SELECT id, name, status, host_type, max_concurrent, active_slots, draining,
+      capabilities, system_metrics, deploy_config, last_heartbeat, created_at
+    FROM agents WHERE id = ?
+  `).get(req.params.id) as any;
   if (!agent) { res.status(404).json({ error: 'Agente não encontrado' }); return; }
-  res.json({ agent: { ...agent, capabilities: parseJSON(agent.capabilities, {}), deploy_config: parseJSON(agent.deploy_config || '{}', {}) } });
+  res.json({ agent: formatAgentRow(agent) });
+});
+
+router.patch('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
+  const parse = PatchAgentSchema.safeParse(req.body);
+  if (!parse.success) {
+    res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() });
+    return;
+  }
+
+  const db = getDb();
+  const agent = db.prepare('SELECT * FROM agents WHERE id = ?').get(req.params.id) as any;
+  if (!agent) { res.status(404).json({ error: 'Agente não encontrado' }); return; }
+
+  const caps = parseJSON<Record<string, any>>(agent.capabilities, {});
+  const nextMaxConcurrent = parse.data.max_concurrent ?? agent.max_concurrent ?? 3;
+  if (parse.data.max_concurrent !== undefined) {
+    caps.max_concurrent = parse.data.max_concurrent;
+  }
+  if (parse.data.browsers !== undefined) {
+    caps.browsers = parse.data.browsers;
+  }
+
+  db.prepare(`
+    UPDATE agents
+    SET
+      name = COALESCE(?, name),
+      max_concurrent = ?,
+      draining = COALESCE(?, draining),
+      host_type = COALESCE(?, host_type),
+      capabilities = ?
+    WHERE id = ?
+  `).run(
+    parse.data.name?.trim() ?? null,
+    nextMaxConcurrent,
+    parse.data.draining !== undefined ? (parse.data.draining ? 1 : 0) : null,
+    parse.data.host_type ?? null,
+    JSON.stringify(caps),
+    req.params.id,
+  );
+
+  let io: ReturnType<typeof getIo> | null = null;
+  try { io = getIo(); } catch { io = null; }
+
+  if (parse.data.max_concurrent !== undefined || parse.data.draining !== undefined || parse.data.host_type !== undefined) {
+    io?.to(`agent:${req.params.id}`).emit('agent:config_update', {
+      agentId: req.params.id,
+      max_concurrent: nextMaxConcurrent,
+      draining: parse.data.draining ?? Boolean(agent.draining),
+      host_type: parse.data.host_type ?? agent.host_type ?? 'docker',
+    });
+  }
+
+  recomputeAgentCapacity(db, io, req.params.id);
+  drainExecutionQueue(db, io);
+
+  const updated = db.prepare(`
+    SELECT id, name, status, host_type, max_concurrent, active_slots, draining,
+      capabilities, system_metrics, deploy_config, last_heartbeat, created_at
+    FROM agents WHERE id = ?
+  `).get(req.params.id);
+
+  logAudit({
+    user_id: req.user!.id,
+    action: 'update',
+    entity: 'agent',
+    entity_id: req.params.id,
+    detail: JSON.stringify(parse.data),
+    ip: req.ip,
+  });
+
+  res.json({ agent: formatAgentRow(updated) });
 });
 
 router.get('/:id/token', requireRole('admin'), (req: AuthRequest, res: Response) => {
@@ -61,7 +366,7 @@ router.post('/:id/regenerate-token', requireRole('admin'), (req: AuthRequest, re
   const newToken = uuidv4() + '-' + uuidv4();
   const newTokenHash = crypto.createHash('sha256').update(newToken).digest('hex');
   const newTokenPrefix = newToken.slice(0, 8);
-  db.prepare('UPDATE agents SET token_hash = ?, token_prefix = ?, token = NULL WHERE id = ?').run(newTokenHash, newTokenPrefix, req.params.id);
+  db.prepare('UPDATE agents SET token_hash = ?, token_prefix = ?, token = ? WHERE id = ?').run(newTokenHash, newTokenPrefix, 'sha256:' + newTokenHash, req.params.id);
   res.json({ agent_id: agent.id, agent_name: agent.name, token: newToken, token_prefix: newTokenPrefix, warning: 'Salve este token agora — ele não poderá ser recuperado depois.' });
 });
 
@@ -82,10 +387,17 @@ router.put('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
     const current = parseJSON<Record<string, unknown>>(agent.capabilities, {});
     const merged = { ...current, ...capabilities };
     db.prepare('UPDATE agents SET capabilities = ? WHERE id = ?').run(JSON.stringify(merged), req.params.id);
+    if (typeof capabilities.max_concurrent === 'number') {
+      db.prepare('UPDATE agents SET max_concurrent = ? WHERE id = ?').run(capabilities.max_concurrent, req.params.id);
+    }
   }
 
-  const updated = db.prepare('SELECT id, name, status, capabilities, deploy_config, last_heartbeat, created_at FROM agents WHERE id = ?').get(req.params.id) as any;
-  res.json({ agent: { ...updated, capabilities: parseJSON(updated.capabilities, {}), deploy_config: parseJSON(updated.deploy_config || '{}', {}) } });
+  const updated = db.prepare(`
+    SELECT id, name, status, host_type, max_concurrent, active_slots, draining,
+      capabilities, system_metrics, deploy_config, last_heartbeat, created_at
+    FROM agents WHERE id = ?
+  `).get(req.params.id) as any;
+  res.json({ agent: formatAgentRow(updated) });
 });
 
 router.put('/:id/deploy-config', requireRole('admin'), (req: AuthRequest, res: Response) => {
@@ -106,87 +418,22 @@ router.put('/:id/deploy-config', requireRole('admin'), (req: AuthRequest, res: R
 
 router.get('/:id/install-command', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const agent = db.prepare('SELECT id, name, token_prefix, deploy_config FROM agents WHERE id = ?').get(req.params.id) as any;
+  const agent = db.prepare('SELECT id, name, token_prefix, max_concurrent, capabilities, deploy_config FROM agents WHERE id = ?').get(req.params.id) as any;
   if (!agent) { res.status(404).json({ error: 'Agente não encontrado' }); return; }
 
   const cfg = parseJSON<Record<string, any>>(agent.deploy_config || '{}', {});
-  const backendUrl = cfg.backend_url || `http://localhost:4000`;
-  const dockerBackendUrl = backendUrl.replace('localhost', 'host.docker.internal').replace('127.0.0.1', 'host.docker.internal');
-  const image = cfg.docker_image || 'node:20-slim';
-  const nodeEnv = cfg.node_env || 'production';
-  const agentSlug = agent.name.toLowerCase().replace(/[^a-z0-9]/g, '-');
+  const caps = parseJSON<Record<string, any>>(agent.capabilities || '{}', {});
+  const backendUrl = cfg.backend_url || getEnvConfig().backendUrl;
+  const maxConcurrent = Number(cfg.max_concurrent || agent.max_concurrent || 3);
+  const browsers = Array.isArray(caps.browsers) ? caps.browsers : ['chromium'];
 
-  const extraEnvLines: string[] = [];
-  if (cfg.extra_env) {
-    cfg.extra_env.split('\n').map((l: string) => l.trim()).filter(Boolean).forEach((l: string) => extraEnvLines.push(l));
-  }
-
-  // Linux/Mac bash (docker run — build from local Dockerfile)
-  const extraDockerEnv = extraEnvLines.map((l: string) => ` \\\n  -e ${l}`).join('');
-  const dockerBash = `# Build da imagem (necessario apos alteracoes em agent/src/)
-docker build -t gostate-agent-${agentSlug} .
-
-# Subir o container (substitua SEU_AGENT_TOKEN pelo token salvo na criação)
-docker run -d \\
-  --name agent-${agentSlug} \\
-  --restart unless-stopped \\
-  --add-host=host.docker.internal:host-gateway \\
-  -e AGENT_TOKEN=SEU_AGENT_TOKEN \\
-  -e BACKEND_URL=${dockerBackendUrl} \\
-  -e NODE_ENV=${nodeEnv} \\
-  -e AGENT_MAX_CONCURRENT=3 \\
-  -e PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright${extraDockerEnv} \\
-  gostate-agent-${agentSlug}`;
-
-  // PowerShell (Windows — build from local Dockerfile)
-  const extraPsEnv = extraEnvLines.map((l: string) => `  -e "${l}" \`\n`).join('');
-  const dockerPowershell = `# Build da imagem (necessario apos alteracoes em agent/src/)
-docker build -t gostate-agent-${agentSlug} .
-
-# Subir o container (substitua SEU_AGENT_TOKEN pelo token salvo na criação)
-docker run -d \`
-  --name agent-${agentSlug} \`
-  --restart unless-stopped \`
-  --add-host=host.docker.internal:host-gateway \`
-  -e "AGENT_TOKEN=SEU_AGENT_TOKEN" \`
-  -e "BACKEND_URL=${dockerBackendUrl}" \`
-  -e "NODE_ENV=${nodeEnv}" \`
-  -e "AGENT_MAX_CONCURRENT=3" \`
-  -e "PLAYWRIGHT_BROWSERS_PATH=/root/.cache/ms-playwright" \`
-${extraPsEnv}  gostate-agent-${agentSlug}`;
-
-  // NPM local (PowerShell)
-  const extraPsVars = extraEnvLines.map((l: string) => { const [k, v] = l.split('='); return `$env:${k}="${v || ''}"; `; }).join('');
-  const npmPowershell = `${extraPsVars}$env:AGENT_TOKEN="SEU_AGENT_TOKEN"; $env:BACKEND_URL="${backendUrl}"; $env:NODE_ENV="${nodeEnv}"; npm run dev`;
-
-  // NPM local (bash)
-  const extraBashVars = extraEnvLines.map((l: string) => `${l} `).join('');
-  const npmBash = `${extraBashVars}AGENT_TOKEN=SEU_AGENT_TOKEN BACKEND_URL=${backendUrl} NODE_ENV=${nodeEnv} npm run dev`;
-
-  const maxConcurrent = cfg.max_concurrent || 3;
-
-  // docker-compose.yml (uses Dockerfile in agent/ dir — no Windows node_modules conflict)
-  const extraComposeEnv = extraEnvLines.map((l: string) => `      ${l}`).join('\n');
-  const dockerComposeYml = `services:
-  agent-${agentSlug}:
-    build: .
-    restart: unless-stopped
-    environment:
-      AGENT_TOKEN: SEU_AGENT_TOKEN
-      BACKEND_URL: ${dockerBackendUrl}
-      NODE_ENV: ${nodeEnv}
-      AGENT_MAX_CONCURRENT: ${maxConcurrent}
-      PLAYWRIGHT_BROWSERS_PATH: /root/.cache/ms-playwright
-${extraComposeEnv ? extraComposeEnv + '\n' : ''}    extra_hosts:
-      - "host.docker.internal:host-gateway"
-
-# Comandos:
-#   1a vez ou apos alterar agent/src/:
-#     docker-compose up -d --build agent
-#   Apenas reiniciar (sem rebuild):
-#     docker-compose up -d agent
-#   Ver logs:
-#     docker-compose logs -f agent`;
+  const commands = buildProvisionCommands({
+    agentName: agent.name,
+    token: 'SEU_AGENT_TOKEN',
+    backendUrl,
+    maxConcurrent,
+    browsers,
+  });
 
   res.json({
     agent_id: agent.id,
@@ -194,14 +441,8 @@ ${extraComposeEnv ? extraComposeEnv + '\n' : ''}    extra_hosts:
     token_prefix: agent.token_prefix,
     token_warning: 'O token completo não é armazenado. Use o token salvo na criação ou regenere com POST /:id/regenerate-token.',
     backend_url: backendUrl,
-    commands: {
-      docker_bash: dockerBash,
-      docker_powershell: dockerPowershell,
-      npm_powershell: npmPowershell,
-      npm_bash: npmBash,
-      docker_compose: dockerComposeYml,
-    },
-    env_vars: { AGENT_TOKEN: 'SEU_AGENT_TOKEN (salvo na criação)', BACKEND_URL: backendUrl, NODE_ENV: nodeEnv },
+    commands,
+    env_vars: { AGENT_TOKEN: 'SEU_AGENT_TOKEN (salvo na criação)', BACKEND_URL: backendUrl, NODE_ENV: cfg.node_env || 'production' },
   });
 });
 
@@ -215,7 +456,7 @@ router.post('/:id/check-status', requireRole('admin'), (req: AuthRequest, res: R
     const now = Date.now();
     const diffSeconds = (now - lastHb) / 1000;
     if (diffSeconds > 45) {
-      db.prepare('UPDATE agents SET status = ? WHERE id = ?').run('offline', agent.id);
+      db.prepare("UPDATE agents SET status = 'offline', active_slots = 0 WHERE id = ?").run(agent.id);
       db.prepare("UPDATE executions SET status = 'error' WHERE agent_id = ? AND status IN ('running','queued')").run(agent.id);
       try {
         getIo().emit('agent:offline', { agentId: agent.id, agentName: agent.name });
@@ -238,6 +479,5 @@ router.delete('/:id', requireRole('admin'), (req: AuthRequest, res: Response) =>
   db.prepare('DELETE FROM agents WHERE id = ?').run(req.params.id);
   res.json({ message: 'Agente removido com sucesso' });
 });
-
 
 export default router;

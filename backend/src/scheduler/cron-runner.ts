@@ -1,3 +1,4 @@
+import { cronMatchesDate } from './cron-match';
 import cron from 'node-cron';
 import { getDb } from '../db/schema';
 import { getIo } from '../realtime/gateway';
@@ -89,6 +90,7 @@ function runDueSchedules() {
             VALUES (?, ?, ?, ?, ?, 'queued', 0, 1, ?, ?, ?)
           `).run(execId, plan.id, tcId, agent.id, adminUser.id, browsersJson, now, sched.id);
 
+          db.prepare('UPDATE executions SET environment_id=? WHERE id=?').run(sched.environment_id || null,execId);
           const steps = parseJSON<any[]>(tc.steps, []);
           dispatchToAgent(db, io, agent.id, {
             execId, test_case_id: tcId, script_id: null,
@@ -133,6 +135,7 @@ function runDueSchedules() {
 
     dispatchSingle();
 
+    db.prepare('UPDATE executions SET environment_id=? WHERE id=?').run(sched.environment_id || null,id);
     const steps = (() => {
       if (!sched.test_case_id) return [];
       const tc = db.prepare('SELECT steps FROM test_cases WHERE id = ?').get(sched.test_case_id) as any;
@@ -159,65 +162,8 @@ function runDueSchedules() {
  * If no last_run, fires immediately.
  */
 function isScheduleDue(sched: any): boolean {
-  if (!sched.cron) return false;
-
-  // Validate cron expression
-  if (!cron.validate(sched.cron)) {
-    console.warn(`[CRON] Expressão inválida para "${sched.label}": ${sched.cron}`);
-    return false;
-  }
-
-  // No last_run → fire on first check
+  const now = new Date();
+  if (!cronMatchesDate(sched.cron || '', now)) return false;
   if (!sched.last_run) return true;
-
-  const intervalMs = getIntervalMs(sched.cron);
-  if (intervalMs <= 0) return false;
-
-  const lastRun = new Date(sched.last_run).getTime();
-  const elapsed = Date.now() - lastRun;
-
-  // Allow a 30-second grace window to avoid missing ticks
-  return elapsed >= intervalMs - 30_000;
-}
-
-// Parses a cron expression and returns the interval in milliseconds.
-// Handles: step minutes (e.g. every 5 min), step hours, fixed daily/weekly.
-function getIntervalMs(cronExpr: string): number {
-  const parts = cronExpr.trim().split(/\s+/);
-  if (parts.length < 5) return 60 * 60 * 1000;
-
-  const minute = parts[0];
-  const hour = parts[1];
-  const weekday = parts[4];
-
-  const MINUTE_STEP = /^\*\/(\d+)$/;
-  const HOUR_STEP = /^\*\/(\d+)$/;
-  const FIXED_NUM = /^\d+$/;
-
-  // Every N minutes: "*/N * * * *"
-  const mMatch = minute.match(MINUTE_STEP);
-  if (mMatch && hour === '*') {
-    const n = parseInt(mMatch[1], 10);
-    if (n >= 1 && n <= 59) return n * 60 * 1000;
-  }
-
-  // Every N hours: "0 */N * * *"
-  const hMatch = hour.match(HOUR_STEP);
-  if (minute === '0' && hMatch) {
-    const n = parseInt(hMatch[1], 10);
-    if (n >= 1 && n <= 23) return n * 60 * 60 * 1000;
-  }
-
-  // Weekly: "0 N * * W"
-  if (minute === '0' && FIXED_NUM.test(hour) && weekday !== '*') {
-    return 7 * 24 * 60 * 60 * 1000;
-  }
-
-  // Daily: "0 N * * *"
-  if (minute === '0' && FIXED_NUM.test(hour)) {
-    return 24 * 60 * 60 * 1000;
-  }
-
-  // Default: hourly
-  return 60 * 60 * 1000;
+  return Math.floor(new Date(sched.last_run).getTime() / 60000) !== Math.floor(now.getTime() / 60000);
 }

@@ -1,9 +1,12 @@
+import { compileGraphToPlaywright, compileStepsToPlaywright } from '../../shared/test-compiler';
 import { Router, Response } from 'express';
 import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import axios from 'axios';
 import { getDb } from '../../db/schema';
 import { authenticate, requireProjectAccess, AuthRequest } from '../../shared/middleware/auth';
+import { parseJSON } from '../../shared/utils';
+import { AutomationBaseSchema, buildExecutableStepsFromAutomationBase, buildScenarioPlaywrightScript, mergeAutomationBase } from '../qa-hub/qa-automation-base';
 
 const router = Router({ mergeParams: true });
 router.use(authenticate);
@@ -19,7 +22,7 @@ const StepSchema = z.object({
     'goto', 'click', 'fill', 'assert', 'wait', 'screenshot', 'api_call', 'group', 'library_ref',
     'expect_visible', 'expect_text', 'wait_for', 'wait_ms',
     'expect_hidden', 'expect_value', 'assert_url', 'assert_title', 'wait_for_url',
-    'hover', 'double_click', 'select_option', 'clear', 'keyboard', 'scroll',
+    'hover', 'double_click', 'select_option', 'clear', 'keyboard', 'scroll', 'reference',
   ]),
   label: z.string().optional(),
   params: z.record(z.unknown()).default({}),
@@ -28,10 +31,12 @@ const StepSchema = z.object({
   is_secret: z.boolean().optional(),
 });
 
+const CanvasSchema = z.object({ editorMode: z.literal('canvas'), nodes: z.array(z.object({ id: z.string(), type: z.string(), data: z.record(z.any()).default({}) }).passthrough()), edges: z.array(z.object({ source: z.string(), target: z.string(), sourceHandle: z.string().nullable().optional() }).passthrough()) }).superRefine((graph, ctx) => { if (!graph.nodes.length) return; try { compileGraphToPlaywright(graph); } catch(error) { ctx.addIssue({code:z.ZodIssueCode.custom,message:error instanceof Error ? error.message : String(error)}); } });
+
 const TestCaseSchema = z.object({
   title: z.string().min(1).max(200),
   description: z.string().optional(),
-  steps: z.array(StepSchema).default([]),
+  steps: z.union([z.array(StepSchema), CanvasSchema]).default([]),
   tags: z.array(z.string()).default([]),
   priority: z.enum(['low', 'medium', 'high', 'critical']).default('medium'),
   status: z.enum(['active', 'draft', 'archived']).default('active'),
@@ -302,7 +307,8 @@ router.get('/:tcId', (req: AuthRequest, res: Response) => {
   const db = getDb();
   const tc = db.prepare('SELECT * FROM test_cases WHERE id = ? AND suite_id = ?').get(req.params.tcId, req.params.suiteId) as any;
   if (!tc) { res.status(404).json({ error: 'Caso de teste não encontrado' }); return; }
-  res.json({ test_case: parseTC(tc) });
+  const suite = db.prepare('SELECT project_id FROM suites WHERE id = ?').get(req.params.suiteId) as any;
+  res.json({ test_case: { ...parseTC(tc), project_id: suite?.project_id } });
 });
 
 router.post('/:tcId/suggest-steps', async (req: AuthRequest, res: Response) => {
@@ -429,7 +435,7 @@ router.get('/:tcId/versions', (req: AuthRequest, res: Response) => {
   res.json({ versions: versions.map((v: any) => ({ ...v, steps: JSON.parse(v.steps) })) });
 });
 
-function saveVersion(db: any, tcId: string, version: number, steps: unknown[], comment: string, author: string) {
+function saveVersion(db: any, tcId: string, version: number, steps: unknown, comment: string, author: string) {
   db.prepare('INSERT INTO tc_versions (id, tc_id, version, steps, comment, author) VALUES (?, ?, ?, ?, ?, ?)')
     .run(uuidv4(), tcId, version, JSON.stringify(steps), comment, author);
 }
@@ -442,5 +448,75 @@ function parseTC(tc: any) {
     tags: typeof tc.tags === 'string' ? JSON.parse(tc.tags) : tc.tags,
   };
 }
+
+export const directTestCaseRoutes = Router();
+directTestCaseRoutes.use(authenticate);
+
+directTestCaseRoutes.get('/:id/automation-base', (req: AuthRequest, res: Response) => {
+  const db = getDb();
+  const tc = db.prepare('SELECT id, title, status, steps, automation_base FROM test_cases WHERE id = ?').get(req.params.id) as any;
+  if (!tc) { res.status(404).json({ error: 'Caso de teste não encontrado' }); return; }
+
+  const rawBase = parseJSON<Record<string, any>>(tc.automation_base, {});
+  const resolvedBase = mergeAutomationBase(rawBase, null);
+  const steps = parseJSON<any>(tc.steps, []);
+  let generatedScript = resolvedBase.customScript || '';
+  if (!generatedScript) {
+    try {
+      generatedScript = Array.isArray(steps) && steps.length > 0
+        ? compileStepsToPlaywright(steps)
+        : buildScenarioPlaywrightScript(resolvedBase, tc.title);
+    } catch {
+      generatedScript = buildScenarioPlaywrightScript(resolvedBase, tc.title);
+    }
+  }
+
+  res.json({
+    test_case_id: tc.id,
+    title: tc.title,
+    status: tc.status,
+    automation_base: resolvedBase,
+    steps,
+    generated_script: generatedScript,
+  });
+});
+
+directTestCaseRoutes.put('/:id/automation-base', (req: AuthRequest, res: Response) => {
+  const db = getDb();
+  const tc = db.prepare('SELECT id, title, steps, status, automation_base FROM test_cases WHERE id = ?').get(req.params.id) as any;
+  if (!tc) { res.status(404).json({ error: 'Caso de teste não encontrado' }); return; }
+
+  const BodySchema = z.object({
+    automation_base: AutomationBaseSchema.partial(),
+    steps: z.array(StepSchema).optional(),
+    status: z.enum(['active', 'draft', 'archived']).optional(),
+  });
+  const parse = BodySchema.safeParse(req.body);
+  if (!parse.success) {
+    res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() });
+    return;
+  }
+
+  const prevBase = parseJSON<Record<string, any>>(tc.automation_base, {});
+  const nextBase = mergeAutomationBase(prevBase, parse.data.automation_base);
+  const nextSteps = parse.data.steps || buildExecutableStepsFromAutomationBase(nextBase, tc.title);
+  const nextStatus = parse.data.status || 'active';
+
+  db.prepare(`
+    UPDATE test_cases
+    SET automation_base = ?, steps = ?, status = ?, updated_at = datetime('now')
+    WHERE id = ?
+  `).run(JSON.stringify(nextBase), JSON.stringify(nextSteps), nextStatus, req.params.id);
+
+  const lastVer = (db.prepare('SELECT MAX(version) AS v FROM tc_versions WHERE tc_id = ?').get(req.params.id) as any)?.v ?? 0;
+  saveVersion(db, req.params.id, lastVer + 1, nextSteps, 'Atualização de base de automação', req.user!.id);
+
+  res.json({
+    test_case_id: tc.id,
+    automation_base: nextBase,
+    steps: nextSteps,
+    status: nextStatus,
+  });
+});
 
 export default router;

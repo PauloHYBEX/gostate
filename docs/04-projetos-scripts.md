@@ -22,7 +22,7 @@ Um **Projeto** é o contêiner principal que agrupa todos os testes relacionados
 3. Informe nome e descrição (opcional)
 4. Clique em **Criar**
 
-![Screenshot: Formulário de criação de projeto](./screenshots/criar-projeto.png)
+> Captura desta etapa ainda não disponível.
 
 ### Detalhes do Projeto
 
@@ -32,7 +32,7 @@ Ao clicar em um projeto, você acessa:
 - Histórico de execuções do projeto
 - Estatísticas (passou/falhou/erro)
 
-![Screenshot: Tela de detalhes do projeto](./screenshots/detalhe-projeto.png)
+> Captura desta etapa ainda não disponível.
 
 ---
 
@@ -104,7 +104,7 @@ O editor suporta os seguintes tipos de step:
 | `assert_title` | Verificar título da página | `title` (parcial) |
 | `wait_for` | Aguardar elemento | `selector` |
 | `wait_for_url` | Aguardar URL | `url` |
-| `wait_ms` | Aguardar tempo | `ms` |
+| `wait_ms` | Legado rejeitado; use espera por elemento/URL | — |
 | `screenshot` | Capturar screenshot | `filename` |
 | `hover` | Passar mouse | `selector` |
 | `double_click` | Duplo clique | `selector` |
@@ -112,7 +112,7 @@ O editor suporta os seguintes tipos de step:
 | `clear` | Limpar campo | `selector` |
 | `keyboard` | Pressionar tecla | `key` (ex: `Enter`) |
 | `scroll` | Rolar página | `direction`, `selector` |
-| `api_call` | Fazer requisição HTTP | `url`, `method`, `body` |
+| `api_call` | Validar HTTP/JSON e registrar ms | `url`, `method`, `expectedStatus`, `expectedBody`, `headers`, `body`, `timeout` |
 
 ![Screenshot: Editor visual de steps](./screenshots/editor-steps.png)
 
@@ -132,3 +132,7 @@ O editor suporta os seguintes tipos de step:
 - **Seletores CSS:** prefira `data-testid` nos seus componentes para testes mais estáveis
 - **Scripts vs Test Cases:** use scripts para lógica complexa; use test cases para fluxos simples com steps reutilizáveis
 - **Timeouts:** o timeout padrão por execução é de 60 segundos; ajuste se necessário
+
+## Contrato do editor
+
+Canvas contém `editorMode`, `nodes` e `edges`. Deve haver um único início, sem ciclos/nós desconectados. Condições exigem saídas true/false; ramos convergentes preservam seus passos. Para execução com variáveis, escolha um ambiente no modal. Consulte o [guia atualizado](09-guia-usuario.md).

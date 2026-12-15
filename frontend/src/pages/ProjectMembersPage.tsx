@@ -1,16 +1,15 @@
 import { useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { projectMembersApi } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
-import { ArrowLeft, Plus, Trash2, Loader2, Users, Shield, Eye, Pencil, X } from 'lucide-react';
+import { Plus, Trash2, Loader2, Users, Shield, Eye, Pencil, X } from 'lucide-react';
 import { useToast } from '../components/Toast';
 import { formatDate } from '../lib/utils';
 
 const ROLES = [
-  { value: 'viewer', label: 'Visualizador', icon: Eye, color: 'text-slate-400', bg: 'bg-slate-500/10 border-slate-500/20' },
-  { value: 'editor', label: 'Editor', icon: Pencil, color: 'text-blue-400', bg: 'bg-blue-500/10 border-blue-500/20' },
-  { value: 'admin', label: 'Admin', icon: Shield, color: 'text-cyan-400', bg: 'bg-cyan-500/10 border-cyan-500/20' },
+  { value: 'viewer', label: 'Visualizador', icon: Eye, color: 'text-[var(--text-muted)]', bg: 'bg-[var(--surface-2)] border-[var(--border)]' },
+  { value: 'editor', label: 'Editor', icon: Pencil, color: 'text-[var(--primary)]', bg: 'bg-[var(--primary)]/10 border-[var(--primary)]/30' },
+  { value: 'admin', label: 'Admin', icon: Shield, color: 'text-[var(--success)]', bg: 'bg-[var(--success)]/10 border-[var(--success)]/30' },
 ] as const;
 
 function RoleBadge({ role }: { role: string }) {
@@ -23,9 +22,7 @@ function RoleBadge({ role }: { role: string }) {
   );
 }
 
-export default function ProjectMembersPage() {
-  const { projectId } = useParams<{ projectId: string }>();
-  const navigate = useNavigate();
+export default function ProjectMembersPage({ projectId }: { projectId: string }) {
   const qc = useQueryClient();
   const toast = useToast();
   const { user } = useAuth();
@@ -34,7 +31,7 @@ export default function ProjectMembersPage() {
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'viewer' | 'editor' | 'admin'>('viewer');
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ['project-members', projectId],
     queryFn: () => projectMembersApi.list(projectId!),
   });
@@ -66,27 +63,25 @@ export default function ProjectMembersPage() {
   const isAdmin = user?.role === 'admin';
 
   return (
-    <div className="p-6 space-y-5 max-w-2xl">
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <button onClick={() => navigate(`/projects/${projectId}`)} className="btn-ghost p-2">
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div>
-            <h1 className="text-xl font-bold flex items-center gap-2" style={{ color: 'var(--text)' }}>
-              <Users className="w-5 h-5 text-cyan-400" /> Membros do Projeto
-            </h1>
-            <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              Gerencie quem pode acessar e editar este projeto
-            </p>
-          </div>
+    <div className="page-shell">
+      <header className="page-header">
+        <div className="space-y-1 min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+            Administrativo · Acessos
+          </p>
+          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text)]">
+            Equipe do projeto
+          </h1>
+          <p className="text-sm text-[var(--text-muted)] leading-relaxed">
+            Gerencie quem pode consultar, editar casos ou administrar este projeto.
+          </p>
         </div>
         {isAdmin && (
-          <button className="btn-primary flex items-center gap-2 text-sm" onClick={() => setShowForm(v => !v)}>
-            <Plus className="w-4 h-4" /> Convidar
+          <button type="button" className="btn-primary w-full sm:w-auto shrink-0" onClick={() => setShowForm(v => !v)}>
+            <Plus className="w-4 h-4" aria-hidden="true" /> Convidar
           </button>
         )}
-      </div>
+      </header>
 
       {/* Invite form */}
       {showForm && isAdmin && (
@@ -143,7 +138,7 @@ export default function ProjectMembersPage() {
       )}
 
       {/* Members list */}
-      {isLoading ? (
+      {isError ? <p role="alert">Não foi possível consultar este módulo para o projeto selecionado.</p> : isLoading ? (
         <div className="space-y-2">
           {[...Array(3)].map((_, i) => (
             <div key={i} className="card p-4 h-16 animate-pulse" style={{ background: 'var(--surface-2)' }} />
@@ -164,65 +159,69 @@ export default function ProjectMembersPage() {
         </div>
       ) : (
         <div className="card overflow-hidden">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b text-left" style={{ borderColor: 'var(--border)' }}>
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Usuário</th>
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider w-36" style={{ color: 'var(--text-muted)' }}>Role</th>
-                <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider w-36" style={{ color: 'var(--text-muted)' }}>Adicionado em</th>
-                {isAdmin && <th className="px-4 py-3 w-12" />}
-              </tr>
-            </thead>
-            <tbody>
-              {members.map((m: any) => (
-                <tr
-                  key={m.id}
-                  className="border-b transition-colors group"
-                  style={{ borderColor: 'var(--border)' }}
-                  onMouseEnter={e => (e.currentTarget.style.background = 'var(--surface-2)')}
-                  onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
-                >
-                  <td className="px-4 py-3">
-                    <p className="font-medium" style={{ color: 'var(--text)' }}>{m.name}</p>
-                    <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>{m.email}</p>
-                  </td>
-                  <td className="px-4 py-3">
-                    {isAdmin && m.user_id !== user?.id ? (
-                      <select
-                        className="input text-xs py-1 px-2"
-                        value={m.role}
-                        onChange={e => updateRole.mutate({ memberId: m.id, newRole: e.target.value })}
-                      >
-                        {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
-                      </select>
-                    ) : (
-                      <RoleBadge role={m.role} />
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-xs" style={{ color: 'var(--text-muted)' }}>
-                    {formatDate(m.created_at)}
-                    {m.invited_by_name && (
-                      <p className="mt-0.5">por {m.invited_by_name}</p>
-                    )}
-                  </td>
-                  {isAdmin && (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b text-left" style={{ borderColor: 'var(--border)' }}>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>Usuário</th>
+                  <th className="px-4 py-3 text-xs font-semibold uppercase tracking-wider sm:w-36" style={{ color: 'var(--text-muted)' }}>Role</th>
+                  <th className="hidden sm:table-cell px-4 py-3 text-xs font-semibold uppercase tracking-wider w-36" style={{ color: 'var(--text-muted)' }}>Adicionado em</th>
+                  {isAdmin && <th className="px-4 py-3 w-12" />}
+                </tr>
+              </thead>
+              <tbody>
+                {members.map((m: any) => (
+                  <tr
+                    key={m.id}
+                    className="border-b last:border-0 transition-colors group"
+                    style={{ borderColor: 'var(--border)' }}
+                    onMouseEnter={e => (e.currentTarget.style.background = 'var(--surface-2)')}
+                    onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+                  >
+                    <td className="px-4 py-3 min-w-0">
+                      <p className="font-medium break-words" style={{ color: 'var(--text)' }}>{m.name}</p>
+                      <p className="text-xs mt-0.5 break-all" style={{ color: 'var(--text-muted)' }}>{m.email}</p>
+                    </td>
                     <td className="px-4 py-3">
-                      {m.user_id !== user?.id && (
-                        <button
-                          className="p-1.5 rounded opacity-0 group-hover:opacity-100 hover:bg-red-500/10 hover:text-red-400 transition-all"
-                          style={{ color: 'var(--text-muted)' }}
-                          onClick={() => { if (confirm(`Remover ${m.name}?`)) remove.mutate(m.id); }}
-                          title="Remover membro"
+                      {isAdmin && m.user_id !== user?.id ? (
+                        <select
+                          aria-label={`Permissão de ${m.name}`}
+                          className="input text-xs py-1 px-2"
+                          value={m.role}
+                          onChange={e => updateRole.mutate({ memberId: m.id, newRole: e.target.value })}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                          {ROLES.map(r => <option key={r.value} value={r.value}>{r.label}</option>)}
+                        </select>
+                      ) : (
+                        <RoleBadge role={m.role} />
                       )}
                     </td>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    <td className="hidden sm:table-cell px-4 py-3 text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {formatDate(m.created_at)}
+                      {m.invited_by_name && (
+                        <p className="mt-0.5">por {m.invited_by_name}</p>
+                      )}
+                    </td>
+                    {isAdmin && (
+                      <td className="px-4 py-3">
+                        {m.user_id !== user?.id && (
+                          <button
+                            type="button"
+                            className="p-1.5 rounded-md opacity-70 sm:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[var(--error)]/10 hover:text-[var(--error)] transition-all cursor-pointer"
+                            style={{ color: 'var(--text-muted)' }}
+                            onClick={() => { if (confirm(`Remover ${m.name}?`)) remove.mutate(m.id); }}
+                            title="Remover membro"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

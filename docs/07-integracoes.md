@@ -25,7 +25,7 @@ Integrações permitem enviar notificações automáticas para canais externos q
 5. Selecione os **eventos** a notificar
 6. Clique em **"Criar Integração"**
 
-![Screenshot: Formulário de nova integração](./screenshots/criar-integracao.png)
+> Captura desta etapa ainda não disponível.
 
 ---
 
@@ -61,7 +61,7 @@ Cada integração pode incluir informações extras na notificação:
 3. Cole no campo **Webhook URL** do goState
 4. Formato: `https://discord.com/api/webhooks/ID/TOKEN`
 
-![Screenshot: Configuração de integração Discord](./screenshots/integracao-discord.png)
+> Captura desta etapa ainda não disponível.
 
 ---
 
@@ -141,7 +141,7 @@ Configure um servidor SMTP para envio de notificações por e-mail:
 
 Após criar, clique em **"Testar"** no card da integração para enviar uma notificação de teste imediatamente.
 
-![Screenshot: Card de integração com botão Testar](./screenshots/integracao-testar.png)
+> Captura desta etapa ainda não disponível.
 
 ---
 
@@ -161,3 +161,7 @@ Após criar, clique em **"Testar"** no card da integração para enviar uma noti
 | **Por projeto** | Notifica apenas execuções do projeto selecionado |
 
 Selecione o projeto no campo **"Projeto"** ao criar a integração (deixe em branco para global).
+
+## Estado da validação
+
+O schema também oferece Jira, GitHub, Mattermost, Opsgenie, Grafana, Linear e Datadog. A presença no cadastro não significa que a integração foi validada ponta a ponta. Nenhuma mensagem externa foi enviada na revisão de 08/12/2026. Não use o botão Testar sem autorização do destinatário.
