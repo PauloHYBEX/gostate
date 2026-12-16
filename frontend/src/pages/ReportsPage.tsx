@@ -5,18 +5,14 @@ import { executionsApi, projectsApi } from '../lib/api';
 import { formatDate, formatDuration, statusBadgeClass, statusLabel } from '../lib/utils';
 import {
   Activity,
-  AlertCircle,
   BarChart3,
   Calendar,
-  CheckCircle2,
   ChevronDown,
-  Clock,
   Download,
   ExternalLink,
   FileSpreadsheet,
   FileText,
   Loader2,
-  XCircle,
 } from 'lucide-react';
 import {
   BarChart,
@@ -87,7 +83,6 @@ export default function ReportsPage() {
   const withDur = execs.filter((e) => e.duration_ms);
   const avgDuration = withDur.length > 0 ? Math.round(withDur.reduce((s, e) => s + e.duration_ms, 0) / withDur.length) : 0;
 
-  // Real API Latency Metrics aggregated across executions
   const apiLatencyStats = useMemo(() => {
     const endpointMap = new Map<string, { method: string; endpoint: string; count: number; errors: number; latencies: number[] }>();
     const allLatencies: number[] = [];
@@ -154,10 +149,10 @@ export default function ReportsPage() {
     });
 
   const pieData = [
-    { name: 'Passou', value: passed, color: '#10b981' },
+    { name: 'Passou', value: passed, color: '#22c55e' },
     { name: 'Falhou', value: failed, color: '#ef4444' },
-    { name: 'Erro', value: errored, color: '#f59e0b' },
-    { name: 'Cancelado', value: cancelled, color: '#64748b' },
+    { name: 'Erro', value: errored, color: '#fbbf24' },
+    { name: 'Cancelado', value: cancelled, color: '#7b8494' },
   ].filter((d) => d.value > 0);
 
   const byTc: Record<string, { title: string; total: number; passed: number; failed: number; lastStatus: string; lastAt: string }> = {};
@@ -207,10 +202,10 @@ export default function ReportsPage() {
     setShowExportMenu(false);
     const doc = new jsPDF({ orientation: 'landscape' });
     doc.setFontSize(16);
-    doc.setTextColor(40, 40, 40);
+    doc.setTextColor(20, 20, 20);
     doc.text('goState — Relatório de Execuções', 14, 15);
     doc.setFontSize(9);
-    doc.setTextColor(120);
+    doc.setTextColor(110);
     doc.text(`Gerado em ${new Date().toLocaleString('pt-BR')} · Total: ${total} · Pass Rate: ${passRate}%`, 14, 22);
 
     autoTable(doc, {
@@ -225,8 +220,8 @@ export default function ReportsPage() {
         formatDate(e.created_at),
       ]),
       styles: { fontSize: 7, cellPadding: 2 },
-      headStyles: { fillColor: [30, 30, 50], textColor: 200 },
-      alternateRowStyles: { fillColor: [248, 248, 255] },
+      headStyles: { fillColor: [24, 24, 27], textColor: 250 },
+      alternateRowStyles: { fillColor: [244, 244, 245] },
     });
 
     doc.save(`gostate-report-${new Date().toISOString().slice(0, 10)}.pdf`);
@@ -240,11 +235,14 @@ export default function ReportsPage() {
       : PERIOD_OPTS.find((o) => o.key === period)?.label || '';
 
   return (
-    <div className="page-shell-wide space-y-6">
-      <div className="page-header">
+    <div className="page-shell-wide page-transition">
+      <header className="page-header">
         <div>
-          <h1 className="text-[var(--text)]">Relatórios & Latência</h1>
-          <p className="text-sm mt-0.5 text-[var(--text-muted)]">Análise consolidada de execuções, qualidade e métricas API (ms)</p>
+          <span className="oc-eyebrow mb-1.5">Telemetria & Exportação</span>
+          <h1>Relatórios & Latência</h1>
+          <p className="prose-copy text-sm mt-1" style={{ color: 'var(--muted-2)' }}>
+            Análise consolidada de execuções, qualidade e métricas API (ms).
+          </p>
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
@@ -263,17 +261,17 @@ export default function ReportsPage() {
             </select>
           )}
 
-          <div className="flex items-center rounded-lg overflow-hidden border border-[var(--border)]">
+          <div className="flex items-center rounded-[6px] overflow-hidden border border-[var(--hair)] bg-[var(--deep)]">
             {PERIOD_OPTS.map((opt) => (
               <button
                 key={opt.key}
                 type="button"
                 onClick={() => setPeriod(opt.key)}
-                className="px-2.5 py-1.5 text-xs font-medium transition-all cursor-pointer"
+                className="px-2.5 py-1.5 font-mono text-xs font-medium transition-colors cursor-pointer"
                 style={
                   period === opt.key
-                    ? { background: 'var(--action)', color: '#fff' }
-                    : { color: 'var(--text-muted)', background: 'transparent' }
+                    ? { background: 'var(--brand-2)', color: '#ffffff' }
+                    : { color: 'var(--muted-2)', background: 'transparent' }
                 }
               >
                 {opt.label}
@@ -283,9 +281,9 @@ export default function ReportsPage() {
 
           {period === 'custom' && (
             <div className="flex items-center gap-1.5">
-              <Calendar className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+              <Calendar className="w-3.5 h-3.5" style={{ color: 'var(--muted)' }} />
               <input type="date" className="input text-xs py-1 w-auto" value={customFrom} onChange={(e) => setCustomFrom(e.target.value)} />
-              <span className="text-xs text-[var(--text-muted)]">→</span>
+              <span className="text-xs" style={{ color: 'var(--muted)' }}>→</span>
               <input type="date" className="input text-xs py-1 w-auto" value={customTo} onChange={(e) => setCustomTo(e.target.value)} />
             </div>
           )}
@@ -301,166 +299,176 @@ export default function ReportsPage() {
               <ChevronDown className="w-3 h-3" />
             </button>
             {showExportMenu && (
-              <div className="card absolute right-0 top-full mt-1 shadow-xl z-50 overflow-hidden min-w-[155px]">
+              <div className="oc-pane absolute right-0 top-full mt-1 z-50 overflow-hidden min-w-[160px]">
                 <button
                   type="button"
-                  className="w-full text-left px-4 py-2.5 text-xs hover:bg-[var(--surface-2)] transition-colors flex items-center gap-2 text-[var(--text)]"
+                  className="w-full text-left px-3.5 py-2.5 font-mono text-xs hover:bg-[var(--deep)] transition-colors flex items-center gap-2 cursor-pointer"
                   onClick={exportExcel}
                 >
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-[var(--success)]" /> Excel (.xlsx)
+                  <FileSpreadsheet className="w-3.5 h-3.5" style={{ color: 'var(--emerald)' }} /> Excel (.xlsx)
                 </button>
                 <button
                   type="button"
-                  className="w-full text-left px-4 py-2.5 text-xs hover:bg-[var(--surface-2)] transition-colors flex items-center gap-2 border-t border-[var(--border)] text-[var(--text)]"
+                  className="w-full text-left px-3.5 py-2.5 font-mono text-xs hover:bg-[var(--deep)] transition-colors flex items-center gap-2 border-t border-[var(--hair)] cursor-pointer"
                   onClick={exportPDF}
                 >
-                  <FileText className="w-3.5 h-3.5 text-[var(--error)]" /> PDF (.pdf)
+                  <FileText className="w-3.5 h-3.5" style={{ color: 'var(--brand)' }} /> PDF (.pdf)
                 </button>
               </div>
             )}
           </div>
         </div>
-      </div>
+      </header>
 
       {isLoading ? (
-        <div className="flex justify-center py-16">
-          <Loader2 className="w-6 h-6 animate-spin text-[var(--primary)]" />
+        <div className="oc-pane p-12 flex justify-center">
+          <Loader2 className="w-6 h-6 animate-spin" style={{ color: 'var(--brand)' }} />
         </div>
       ) : total === 0 ? (
-        <div className="card p-12 text-center">
-          <BarChart3 className="w-10 h-10 text-[var(--text-muted)] mx-auto mb-3" />
-          <p className="text-[var(--text)] font-medium">
+        <div className="oc-pane p-12 text-center space-y-2">
+          <BarChart3 className="w-9 h-9 mx-auto" style={{ color: 'var(--muted)' }} />
+          <p className="font-mono text-sm font-semibold">
             Nenhuma execução {period === 'custom' ? 'no intervalo selecionado' : `nos últimos ${periodLabel}`}
           </p>
-          <p className="text-sm text-[var(--text-muted)] mt-1">Ajuste o período ou execute testes para ver os dados aqui</p>
+          <p className="prose-copy text-xs" style={{ color: 'var(--muted-2)' }}>
+            Ajuste o período ou execute testes para visualizar os indicadores aqui.
+          </p>
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-            <div className="card px-4 py-3">
-              <p className="text-xs mb-1 text-[var(--text-muted)]">Total</p>
-              <p className="text-2xl font-bold font-mono tabular-nums text-[var(--text)]">{total}</p>
+          {/* 1px Telemetry Ribbon */}
+          <section className="oc-ribbon" aria-label="Resumo do período">
+            <div>
+              <p className="oc-eyebrow">Total</p>
+              <p className="font-mono text-2xl font-bold tabular-nums mt-1.5">{total}</p>
             </div>
-            <div className="card px-4 py-3">
-              <p className="text-xs mb-1 text-[var(--text-muted)]">Pass Rate</p>
-              <p className={`text-2xl font-bold font-mono tabular-nums ${passRate >= 80 ? 'text-[var(--success)]' : passRate >= 50 ? 'text-[var(--warning)]' : 'text-[var(--error)]'}`}>
+            <div>
+              <p className="oc-eyebrow">Pass Rate</p>
+              <p
+                className="font-mono text-2xl font-bold tabular-nums mt-1.5"
+                style={{
+                  color: passRate >= 80 ? 'var(--emerald)' : passRate >= 50 ? 'var(--amber)' : 'var(--brand)',
+                }}
+              >
                 {passRate}%
               </p>
             </div>
-            <div className="card px-4 py-3">
-              <p className="text-xs mb-1 text-[var(--text-muted)]">Passaram</p>
-              <div className="flex items-center gap-1.5">
-                <CheckCircle2 className="w-4 h-4 text-[var(--success)]" />
-                <p className="text-2xl font-bold font-mono tabular-nums text-[var(--success)]">{passed}</p>
-              </div>
+            <div>
+              <p className="oc-eyebrow">Passaram</p>
+              <p className="font-mono text-2xl font-bold tabular-nums mt-1.5" style={{ color: 'var(--emerald)' }}>
+                {passed}
+              </p>
             </div>
-            <div className="card px-4 py-3">
-              <p className="text-xs mb-1 text-[var(--text-muted)]">Falharam</p>
-              <div className="flex items-center gap-1.5">
-                <XCircle className="w-4 h-4 text-[var(--error)]" />
-                <p className="text-2xl font-bold font-mono tabular-nums text-[var(--error)]">{failed}</p>
-              </div>
+            <div>
+              <p className="oc-eyebrow">Falharam</p>
+              <p className="font-mono text-2xl font-bold tabular-nums mt-1.5" style={{ color: 'var(--brand)' }}>
+                {failed}
+              </p>
             </div>
-            <div className="card px-4 py-3">
-              <p className="text-xs mb-1 text-[var(--text-muted)]">Duração Média</p>
-              <div className="flex items-center gap-1.5">
-                <Clock className="w-4 h-4 text-[var(--text-muted)]" />
-                <p className="text-lg font-bold font-mono tabular-nums text-[var(--text)]">{formatDuration(avgDuration)}</p>
-              </div>
+            <div>
+              <p className="oc-eyebrow">Duração Média</p>
+              <p className="font-mono text-xl font-bold tabular-nums mt-2">{formatDuration(avgDuration)}</p>
             </div>
-            <div className="card px-4 py-3">
-              <p className="text-xs mb-1 text-[var(--text-muted)]">Latência API (Média / P95)</p>
-              <div className="flex items-center gap-1.5">
-                <Activity className="w-4 h-4 text-[var(--primary)]" />
-                <p className="text-sm font-bold font-mono tabular-nums text-[var(--primary)]">
-                  {apiLatencyStats.avgMs != null ? `${apiLatencyStats.avgMs} / ${apiLatencyStats.p95Ms} ms` : '—'}
-                </p>
-              </div>
+            <div>
+              <p className="oc-eyebrow">API Avg / P95</p>
+              <p className="font-mono text-base font-bold tabular-nums mt-2 flex items-center gap-1.5" style={{ color: 'var(--cyan)' }}>
+                <Activity className="w-3.5 h-3.5 shrink-0" />
+                {apiLatencyStats.avgMs != null ? `${apiLatencyStats.avgMs} / ${apiLatencyStats.p95Ms} ms` : '—'}
+              </p>
             </div>
-          </div>
+          </section>
 
-          {/* Pass Rate Over Time */}
           {passRateChart.length > 1 && (
-            <div className="card p-4">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-semibold text-[var(--text)]">Pass Rate ao longo do tempo</h2>
-                <span className="text-xs font-bold font-mono text-[var(--primary)]">Média: {passRate}%</span>
+            <div className="oc-pane overflow-hidden">
+              <div className="oc-pane-head">
+                <span>PASS RATE AO LONGO DO TEMPO</span>
+                <span className="oc-role-badge" data-tone="cyan">MÉDIA {passRate}%</span>
               </div>
-              <ResponsiveContainer width="100%" height={160}>
-                <LineChart data={passRateChart} margin={{ top: 4, right: 4, left: -24, bottom: 0 }}>
-                  <XAxis dataKey="day" tick={{ fill: 'var(--text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                  <YAxis domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} tick={{ fill: 'var(--text-muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
-                  <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }} />
-                  <ReferenceLine y={80} stroke="#10b981" strokeDasharray="3 3" strokeOpacity={0.4} />
-                  <Line type="monotone" dataKey="rate" stroke="#3859dc" strokeWidth={2} dot={{ fill: '#3859dc', r: 3 }} connectNulls />
-                </LineChart>
-              </ResponsiveContainer>
+              <div className="p-4">
+                <ResponsiveContainer width="100%" height={170}>
+                  <LineChart data={passRateChart} margin={{ top: 4, right: 4, left: -24, bottom: 0 }}>
+                    <XAxis dataKey="day" tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <YAxis domain={[0, 100]} tickFormatter={(v: number) => `${v}%`} tick={{ fill: 'var(--muted)', fontSize: 10 }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={{ background: 'var(--pane-solid)', border: '1px solid var(--hair)', borderRadius: 6, fontSize: 12, fontFamily: 'var(--font-mono)' }} />
+                    <ReferenceLine y={80} stroke="#22c55e" strokeDasharray="3 3" strokeOpacity={0.45} />
+                    <Line type="monotone" dataKey="rate" stroke="#22d3ee" strokeWidth={2} dot={{ fill: '#22d3ee', r: 3 }} connectNulls />
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           )}
 
-          {/* Charts */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
             {dayChart.length > 0 && (
-              <div className="card p-4 lg:col-span-2">
-                <h2 className="text-sm font-semibold mb-4 text-[var(--text)]">Execuções por dia</h2>
-                <ResponsiveContainer width="100%" height={180}>
-                  <BarChart data={dayChart} barSize={14} barGap={2}>
-                    <XAxis dataKey="day" tick={{ fill: 'var(--text-muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
-                    <YAxis hide allowDecimals={false} />
-                    <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }} />
-                    <Bar dataKey="Passou" stackId="a" fill="#10b981" />
-                    <Bar dataKey="Falhou" stackId="a" fill="#ef4444" />
-                    <Bar dataKey="Erro" stackId="a" fill="#f59e0b" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
+              <div className="oc-pane overflow-hidden lg:col-span-2">
+                <div className="oc-pane-head">
+                  <span>EXECUÇÕES POR DIA</span>
+                </div>
+                <div className="p-4">
+                  <ResponsiveContainer width="100%" height={180}>
+                    <BarChart data={dayChart} barSize={14} barGap={2}>
+                      <XAxis dataKey="day" tick={{ fill: 'var(--muted)', fontSize: 11 }} axisLine={false} tickLine={false} />
+                      <YAxis hide allowDecimals={false} />
+                      <Tooltip contentStyle={{ background: 'var(--pane-solid)', border: '1px solid var(--hair)', borderRadius: 6, fontSize: 12, fontFamily: 'var(--font-mono)' }} />
+                      <Bar dataKey="Passou" stackId="a" fill="#22c55e" />
+                      <Bar dataKey="Falhou" stackId="a" fill="#ef4444" />
+                      <Bar dataKey="Erro" stackId="a" fill="#fbbf24" radius={[3, 3, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
             )}
             {pieData.length > 0 && (
-              <div className="card p-4">
-                <h2 className="text-sm font-semibold mb-4 text-[var(--text)]">Distribuição de resultados</h2>
-                <ResponsiveContainer width="100%" height={180}>
-                  <PieChart>
-                    <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={65} innerRadius={35}>
-                      {pieData.map((entry, i) => (
-                        <Cell key={i} fill={entry.color} />
-                      ))}
-                    </Pie>
-                    <Tooltip contentStyle={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 8, fontSize: 12 }} />
-                    <Legend wrapperStyle={{ fontSize: 11, color: 'var(--text-muted)' }} />
-                  </PieChart>
-                </ResponsiveContainer>
+              <div className="oc-pane overflow-hidden">
+                <div className="oc-pane-head">
+                  <span>DISTRIBUIÇÃO</span>
+                </div>
+                <div className="p-4">
+                  <ResponsiveContainer width="100%" height={180}>
+                    <PieChart>
+                      <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={64} innerRadius={34}>
+                        {pieData.map((entry, i) => (
+                          <Cell key={i} fill={entry.color} />
+                        ))}
+                      </Pie>
+                      <Tooltip contentStyle={{ background: 'var(--pane-solid)', border: '1px solid var(--hair)', borderRadius: 6, fontSize: 12, fontFamily: 'var(--font-mono)' }} />
+                      <Legend wrapperStyle={{ fontSize: 11, color: 'var(--muted)' }} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
               </div>
             )}
           </div>
 
-          {/* API Latency Table */}
           {apiLatencyStats.endpoints.length > 0 && (
-            <div className="card overflow-hidden">
-              <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-[var(--text)]">Latência de Endpoints API ({apiLatencyStats.endpoints.length})</h2>
-                <span className="text-xs font-mono text-[var(--text-muted)]">{apiLatencyStats.totalCalls} medições</span>
+            <div className="oc-ledger cv-auto">
+              <div className="oc-pane-head">
+                <span>LATÊNCIA DE ENDPOINTS API ({apiLatencyStats.endpoints.length})</span>
+                <span className="font-mono text-[11px] tabular-nums" style={{ color: 'var(--muted)' }}>
+                  {apiLatencyStats.totalCalls} medições
+                </span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs sm:text-sm">
                   <thead>
-                    <tr className="border-b border-[var(--border)] text-left bg-[var(--surface-2)]/50">
-                      <th className="px-4 py-2.5 font-semibold text-[var(--text-muted)]">Método</th>
-                      <th className="px-4 py-2.5 font-semibold text-[var(--text-muted)]">Endpoint</th>
-                      <th className="px-4 py-2.5 font-semibold text-[var(--text-muted)]">Chamadas</th>
-                      <th className="px-4 py-2.5 font-semibold text-[var(--text-muted)]">Erros</th>
-                      <th className="px-4 py-2.5 font-semibold text-[var(--text-muted)] text-right">Média (ms)</th>
-                      <th className="px-4 py-2.5 font-semibold text-[var(--text-muted)] text-right">Máx (ms)</th>
+                    <tr className="border-b border-[var(--hair)] text-left bg-[var(--deep)] font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+                      <th className="px-4 py-2.5">Método</th>
+                      <th className="px-4 py-2.5">Endpoint</th>
+                      <th className="px-4 py-2.5">Chamadas</th>
+                      <th className="px-4 py-2.5">Erros</th>
+                      <th className="px-4 py-2.5 text-right">Média (ms)</th>
+                      <th className="px-4 py-2.5 text-right">Máx (ms)</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[var(--border)]">
+                  <tbody className="divide-y divide-[var(--hair)]">
                     {apiLatencyStats.endpoints.slice(0, 20).map((ep, idx) => (
-                      <tr key={idx} className="hover:bg-[var(--surface-2)]/50">
-                        <td className="px-4 py-2.5 font-mono font-semibold text-[var(--primary)]">{ep.method}</td>
-                        <td className="px-4 py-2.5 font-mono text-xs text-[var(--text)] break-all max-w-md">{ep.endpoint}</td>
-                        <td className="px-4 py-2.5 font-mono tabular-nums text-[var(--text-muted)]">{ep.count}</td>
-                        <td className="px-4 py-2.5 font-mono tabular-nums text-[var(--error)]">{ep.errors}</td>
-                        <td className="px-4 py-2.5 font-mono tabular-nums text-right text-[var(--text)]">{ep.avgMs ?? '—'} ms</td>
-                        <td className="px-4 py-2.5 font-mono tabular-nums text-right text-[var(--text-muted)]">{ep.maxMs ?? '—'} ms</td>
+                      <tr key={idx} className="hover:bg-[var(--deep)]">
+                        <td className="px-4 py-2.5 font-mono font-semibold" style={{ color: 'var(--cyan)' }}>{ep.method}</td>
+                        <td className="px-4 py-2.5 font-mono text-xs break-all max-w-md">{ep.endpoint}</td>
+                        <td className="px-4 py-2.5 font-mono tabular-nums" style={{ color: 'var(--muted-2)' }}>{ep.count}</td>
+                        <td className="px-4 py-2.5 font-mono tabular-nums" style={{ color: 'var(--brand)' }}>{ep.errors}</td>
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-right">{ep.avgMs ?? '—'} ms</td>
+                        <td className="px-4 py-2.5 font-mono tabular-nums text-right" style={{ color: 'var(--muted)' }}>{ep.maxMs ?? '—'} ms</td>
                       </tr>
                     ))}
                   </tbody>
@@ -469,46 +477,51 @@ export default function ReportsPage() {
             </div>
           )}
 
-          {/* Per test case table */}
           {tcRows.length > 0 && (
-            <div className="card overflow-hidden">
-              <div className="px-4 py-3 border-b border-[var(--border)]">
-                <h2 className="text-sm font-semibold text-[var(--text)]">Desempenho por Caso de Teste</h2>
+            <div className="oc-ledger cv-auto">
+              <div className="oc-pane-head">
+                <span>DESEMPENHO POR CASO DE TESTE</span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[600px] text-sm">
                   <thead>
-                    <tr className="border-b text-left border-[var(--border)]">
-                      <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Caso de Teste</th>
-                      <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Pass Rate</th>
-                      <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Execuções</th>
-                      <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Último resultado</th>
-                      <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Última execução</th>
+                    <tr className="border-b border-[var(--hair)] text-left bg-[var(--deep)] font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+                      <th className="px-4 py-2.5">Caso de Teste</th>
+                      <th className="px-4 py-2.5">Pass Rate</th>
+                      <th className="px-4 py-2.5">Execuções</th>
+                      <th className="px-4 py-2.5">Último resultado</th>
+                      <th className="px-4 py-2.5">Última execução</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[var(--border)]">
+                  <tbody className="divide-y divide-[var(--hair)]">
                     {tcRows.map((tc, i) => {
                       const rate = Math.round((tc.passed / tc.total) * 100);
                       return (
-                        <tr key={i} className="hover:bg-[var(--surface-2)]/60">
-                          <td className="px-4 py-3 font-medium max-w-[240px] truncate text-[var(--text)]">{tc.title}</td>
-                          <td className="px-4 py-3">
+                        <tr key={i} className="hover:bg-[var(--deep)]">
+                          <td className="px-4 py-2.5 font-mono text-xs sm:text-sm font-medium max-w-[240px] truncate">{tc.title}</td>
+                          <td className="px-4 py-2.5">
                             <div className="flex items-center gap-2">
-                              <div className="w-16 h-1.5 rounded-full overflow-hidden bg-[var(--border)]">
-                                <div className={`h-full rounded-full ${rate >= 80 ? 'bg-emerald-500' : rate >= 50 ? 'bg-amber-500' : 'bg-rose-500'}`} style={{ width: `${rate}%` }} />
+                              <div className="w-16 h-1.5 rounded-[2px] overflow-hidden bg-[var(--hair)]">
+                                <div
+                                  className="h-full"
+                                  style={{
+                                    width: `${rate}%`,
+                                    background: rate >= 80 ? 'var(--emerald)' : rate >= 50 ? 'var(--amber)' : 'var(--brand)',
+                                  }}
+                                />
                               </div>
                               <span className="text-xs font-bold font-mono tabular-nums">{rate}%</span>
                             </div>
                           </td>
-                          <td className="px-4 py-3 font-mono text-xs tabular-nums">
-                            <span className="text-[var(--success)]">{tc.passed}✓</span>{' '}
-                            <span className="text-[var(--error)]">{tc.failed}✗</span>{' '}
-                            <span className="text-[var(--text-muted)]">/{tc.total}</span>
+                          <td className="px-4 py-2.5 font-mono text-xs tabular-nums">
+                            <span style={{ color: 'var(--emerald)' }}>{tc.passed}P</span>{' '}
+                            <span style={{ color: 'var(--brand)' }}>{tc.failed}F</span>{' '}
+                            <span style={{ color: 'var(--muted)' }}>/{tc.total}</span>
                           </td>
-                          <td className="px-4 py-3">
-                            <span className={`${statusBadgeClass(tc.lastStatus)} text-xs`}>{statusLabel(tc.lastStatus)}</span>
+                          <td className="px-4 py-2.5">
+                            <span className={statusBadgeClass(tc.lastStatus)}>{statusLabel(tc.lastStatus)}</span>
                           </td>
-                          <td className="px-4 py-3 text-xs text-[var(--text-muted)]">{formatDate(tc.lastAt)}</td>
+                          <td className="px-4 py-2.5 font-mono text-xs tabular-nums" style={{ color: 'var(--muted)' }}>{formatDate(tc.lastAt)}</td>
                         </tr>
                       );
                     })}
@@ -518,44 +531,43 @@ export default function ReportsPage() {
             </div>
           )}
 
-          {/* Recent executions */}
-          <div className="card overflow-hidden">
-            <div className="px-4 py-3 border-b border-[var(--border)] flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-[var(--text)]">Execuções Recentes</h2>
-              <button type="button" className="text-xs text-[var(--primary)] hover:underline" onClick={() => navigate('/executions')}>
-                Ver todas →
+          <div className="oc-ledger cv-auto">
+            <div className="oc-pane-head">
+              <span>EXECUÇÕES RECENTES</span>
+              <button type="button" className="text-[11px] hover:underline cursor-pointer" style={{ color: 'var(--brand)' }} onClick={() => navigate('/executions')}>
+                VER TODAS →
               </button>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] text-sm">
                 <thead>
-                  <tr className="border-b text-left border-[var(--border)]">
-                    <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Status</th>
-                    <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Caso / Script</th>
-                    <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Agente</th>
-                    <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Duração</th>
-                    <th className="px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">Data</th>
+                  <tr className="border-b border-[var(--hair)] text-left bg-[var(--deep)] font-mono text-[11px] uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+                    <th className="px-4 py-2.5">Status</th>
+                    <th className="px-4 py-2.5">Caso / Script</th>
+                    <th className="px-4 py-2.5">Agente</th>
+                    <th className="px-4 py-2.5">Duração</th>
+                    <th className="px-4 py-2.5">Data</th>
                     <th className="px-4 py-2.5 w-10"></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[var(--border)]">
+                <tbody className="divide-y divide-[var(--hair)]">
                   {execs.slice(0, 10).map((exec) => (
                     <tr
                       key={exec.id}
-                      className="cursor-pointer hover:bg-[var(--surface-2)]/60"
+                      className="cursor-pointer hover:bg-[var(--deep)]"
                       onClick={() => navigate(`/executions/${exec.id}`)}
                     >
                       <td className="px-4 py-2.5">
-                        <span className={`${statusBadgeClass(exec.status)} text-xs`}>{statusLabel(exec.status)}</span>
+                        <span className={statusBadgeClass(exec.status)}>{statusLabel(exec.status)}</span>
                       </td>
-                      <td className="px-4 py-2.5 max-w-[220px] truncate text-sm text-[var(--text)]">
+                      <td className="px-4 py-2.5 max-w-[220px] truncate font-mono text-xs sm:text-sm">
                         {exec.tc_title || exec.script_filename || exec.id.slice(0, 8)}
                       </td>
-                      <td className="px-4 py-2.5 text-xs text-[var(--text-muted)]">{exec.agent_name || '—'}</td>
-                      <td className="px-4 py-2.5 font-mono text-xs tabular-nums text-[var(--text)]">{formatDuration(exec.duration_ms)}</td>
-                      <td className="px-4 py-2.5 text-xs text-[var(--text-muted)]">{formatDate(exec.created_at)}</td>
+                      <td className="px-4 py-2.5 font-mono text-xs" style={{ color: 'var(--muted)' }}>{exec.agent_name || '—'}</td>
+                      <td className="px-4 py-2.5 font-mono text-xs tabular-nums">{formatDuration(exec.duration_ms)}</td>
+                      <td className="px-4 py-2.5 font-mono text-xs tabular-nums" style={{ color: 'var(--muted)' }}>{formatDate(exec.created_at)}</td>
                       <td className="px-4 py-2.5">
-                        <ExternalLink className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                        <ExternalLink className="w-3.5 h-3.5" style={{ color: 'var(--muted)' }} />
                       </td>
                     </tr>
                   ))}

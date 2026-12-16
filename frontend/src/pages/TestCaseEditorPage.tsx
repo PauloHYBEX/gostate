@@ -27,6 +27,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useToast } from '../components/Toast';
+import TechnicalDialog from '../components/TechnicalDialog';
 import { testcasesApi, executionsApi, environmentsApi } from '../lib/api';
 import RerunWithBaseModal from '../features/executions/RerunWithBaseModal';
 import CaseValidationPanel from '../features/qa-authoring/CaseValidationPanel';
@@ -67,6 +68,13 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
   const [initialized, setInitialized] = useState(false);
+
+  useEffect(() => {
+    (window as any).__gostateEditorDirty = dirty;
+    return () => {
+      (window as any).__gostateEditorDirty = false;
+    };
+  }, [dirty]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
@@ -408,12 +416,13 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
   return (
     <div className="page-shell-wide flex min-h-full flex-col">
       {/* Studio Top Toolbar */}
-      <div className="editor-header">
+      <div className="editor-header oc-pane p-3 sm:p-4">
         <button type="button" onClick={() => navigate(-1)} className="btn-ghost p-1.5" aria-label="Voltar">
           <ArrowLeft className="w-4 h-4" />
         </button>
 
         <div className="flex-1 min-w-0 basis-full sm:basis-auto">
+          <span className="oc-eyebrow mb-1">Estúdio ADE · Autoria &amp; Diagnóstico</span>
           <h1 className="break-words text-[var(--text)]">{tc?.title || 'Editor de Caso'}</h1>
           <div className="flex items-center gap-2 flex-wrap mt-1">
             <p className="text-xs text-[var(--text-muted)] font-mono tabular-nums">
@@ -648,43 +657,23 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
         defaultTitle={tc?.title}
       />
 
-      {showValidationDrawer && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Auditoria de Qualidade e IA"
-          className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm"
-          onClick={() => setShowValidationDrawer(false)}
-        >
-          <div
-            className="flex h-full w-full max-w-2xl flex-col border-l border-[var(--border)] bg-[var(--surface-1)] shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
-              <div className="flex items-center gap-2">
-                <ShieldCheck className="w-5 h-5 text-[var(--primary)]" />
-                <div>
-                  <h2 className="text-base font-bold text-[var(--text)]">Auditoria de Qualidade & IA</h2>
-                  <p className="text-xs text-[var(--text-muted)]">Verificação determinística + revisão assistida por IA</p>
-                </div>
-              </div>
-              <button type="button" onClick={() => setShowValidationDrawer(false)} className="btn-ghost p-1.5" aria-label="Fechar">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto p-5">
-              <CaseValidationPanel
-                title={tc?.title}
-                url={steps.find((s) => s.type === 'goto' && s.params?.url)?.params?.url || ''}
-                browser={runConfig.browsers?.[0] || 'chromium'}
-                steps={steps}
-                gherkin={guidedDesign?.description ?? tc?.description}
-                onApplyAutoFix={handleApplyAutoFix}
-              />
-            </div>
-          </div>
-        </div>
-      )}
+      <TechnicalDialog
+        open={showValidationDrawer}
+        onClose={() => setShowValidationDrawer(false)}
+        size="lg"
+        eyebrow="Verificação Determinística + IA"
+        title="Auditoria de Qualidade & IA"
+        ariaLabel="Auditoria de Qualidade e IA"
+      >
+        <CaseValidationPanel
+          title={tc?.title}
+          url={steps.find((s) => s.type === 'goto' && s.params?.url)?.params?.url || ''}
+          browser={runConfig.browsers?.[0] || 'chromium'}
+          steps={steps}
+          gherkin={guidedDesign?.description ?? tc?.description}
+          onApplyAutoFix={handleApplyAutoFix}
+        />
+      </TechnicalDialog>
     </div>
   );
 }

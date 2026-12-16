@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <title>goState — Documentação Completa & Manual de Usabilidade (Wave 3)</title>
+  <title>goState — Documentação Completa & Manual de Usabilidade (Wave 4 · Overclock ADE)</title>
   <style>
     @page {
       size: A4;
@@ -14,13 +14,13 @@
       padding: 0;
       background: #ffffff;
       color: #0f172a;
-      font-family: "Plus Jakarta Sans", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+      font-family: "Geist", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
       font-size: 9.8pt;
       line-height: 1.54;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
-    a { color: #1d4ed8; text-decoration: none; }
+    a { color: #b91c1c; text-decoration: none; }
 
     /* Capa Editorial (Página 1 emoldurada sob cabeçalho e rodapé institucionais) */
     .cover {
@@ -28,8 +28,8 @@
       height: 246mm;
       padding: 16mm 15mm 14mm 15mm;
       border-radius: 14px;
-      border: 1px solid rgba(59,130,246,0.35);
-      background: linear-gradient(155deg, #090e1a 0%, #101b36 48%, #1e3a8a 100%);
+      border: 1px solid rgba(239,68,68,0.48);
+      background: linear-gradient(155deg, #000000 0%, #050505 56%, #2b0909 100%);
       color: #f8fafc;
       display: flex;
       flex-direction: column;
@@ -65,18 +65,18 @@
       width: 38px;
       height: 38px;
       border-radius: 10px;
-      background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+      background: linear-gradient(135deg, #ef4444, #dc2626);
       display: flex;
       align-items: center;
       justify-content: center;
       border: 1px solid rgba(255,255,255,0.28);
     }
     .cover-brand-name { font-size: 16pt; font-weight: 700; letter-spacing: -0.02em; color: #ffffff; }
-    .cover-brand-sub { font-size: 8.5pt; color: #93c5fd; text-transform: uppercase; letter-spacing: 0.12em; }
+    .cover-brand-sub { font-size: 8.5pt; color: #fca5a5; text-transform: uppercase; letter-spacing: 0.12em; }
     .cover-badge {
-      background: rgba(37,99,235,0.28);
-      border: 1px solid rgba(147,197,253,0.45);
-      color: #dbeafe;
+      background: rgba(220,38,38,0.28);
+      border: 1px solid rgba(252,165,165,0.5);
+      color: #fee2e2;
       font-size: 8pt;
       font-weight: 700;
       letter-spacing: 0.08em;
@@ -94,7 +94,7 @@
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.14em;
-      color: #93c5fd;
+      color: #fca5a5;
       margin-bottom: 12px;
     }
     .cover-hero h1 {
@@ -107,7 +107,7 @@
     .cover-hero p {
       font-size: 11pt;
       line-height: 1.6;
-      color: #cbd5e1;
+      color: #d4d4d8;
       max-width: 165mm;
       margin: 0;
     }
@@ -118,19 +118,19 @@
       margin-top: 22px;
     }
     .cover-kpi {
-      background: rgba(15, 23, 42, 0.58);
-      border: 1px solid rgba(147, 197, 253, 0.28);
+      background: rgba(5, 5, 5, 0.85);
+      border: 1px solid rgba(239, 68, 68, 0.35);
       border-radius: 10px;
       padding: 12px 12px;
     }
     .cover-kpi .val { font-size: 15.5pt; font-weight: 700; color: #ffffff; }
-    .cover-kpi .lbl { font-size: 8pt; color: #bfdbfe; margin-top: 3px; line-height: 1.3; }
+    .cover-kpi .lbl { font-size: 8pt; color: #fecaca; margin-top: 3px; line-height: 1.3; }
 
     .cover-meta-box {
       position: relative;
       z-index: 2;
-      background: rgba(15, 23, 42, 0.62);
-      border: 1px solid rgba(148,163,184,0.28);
+      background: rgba(5, 5, 5, 0.82);
+      border: 1px solid rgba(239, 68, 68, 0.28);
       border-radius: 10px;
       padding: 14px 16px;
     }
@@ -145,10 +145,10 @@
       font-size: 7.4pt;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      color: #93c5fd;
+      color: #fca5a5;
       margin-bottom: 2px;
     }
-    .cover-meta-item .v { color: #f1f5f9; font-weight: 600; }
+    .cover-meta-item .v { color: #fafafa; font-weight: 600; }
     .cover-footer {
       border-top: 1px solid rgba(148,163,184,0.25);
       padding-top: 10px;
@@ -168,8 +168,8 @@
     .section-title {
       font-size: 14.5pt;
       font-weight: 700;
-      color: #1e3a8a;
-      border-bottom: 2px solid #dbeafe;
+      color: #09090b;
+      border-bottom: 2px solid #dc2626;
       padding-bottom: 5px;
       margin: 0 0 10px 0;
       page-break-after: avoid;
@@ -181,12 +181,12 @@
       width: 34px;
       text-align: center;
       font-weight: 700;
-      color: #1d4ed8;
-      background: #eff6ff !important;
+      color: #b91c1c;
+      background: #fef2f2 !important;
     }
     .toc-sub {
       font-size: 8pt;
-      color: #475569;
+      color: #3f3f46;
       margin-top: 2px;
       line-height: 1.35;
     }
@@ -204,9 +204,9 @@
       display: flex;
       align-items: stretch;
       gap: 12px;
-      background: linear-gradient(90deg, #f8fafc 0%, #eff6ff 100%);
-      border: 1px solid #bfdbfe;
-      border-left: 5px solid #1d4ed8;
+      background: linear-gradient(90deg, #fafafa 0%, #fef2f2 100%);
+      border: 1px solid #fecaca;
+      border-left: 5px solid #dc2626;
       border-radius: 8px;
       padding: 11px 14px;
       margin-bottom: 10px;
@@ -220,7 +220,8 @@
       min-width: 42px;
       padding: 0 8px;
       border-radius: 6px;
-      background: #1d4ed8;
+      background: #000000;
+      border: 1px solid #dc2626;
       color: #ffffff;
       font-size: 15pt;
       font-weight: 700;
@@ -231,7 +232,7 @@
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      color: #1d4ed8;
+      color: #b91c1c;
       margin-bottom: 2px;
     }
     .ch-eyebrow span { color: #475569; font-weight: 600; text-transform: none; letter-spacing: 0; }
@@ -268,13 +269,13 @@
       page-break-after: avoid;
     }
     code {
-      font-family: "JetBrains Mono", Consolas, "Courier New", monospace;
+      font-family: "Geist Mono", "JetBrains Mono", Consolas, "Courier New", monospace;
       font-size: 8.3pt;
-      background: #eff6ff;
-      color: #1e3a8a;
+      background: #f4f4f5;
+      color: #991b1b;
       padding: 1px 5px;
       border-radius: 4px;
-      border: 1px solid #dbeafe;
+      border: 1px solid #fecaca;
     }
 
     /* Tabelas */
@@ -288,36 +289,36 @@
     thead { display: table-header-group; }
     tr { page-break-inside: avoid; }
     th {
-      background: #0f172a;
+      background: #000000;
       color: #ffffff;
       text-align: left;
       padding: 6px 8px;
       font-weight: 600;
       font-size: 8.3pt;
-      border: 1px solid #0f172a;
+      border: 1px solid #1f2937;
     }
     td {
-      border: 1px solid #cbd5e1;
+      border: 1px solid #e4e4e7;
       padding: 6px 8px;
       vertical-align: top;
-      color: #1e293b;
+      color: #09090b;
     }
-    tbody tr:nth-child(even) td { background: #f8fafc; }
+    tbody tr:nth-child(even) td { background: #fafafa; }
     .step-col { width: 40px; text-align: center; }
     .step-num {
       display: inline-block;
       min-width: 22px;
       padding: 1px 6px;
       border-radius: 999px;
-      background: #1d4ed8;
+      background: #dc2626;
       color: #ffffff;
       font-weight: 700;
       font-size: 8pt;
     }
     .mono-col {
-      font-family: "JetBrains Mono", Consolas, monospace;
+      font-family: "Geist Mono", "JetBrains Mono", Consolas, monospace;
       font-size: 8.1pt;
-      color: #1e3a8a;
+      color: #991b1b;
       font-weight: 600;
       width: 24%;
     }
@@ -330,28 +331,28 @@
       page-break-inside: avoid;
       font-size: 8.9pt;
     }
-    .callout.info { background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid #1d4ed8; }
+    .callout.info { background: #fafafa; border: 1px solid #e4e4e7; border-left: 4px solid #dc2626; }
     .callout.tip { background: #ecfdf5; border: 1px solid #a7f3d0; border-left: 4px solid #059669; }
     .callout.warn { background: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #d97706; }
-    .callout-head { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; color: #0f172a; }
+    .callout-head { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; color: #09090b; }
     .callout-badge {
       font-size: 7pt;
       font-weight: 700;
       letter-spacing: 0.06em;
       padding: 1px 6px;
       border-radius: 4px;
-      background: #0f172a;
+      background: #000000;
       color: #ffffff;
     }
-    .callout p { margin: 2px 0; color: #1e293b; }
+    .callout p { margin: 2px 0; color: #18181b; }
 
     /* Figuras e Storyboards */
     .figure {
       margin: 10px 0 13px 0;
-      border: 1px solid #cbd5e1;
+      border: 1px solid #d4d4d8;
       border-radius: 8px;
       overflow: hidden;
-      background: #0f172a;
+      background: #000000;
       page-break-inside: avoid;
     }
     .figure img {
@@ -360,7 +361,7 @@
       height: auto;
       max-height: 112mm;
       object-fit: contain;
-      background: #0b1220;
+      background: #000000;
     }
     .figure.compact img {
       max-height: 66mm;
@@ -384,9 +385,9 @@
 
     .storyboard-box {
       margin: 10px 0 14px 0;
-      border: 1px solid #bfdbfe;
+      border: 1px solid #e4e4e7;
       border-radius: 8px;
-      background: #f8fafc;
+      background: #fafafa;
       padding: 9px 10px;
       page-break-inside: avoid;
     }
@@ -396,10 +397,11 @@
       gap: 8px;
       margin-bottom: 8px;
       font-size: 8.9pt;
-      color: #0f172a;
+      color: #09090b;
     }
     .sb-pill {
-      background: #1d4ed8;
+      background: #000000;
+      border: 1px solid #dc2626;
       color: #ffffff;
       font-size: 7pt;
       font-weight: 700;
@@ -421,7 +423,7 @@
       position: relative;
     }
     .sb-step {
-      background: #1e3a8a;
+      background: #000000;
       color: #ffffff;
       font-size: 7.4pt;
       font-weight: 700;
@@ -464,8 +466,8 @@
           <svg width="22" height="22" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
             <rect x="10" y="10" width="44" height="44" rx="12" stroke="#ffffff" stroke-width="5"/>
             <rect x="20" y="21" width="24" height="6" rx="3" fill="#ffffff"/>
-            <rect x="20" y="30" width="18" height="6" rx="3" fill="#dbeafe"/>
-            <rect x="20" y="39" width="12" height="6" rx="3" fill="#93c5fd"/>
+            <rect x="20" y="30" width="18" height="6" rx="3" fill="#fca5a5"/>
+            <rect x="20" y="39" width="12" height="6" rx="3" fill="#fecaca"/>
           </svg>
         </div>
         <div>
@@ -473,7 +475,7 @@
           <div class="cover-brand-sub">QA Automation · Live Video · Ephemeral Engine</div>
         </div>
       </div>
-      <div class="cover-badge">Documentação Oficial · Wave 3</div>
+      <div class="cover-badge">Documentação Oficial · Wave 4 · Overclock ADE</div>
     </div>
 
     <div class="cover-hero">
@@ -495,9 +497,9 @@
       <div class="cover-meta-grid">
         <div class="cover-meta-item"><span class="k">Escopo Validado</span><span class="v">Portal :5173 · Admin :4001 · API :4000 · Agent</span></div>
         <div class="cover-meta-item"><span class="k">Orquestração</span><span class="v">Kiri Compose + Docker Engine API + Playwright</span></div>
-        <div class="cover-meta-item"><span class="k">Design System</span><span class="v">Cobalt Dark &amp; Light · Contraste WCAG AA</span></div>
-        <div class="cover-meta-item"><span class="k">Suíte Automatizada</span><span class="v">26/26 testes aprovados (19 Backend + 7 Agent)</span></div>
-        <div class="cover-meta-item"><span class="k">Auditoria Visual</span><span class="v">40 Capturas Reais + 4 GIFs / Storyboards</span></div>
+        <div class="cover-meta-item"><span class="k">Design System</span><span class="v">Overclock ADE (Obsidian #000000 &amp; Swiss Light #fafafa) · WCAG AA</span></div>
+        <div class="cover-meta-item"><span class="k">Suíte Automatizada</span><span class="v">27/27 testes aprovados (20 Backend + 7 Agent)</span></div>
+        <div class="cover-meta-item"><span class="k">Auditoria Visual</span><span class="v">42 Capturas Reais + 4 GIFs / 16 Storyboards</span></div>
         <div class="cover-meta-item"><span class="k">Data da Compilação</span><span class="v">2026-12-16</span></div>
       </div>
     </div>
@@ -576,8 +578,8 @@
         <td>Todos os perfis (Arquitetura, QA, DevOps e Gestão)</td>
       </tr><tr>
         <td class="toc-num">02</td>
-        <td><strong><a href="#cap-02">Acesso Seguro, Barra Pulse em Tempo Real e Busca Global (Ctrl+K)</a></strong><div class="toc-sub">Autenticar-se com segurança, compreender os indicadores permanentes do cabeçalho e saltar para qualquer recurso do sistema em menos de 2 segundos.</div></td>
-        <td class="toc-route"><code>/login · Barra Global · Paleta Ctrl+K</code></td>
+        <td><strong><a href="#cap-02">Acesso Seguro (T0), Workspace Tabs (Alt+1..8), Rail Zen (Ctrl+B) e Busca (Ctrl+K)</a></strong><div class="toc-sub">Autenticar-se no palco T0 com Starfield, navegar por abas persistidas (Alt+1..8), recolher o rail até o Modo Zen (Ctrl+B) e localizar qualquer recurso com Ctrl+K.</div></td>
+        <td class="toc-route"><code>/login · Barra 2-Strips OS · Workspace Tabs · Paleta Ctrl+K</code></td>
         <td>Usuário Leigo, QA Funcional, SDET e Administrador</td>
       </tr><tr>
         <td class="toc-num">03</td>
@@ -606,13 +608,13 @@
         <td>Analista de QA Funcional e Engenheiro SDET</td>
       </tr><tr>
         <td class="toc-num">08</td>
-        <td><strong><a href="#cap-08">Fluxo Visual Espacial (Orange Data Mining) e Modo Passos &amp; Código</a></strong><div class="toc-sub">Visualizar a topologia de passos em nós conectados com alertas inline (inspirado no Orange Data Mining) e alternar livremente para edição estruturada e scripts.</div></td>
+        <td><strong><a href="#cap-08">Estúdio ADE (T2): Fluxo Visual Opaco (Orange-style), Passos &amp; Código e IDE /scripts</a></strong><div class="toc-sub">Desenhar topologias em nós ReactFlow opacos (--deep), aproveitar auto-compactação do rail (&lt;1536px) e operar a IDE de 3 colunas em /scripts.</div></td>
         <td class="toc-route"><code>/editor (Fluxo Visual · Passos &amp; Código) · /scripts</code></td>
         <td>Analista de QA e Engenheiro SDET</td>
       </tr><tr>
         <td class="toc-num">09</td>
-        <td><strong><a href="#cap-09">Execuções ao Vivo, Lotes Paralelos e Parecer de Homologação Humana</a></strong><div class="toc-sub">Disparar lotes paralelos (1x–10x), filtrar execuções com economia de consulta, analisar métricas de API em ms e registrar aprovação humana formal.</div></td>
-        <td class="toc-route"><code>/executions · /executions/:execId</code></td>
+        <td><strong><a href="#cap-09">Execuções ao Vivo, Multi-Watch 2×2, Lotes Paralelos e Homologação Humana</a></strong><div class="toc-sub">Monitorar até 4 streams simultâneos no Multi-Watch 2×2, disparar lotes paralelos (1x–10x), inspecionar o palco CRT #050505 e registrar parecer humano.</div></td>
+        <td class="toc-route"><code>/executions (Lista Hairline ⇄ Multi-Watch 2×2) · /executions/:execId</code></td>
         <td>QA Funcional, SDET e Homologador</td>
       </tr><tr>
         <td class="toc-num">10</td>
@@ -646,18 +648,18 @@
         <td>Líder de QA, Administrador e Auditoria</td>
       </tr><tr>
         <td class="toc-num">16</td>
-        <td><strong><a href="#cap-16">Console Administrativo Completo: Frota, Containers Kiri, Load Balancing e IA Configurável</a></strong><div class="toc-sub">Operar todo o ciclo de vida de infraestrutura Kiri/Docker, balanceamento entre agentes, limites de tráfego, provedores de IA e governança global pelo painel separado :4001.</div></td>
+        <td><strong><a href="#cap-16">Torre Admin (GOSTATE // TORRE _): Topbar Horizontal, Matrix Meters e IA Configurável</a></strong><div class="toc-sub">Operar frota, containers Kiri/Docker, usuários, load balancing, rate limits e provedores de IA na topologia T5 com barra horizontal e matrix meters.</div></td>
         <td class="toc-route"><code>http://localhost:4001 (/dashboard · /agents · /users · /containers · /artifacts · /logs · /api-tokens)</code></td>
         <td>Administrador, SRE e DevOps</td>
       </tr><tr>
         <td class="toc-num">17</td>
-        <td><strong><a href="#cap-17">Responsividade (Desktop 1920px, Laptop 1366px e Mobile 360px), WCAG AA e Hardening</a></strong><div class="toc-sub">Comprovar ausência total de quebras visuais, sobreposições de rótulos ou overflow horizontal em celulares e desktops, aliada às proteções de segurança da aplicação.</div></td>
-        <td class="toc-route"><code>Portal (:5173) &amp; Admin (:4001) em 3 Viewports</code></td>
+        <td><strong><a href="#cap-17">Responsividade (5 Viewports: 1920px a 360px), WCAG AA e Hardening</a></strong><div class="toc-sub">Comprovar ausência total de quebras visuais ou overflow horizontal nos 5 viewports (1920×1080, 1366×768, 1024×768, 768×1024, 360×800) nos temas Obsidian Dark e Swiss Light.</div></td>
+        <td class="toc-route"><code>Portal (:5173) &amp; Torre Admin (:4001) em 5 Viewports · Dark &amp; Light</code></td>
         <td>QA de Interface, Segurança e Usuários Móveis</td>
       </tr><tr>
         <td class="toc-num">18</td>
-        <td><strong><a href="#cap-18">Benchmarks Reais de Stress/Carga (Wave 3), Referência de Endpoints e Troubleshooting</a></strong><div class="toc-sub">Apresentar os números reais obtidos sob carga em Kiri Compose, consolidar os contratos REST/Socket.IO e orientar diagnósticos rápidos.</div></td>
-        <td class="toc-route"><code>scripts/stress-load-suite.mjs · /api/*</code></td>
+        <td><strong><a href="#cap-18">Benchmarks de Stress/Carga, Validação Wave 4, Endpoints e Troubleshooting</a></strong><div class="toc-sub">Apresentar os números reais obtidos sob carga em Kiri Compose, consolidar os contratos REST/Socket.IO (incluindo cap FIFO=4 do Multi-Watch) e orientar diagnósticos.</div></td>
+        <td class="toc-route"><code>scripts/stress-load-suite.mjs · /api/* · Socket.IO exec:watch/unwatch</code></td>
         <td>Engenheiro SDET, DevOps, SRE e Arquitetura</td>
       </tr></tbody>
     </table>
@@ -674,13 +676,13 @@
           </div>
         </div>
         <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Compreender como os quatro serviços orquestrados cooperam em tempo real para eliminar gargalos de automação, falhas intermitentes e polling desnecessário.</div>
-        <p class="lead-para">O goState foi projetado como uma plataforma única de engenharia de qualidade que atende simultaneamente quem nunca programou um teste automatizado e equipes avançadas de SDET e DevOps. Em vez de fragmentar evidências em pastas locais, pipelines externos e planilhas manuais, o sistema unifica autoria guiada, execução paralela, streaming ao vivo de containers efêmeros e governança administrativa em uma única topologia orientada a eventos.</p><p class="lead-para">A camada visual segue o sistema de design Cobalt (modos Escuro e Claro com contraste WCAG AA), sem uso de tons roxos/violetas, priorizando hierarquia tipográfica clara (Plus Jakarta Sans para leitura e JetBrains Mono para métricas tabulares e seletores) e zero emojis decorativos no lugar de ícones vetoriais profissionais.</p>
+        <p class="lead-para">O goState foi projetado como uma plataforma única de engenharia de qualidade que atende simultaneamente quem nunca programou um teste automatizado e equipes avançadas de SDET e DevOps. Em vez de fragmentar evidências em pastas locais, pipelines externos e planilhas manuais, o sistema unifica autoria guiada, execução paralela, streaming ao vivo de containers efêmeros e governança administrativa em uma única topologia orientada a eventos.</p><p class="lead-para">A camada visual segue o sistema de design Overclock ADE Cockpit: modos Obsidian Dark (#000000 / #050505) e Swiss Technical Light (#fafafa) com contraste WCAG AA, acentos Signal Crimson (#ef4444 / #dc2626 / #b91c1c), zero classes roxo/violeta/índigo, tipografia técnica Geist + Geist Mono e 6 topologias dedicadas (T0 Hero Auth, T1 Cockpit OS, T2 Estúdio ADE, T3 Broadcast CRT + Multi-Watch 2×2, T4 Mosaic/Ledger e T5 Torre Admin :4001).</p>
         <div class="table-wrap">
             <h3 class="sub-heading">Mapa dos 4 Serviços Orquestrados</h3>
             <table>
               <thead><tr><th>Serviço</th><th>Porta / Canal</th><th>Stack Tecnológica</th><th>Responsabilidade Operacional</th></tr></thead>
               <tbody>
-                <tr><td>Backend API &amp; Gateway</td><td class="mono-col">:4000 (HTTP + WS)</td><td>Node.js 22, Express, TypeScript, SQLite (WAL + mmap), Socket.IO</td><td>Persistência relacional v26, compilador determinístico, balanceamento de carga, Engine API Kiri/Docker via /var/run/docker.sock, Hub Essence e motor de autoria/IA.</td></tr><tr><td>Portal Principal</td><td class="mono-col">:5173 (Nginx SPA)</td><td>React 18, Vite, TanStack Query, Tailwind CSS, Recharts, React Flow</td><td>Workspace diário de QA: Dashboard real-time, Construtor Guiado, Rotinas Essence 1-clique, Inspetor DOM, Canvas Visual, Execução Efêmera c/ .webm e CI/CD.</td></tr><tr><td>Console Administrativo</td><td class="mono-col">:4001 (Nginx SPA)</td><td>React 18, Vite, TanStack Query, Nginx Hardened</td><td>Separação administrativa para gestão de usuários, frota de agentes, builder seguro de imagens Kiri/Docker, rate limits, load balancing e provedor de IA.</td></tr><tr><td>Agente Executor Playwright</td><td class="mono-col">Socket.IO + HTTP</td><td>Node.js, Playwright Chromium, Semáforo Concorrente</td><td>Execução multi-slot (AGENT_MAX_CONCURRENT) ou efêmera one-shot (AGENT_EPHEMERAL_ONCE), inspetor DOM remoto, stream JPEG 350ms e upload de vídeo .webm.</td></tr>
+                <tr><td>Backend API &amp; Gateway</td><td class="mono-col">:4000 (HTTP + WS)</td><td>Node.js 22, Express, TypeScript, SQLite (WAL + mmap), Socket.IO</td><td>Persistência relacional v26, compilador determinístico, balanceamento de carga, Engine API Kiri/Docker via /var/run/docker.sock, Hub Essence e motor de autoria/IA.</td></tr><tr><td>Portal Principal</td><td class="mono-col">:5173 (Nginx SPA)</td><td>React 18, Vite, TanStack Query, Tailwind CSS, Recharts, React Flow</td><td>Cockpit ADE (T0–T4): Workspace Tabs (Alt+1..8), Rail Zen (Ctrl+B), Construtor Guiado, Canvas Opaco --deep, Multi-Watch 2×2, Broadcast CRT .webm e Hub Essence.</td></tr><tr><td>Console Administrativo (Torre)</td><td class="mono-col">:4001 (Nginx SPA)</td><td>React 18, Vite, TanStack Query, Nginx Hardened</td><td>Topologia T5 (GOSTATE // TORRE _) com barra superior horizontal &gt;=1024px, matrix meters (.oc-meter), gestão de usuários, frota, builder Kiri/Docker, rate limits e IA.</td></tr><tr><td>Agente Executor Playwright</td><td class="mono-col">Socket.IO + HTTP</td><td>Node.js, Playwright Chromium, Semáforo Concorrente</td><td>Execução multi-slot (AGENT_MAX_CONCURRENT) ou efêmera one-shot (AGENT_EPHEMERAL_ONCE), inspetor DOM remoto, stream JPEG 350ms e upload de vídeo .webm.</td></tr>
               </tbody>
             </table>
           </div>
@@ -698,18 +700,18 @@
           <div class="ch-num">02</div>
           <div class="ch-meta">
             <div class="ch-eyebrow">Rotina de Entrada &amp; Navegação · <span>Usuário Leigo, QA Funcional, SDET e Administrador</span></div>
-            <h2>Acesso Seguro, Barra Pulse em Tempo Real e Busca Global (Ctrl+K)</h2>
-            <div class="ch-route">Rota / Serviço: <code>/login · Barra Global · Paleta Ctrl+K</code></div>
+            <h2>Acesso Seguro (T0), Workspace Tabs (Alt+1..8), Rail Zen (Ctrl+B) e Busca (Ctrl+K)</h2>
+            <div class="ch-route">Rota / Serviço: <code>/login · Barra 2-Strips OS · Workspace Tabs · Paleta Ctrl+K</code></div>
           </div>
         </div>
-        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Autenticar-se com segurança, compreender os indicadores permanentes do cabeçalho e saltar para qualquer recurso do sistema em menos de 2 segundos.</div>
-        <p class="lead-para">Logo ao acessar o Portal goState na porta 5173, o usuário encontra uma tela de autenticação limpa com validação imediata de credenciais via JWT (JSON Web Token) e proteção contra força bruta na API (limite estrito de tentativas por janela de tempo). Uma vez autenticado, todo o workspace carrega apenas os dados da rota visível, evitando consultas pesadas ao banco SQLite durante a navegação.</p><p class="lead-para">Independentemente da tela em que você esteja, a barra superior fixa funciona como um painel de controle rápido: mostra o projeto atualmente selecionado, quantas execuções estão rodando ao vivo naquele instante, a ocupação de slots paralelos da frota de agentes, o botão de busca global (Ctrl+K / Cmd+K), o seletor instantâneo de tema Claro/Escuro e o atalho direto para o Console Administrativo (visível para perfis admin).</p>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Autenticar-se no palco T0 com Starfield, navegar por abas persistidas (Alt+1..8), recolher o rail até o Modo Zen (Ctrl+B) e localizar qualquer recurso com Ctrl+K.</div>
+        <p class="lead-para">Ao acessar o Portal goState na porta 5173, a tela T0 exibe um palco dividido com Starfield animado (pausado automaticamente fora de foco ou em prefers-reduced-motion), rotador de métricas em âmbar, pílula ao vivo de /api/health e cartão terminal de autenticação com proteção estrita contra força bruta via JWT.</p><p class="lead-para">Uma vez autenticado, a barra superior em 2 faixas (34px de Workspace Tabs + 40px de barra operacional) oferece até 8 abas fecháveis persistidas por usuário (Alt+1..8, mantendo /dashboard fixo e proteção contra perda de alterações via window.__gostateEditorDirty), além do seletor de projeto (?projectId=), contadores /api/pulse (AO VIVO e SLOTS), paleta Ctrl+K em &lt;dialog&gt; nativo, alternância de tema Obsidian/Swiss, atalho direto para a Torre Admin (:4001) e controle do Rail Lateral via Ctrl+B (188px → 52px → 0px Modo Zen mantendo Projeto e Sair sempre visíveis).</p>
         <div class="table-wrap">
-            <h3 class="sub-heading">Rotina Passo a Passo: Login e Navegação Instantânea</h3>
+            <h3 class="sub-heading">Rotina Passo a Passo: Login, Workspace Tabs e Rail Zen</h3>
             <table>
               <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
               <tbody>
-                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Página /login</td><td>Informe e-mail (ex.: admin@gostate.dev) e senha no formulário.</td><td>Campos validados e envio protegido sem expor credenciais na URL.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Botão Entrar</td><td>Clique no botão primário azul Cobalt ou pressione Enter.</td><td>Redirecionamento automático para /dashboard com sessão persistida.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Barra Superior (Esquerda)</td><td>Use o seletor de Projeto para filtrar para &quot;Essence QA&quot; ou &quot;Todos os projetos&quot;.</td><td>Listagens e atalhos contextuais se ajustam ao projeto ativo.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Barra Superior (Centro-Dir.)</td><td>Observe os indicadores &quot;X ao vivo&quot; e &quot;Y/Z slots&quot; alimentados por /api/pulse.</td><td>Visibilidade contínua da capacidade livre antes de disparar lotes.</td></tr><tr><td class="step-col"><span class="step-num">5</span></td><td class="mono-col">Teclas Ctrl+K (ou botão Buscar...)</td><td>Digite qualquer termo (ex.: &quot;2127&quot;, &quot;pedidos&quot; ou &quot;containers&quot;).</td><td>A Paleta de Comandos consulta GET /api/search e lista atalhos navegáveis por teclado.</td></tr><tr><td class="step-col"><span class="step-num">6</span></td><td class="mono-col">Ícone Sol/Lua na Barra Superior</td><td>Clique para alternar entre Tema Escuro (padrão operacional) e Tema Claro.</td><td>Toda a interface adapta tokens Cobalt instantaneamente preservando contraste WCAG AA.</td></tr>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Página /login (T0)</td><td>Informe e-mail (ex.: admin@gostate.dev) e senha no cartão terminal.</td><td>Campos validados e envio protegido sem expor credenciais na URL.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Botão Entrar</td><td>Clique no botão primário Signal Crimson (#dc2626) ou pressione Enter.</td><td>Redirecionamento automático para /dashboard com sessão persistida.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Faixa Superior (Workspace Tabs) · Alt+1..8</td><td>Navegue entre rotas e alterne abas pelo teclado (Alt+1..8) ou feche abas secundárias.</td><td>Abas mantêm contexto rápido entre Dashboard, QA Hub, Execuções e Estúdio ADE.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Atalho Ctrl+B (Rail Lateral)</td><td>Pressione Ctrl+B para ciclar entre expandido (188px), compacto (52px) e Zen (0px).</td><td>Área útil maximizada preservando Seletor de Projeto e botão Sair na barra superior.</td></tr><tr><td class="step-col"><span class="step-num">5</span></td><td class="mono-col">Teclas Ctrl+K (ou botão Buscar...)</td><td>Digite qualquer termo (ex.: &quot;2127&quot;, &quot;pedidos&quot; ou &quot;containers&quot;).</td><td>A Paleta &lt;TechnicalDialog&gt; consulta GET /api/search com navegação por teclado.</td></tr><tr><td class="step-col"><span class="step-num">6</span></td><td class="mono-col">Ícone Sol/Lua na Barra Superior</td><td>Clique para alternar entre Obsidian Dark (#000000) e Swiss Technical Light (#fafafa).</td><td>Toda a interface adapta tokens Overclock ADE preservando contraste WCAG AA.</td></tr>
               </tbody>
             </table>
           </div>
@@ -718,12 +720,15 @@
     <p>Não é necessário decorar em qual menu fica cada funcionalidade. Pressione Ctrl+K (ou Cmd+K no Mac), digite &quot;IA&quot;, &quot;Efêmero&quot;, &quot;Pipelines&quot; ou o código de um chamado/pedido (como &quot;2127&quot;) e pressione Enter para navegar diretamente.</p>
   </div>
         <figure class="figure full">
-      <img src="assets/png/01-login-portal.png" alt="Figura 2.1 — Tela inicial de autenticação (/login) com proteção contra brute-force e identidade Cobalt." />
-      <figcaption class="cap">Figura 2.1 — Tela inicial de autenticação (/login) com proteção contra brute-force e identidade Cobalt.</figcaption>
-    </figure><figure class="figure full">
-      <img src="assets/png/04-command-palette-ctrlk.png" alt="Figura 2.2 — Paleta de Comandos (Ctrl+K) filtrando specs do acervo Essence QA e rotas em tempo real via GET /api/search." />
-      <figcaption class="cap">Figura 2.2 — Paleta de Comandos (Ctrl+K) filtrando specs do acervo Essence QA e rotas em tempo real via GET /api/search.</figcaption>
-    </figure>
+      <img src="assets/png/01-login-portal.png" alt="Figura 2.1 — Palco de autenticação T0 (/login) com Starfield animado, status da API e identidade Overclock ADE." />
+      <figcaption class="cap">Figura 2.1 — Palco de autenticação T0 (/login) com Starfield animado, status da API e identidade Overclock ADE.</figcaption>
+    </figure><div class="pair-grid"><figure class="figure compact">
+          <img src="assets/png/04-command-palette-ctrlk.png" alt="Figura 2.2a — Paleta Ctrl+K em &lt;TechnicalDialog&gt; filtrando specs via GET /api/search." />
+          <figcaption class="cap">Figura 2.2a — Paleta Ctrl+K em &lt;TechnicalDialog&gt; filtrando specs via GET /api/search.</figcaption>
+        </figure><figure class="figure compact">
+          <img src="assets/png/04b-workspace-tabs-rail-zen.png" alt="Figura 2.2b — Workspace Tabs (Alt+1..8) com Rail compacto/Zen via Ctrl+B." />
+          <figcaption class="cap">Figura 2.2b — Workspace Tabs (Alt+1..8) com Rail compacto/Zen via Ctrl+B.</figcaption>
+        </figure></div>
       </section>
 <section class="chapter" id="cap-03">
         <div class="chapter-banner">
@@ -741,7 +746,7 @@
             <table>
               <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
               <tbody>
-                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Menu Lateral → Dashboard</td><td>Analise o cartão &quot;Taxa de Aprovação&quot; e o gráfico de barras de 7 dias.</td><td>Identificação imediata de quedas de qualidade ou picos de latência.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Botão Tema Claro / Escuro</td><td>Alterne entre Dark Mode e Light Mode conforme preferência.</td><td>Ambos os modos mantêm contraste WCAG AA e hierarquia Cobalt limpa.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Menu Lateral → Projetos</td><td>Clique em &quot;+ Novo Projeto&quot; e informe nome (ex.: &quot;Portal Cliente&quot;) e descrição.</td><td>Projeto criado via POST /api/projects e disponível no seletor global.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Cartão do Projeto → Abrir</td><td>Acesse /projects/:projectId para visualizar métricas, suítes e execuções recentes.</td><td>Visão consolidada do projeto com acesso direto às suas coleções e planos.</td></tr>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Menu Lateral → Dashboard</td><td>Analise o cartão &quot;Taxa de Aprovação&quot; e o gráfico de barras de 7 dias.</td><td>Identificação imediata de quedas de qualidade ou picos de latência.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Botão Tema Claro / Escuro</td><td>Alterne entre Obsidian Dark (#000000) e Swiss Technical Light (#fafafa).</td><td>Ambos os modos mantêm contraste WCAG AA, faixas hairline 1px (.oc-ribbon) e tipografia Geist Mono.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Menu Lateral → Projetos</td><td>Clique em &quot;+ Novo Projeto&quot; e informe nome (ex.: &quot;Portal Cliente&quot;) e descrição.</td><td>Projeto criado via POST /api/projects e disponível no seletor global.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Cartão do Projeto → Abrir</td><td>Acesse /projects/:projectId para visualizar métricas, suítes e execuções recentes.</td><td>Visão consolidada do projeto com acesso direto às suas coleções e planos.</td></tr>
               </tbody>
             </table>
           </div>
@@ -750,11 +755,11 @@
     <p>Quando você está fora do Dashboard, os gráficos pesados de 7 dias não ficam sendo recarregados em segundo plano, reduzindo drasticamente leituras desnecessárias no banco SQLite.</p>
   </div>
         <div class="pair-grid"><figure class="figure compact">
-          <img src="assets/png/02-dashboard-dark.png" alt="Figura 3.1a — Dashboard Operacional no Tema Escuro (Cobalt Dark)." />
-          <figcaption class="cap">Figura 3.1a — Dashboard Operacional no Tema Escuro (Cobalt Dark).</figcaption>
+          <img src="assets/png/02-dashboard-dark.png" alt="Figura 3.1a — Dashboard Operacional (T1) em Obsidian Dark (#000000)." />
+          <figcaption class="cap">Figura 3.1a — Dashboard Operacional (T1) em Obsidian Dark (#000000).</figcaption>
         </figure><figure class="figure compact">
-          <img src="assets/png/03-dashboard-light.png" alt="Figura 3.1b — Dashboard Operacional no Tema Claro (Cobalt Light)." />
-          <figcaption class="cap">Figura 3.1b — Dashboard Operacional no Tema Claro (Cobalt Light).</figcaption>
+          <img src="assets/png/03-dashboard-light.png" alt="Figura 3.1b — Dashboard Operacional (T1) em Swiss Technical Light (#fafafa)." />
+          <figcaption class="cap">Figura 3.1b — Dashboard Operacional (T1) em Swiss Technical Light (#fafafa).</figcaption>
         </figure></div><div class="pair-grid"><figure class="figure compact">
           <img src="assets/png/05-projects-list.png" alt="Figura 3.2a — Catálogo de Projetos (/projects) com visão resumida de suítes e saúde." />
           <figcaption class="cap">Figura 3.2a — Catálogo de Projetos (/projects) com visão resumida de suítes e saúde.</figcaption>
@@ -837,7 +842,7 @@
           </div>
         </div>
         <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Gerar instantaneamente novos casos de teste completos (passos Playwright, especificação Gherkin e automation_base) a partir das rotinas já mapeadas do ecossistema Essence.</div>
-        <p class="lead-para">Equipes de QA perdem horas recriando fluxos recorrentes (login, criação de pedidos, totalizadores do dashboard, encaminhamento de entrega, chamados financeiros e checagem responsiva). Para resolver isso, a Wave 3 integrou um catálogo vivo de Rotinas Essence QA acessado via GET /api/qa-authoring/essence-routines e materializado via POST /api/qa-authoring/from-essence-routine.</p><p class="lead-para">Cada rotina já traz a contagem de specs correlatas sincronizadas no QA Hub, tags de negócio, pontos de verificação (checkpoints), critérios Gherkin em português, sequência completa de passos e uma automation_base editável pronta para rodar contra a aplicação ou fixture.</p>
+        <p class="lead-para">Equipes de QA perdem horas recriando fluxos recorrentes (login, criação de pedidos, totalizadores do dashboard, encaminhamento de entrega, chamados financeiros e checagem responsiva). Para resolver isso, o goState integra um catálogo vivo de Rotinas Essence QA acessado via GET /api/qa-authoring/essence-routines e materializado via POST /api/qa-authoring/from-essence-routine.</p><p class="lead-para">Cada rotina já traz a contagem de specs correlatas sincronizadas no QA Hub, tags de negócio, pontos de verificação (checkpoints), critérios Gherkin em português, sequência completa de passos e uma automation_base editável pronta para rodar contra a aplicação ou fixture.</p>
         <div class="table-wrap">
             <h3 class="sub-heading">Rotina Passo a Passo: Gerando um Teste Completo a partir de uma Rotina Essence</h3>
             <table>
@@ -912,12 +917,12 @@
           <div class="ch-num">08</div>
           <div class="ch-meta">
             <div class="ch-eyebrow">Orquestração Visual &amp; Código · <span>Analista de QA e Engenheiro SDET</span></div>
-            <h2>Fluxo Visual Espacial (Orange Data Mining) e Modo Passos &amp; Código</h2>
+            <h2>Estúdio ADE (T2): Fluxo Visual Opaco (Orange-style), Passos &amp; Código e IDE /scripts</h2>
             <div class="ch-route">Rota / Serviço: <code>/editor (Fluxo Visual · Passos &amp; Código) · /scripts</code></div>
           </div>
         </div>
-        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Visualizar a topologia de passos em nós conectados com alertas inline (inspirado no Orange Data Mining) e alternar livremente para edição estruturada e scripts.</div>
-        <p class="lead-para">Inspirado na clareza espacial do Orange Data Mining, o modo &quot;Fluxo Visual&quot; substitui listas extensas por um grafo interativo de nós conectados da esquerda para a direita. À esquerda, uma paleta compacta categorizada (Navegação, Interação, Validação, API &amp; Dados, Controle de Fluxo) permite arrastar ou adicionar novos blocos; cada nó no canvas exibe badges inline indicando prontidão ou alertas (como seletor ausente ou frágil); e à direita um inspetor acoplado sincroniza imediatamente os parâmetros do nó selecionado.</p><p class="lead-para">Já o modo &quot;Passos &amp; Código&quot; e a biblioteca global &quot;/scripts&quot; atendem o engenheiro SDET que deseja editar sequências ordenadas, revisar Gherkin, inspecionar o código Playwright compilado ou gerenciar scripts reutilizáveis com versionamento claro.</p>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Desenhar topologias em nós ReactFlow opacos (--deep), aproveitar auto-compactação do rail (&lt;1536px) e operar a IDE de 3 colunas em /scripts.</div>
+        <p class="lead-para">Na topologia T2 (Estúdio ADE), o editor recolhe automaticamente o rail lateral para 52px em notebooks (&lt; 1536px) maximizando o espaço de trabalho com painéis numerados ([01] Widgets | [02] Canvas | [03] Inspetor). Os nós ReactFlow utilizam fundo opaco --deep (#050505 no escuro / #f4f4f5 no claro) sobre grade hairline var(--hair), badges inline de validação e zero sobreposição visual.</p><p class="lead-para">Já o modo &quot;Passos &amp; Código&quot; e a biblioteca &quot;/scripts&quot; — agora estruturada como IDE 3 colunas ([01] Explorador | [02] Editor Mono | [03] Recorder &amp; Diagnóstico) com modais nativos &lt;TechnicalDialog&gt; — atendem o SDET que deseja revisar Gherkin, código Playwright ou gravar scripts reutilizáveis.</p>
         <div class="table-wrap">
             <h3 class="sub-heading">Rotina Passo a Passo: Edição no Canvas Visual e Modo Passos &amp; Código</h3>
             <table>
@@ -947,18 +952,18 @@
           <div class="ch-num">09</div>
           <div class="ch-meta">
             <div class="ch-eyebrow">Execução Concorrente &amp; Triagem · <span>QA Funcional, SDET e Homologador</span></div>
-            <h2>Execuções ao Vivo, Lotes Paralelos e Parecer de Homologação Humana</h2>
-            <div class="ch-route">Rota / Serviço: <code>/executions · /executions/:execId</code></div>
+            <h2>Execuções ao Vivo, Multi-Watch 2×2, Lotes Paralelos e Homologação Humana</h2>
+            <div class="ch-route">Rota / Serviço: <code>/executions (Lista Hairline ⇄ Multi-Watch 2×2) · /executions/:execId</code></div>
           </div>
         </div>
-        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Disparar lotes paralelos (1x–10x), filtrar execuções com economia de consulta, analisar métricas de API em ms e registrar aprovação humana formal.</div>
-        <p class="lead-para">A central de Execuções &amp; Lotes Paralelos (/executions) consolida execuções individuais, lotes acionados por planos de teste e execuções efêmeras. Com um clique em &quot;Execução em Lote (Paralela)&quot;, o usuário escolhe múltiplos casos ou suítes e define o nível de paralelismo (1x até 10x), distribuído dinamicamente pelo balanceador do backend entre os agentes disponíveis.</p><p class="lead-para">Ao abrir uma execução específica (/executions/:execId), a interface apresenta: taxa de sucesso por passo, duração total, cartão de Parecer de Homologação Humana (onde o QA ou homologador registra parecer Aprovado/Reprovado/Ressalva com justificativa técnica e comentários), abas dedicadas sob demanda para Timeline de Passos, Métricas de API (latência exata em ms e status HTTP), Console Logs (carregados somente quando a aba é clicada), Evidências e Código &amp; Base.</p>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Monitorar até 4 streams simultâneos no Multi-Watch 2×2, disparar lotes paralelos (1x–10x), inspecionar o palco CRT #050505 e registrar parecer humano.</div>
+        <p class="lead-para">A central de Execuções (/executions) introduz na Wave 4 o alternador &quot;Lista Hairline ⇄ Multi-Watch 2×2&quot;. Ao ativar o Multi-Watch 2×2, até 4 execuções ativas ou fixadas (via botão Pin independente da comparação) transmitem quadros simultaneamente em uma grade 2×2, utilizando exec:watch ({ includeScript: false }), limite FIFO de 4 salas no gateway Socket.IO, limpeza automática via exec:unwatch ao ocultar/sair da aba e coalescing via requestAnimationFrame.</p><p class="lead-para">Ao abrir uma execução específica (/executions/:execId), a topologia T3 apresenta o palco Broadcast CRT opaco (#050505 em proporção 58fr / 42fr) com badge ● REC .WEBM, cartão de Parecer de Homologação Humana, comparação em &lt;TechnicalDialog&gt;, Timeline de Passos, Métricas de API (ms), Console Logs sob demanda e Código &amp; Base.</p>
         <div class="table-wrap">
-            <h3 class="sub-heading">Rotina Passo a Passo: Disparo Paralelo e Homologação Humana</h3>
+            <h3 class="sub-heading">Rotina Passo a Passo: Multi-Watch 2×2, Disparo Paralelo e Homologação</h3>
             <table>
               <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
               <tbody>
-                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Menu → Execuções</td><td>Use filtros de Status, Período ou o botão &quot;Somente Efêmeras&quot;.</td><td>Lista paginada exibe apenas os registros visíveis mantendo resposta rápida.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Botão &quot;Execução em Lote (Paralela)&quot;</td><td>Selecione os cenários, o navegador e o fator de concorrência (ex.: 3x).</td><td>Lote criado e acompanhado em barra de progresso ao vivo via WebSocket.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Clique em uma Execução</td><td>Abra /executions/:execId e alterne entre Timeline, Métricas API e Evidências.</td><td>Logs pesados são carregados apenas quando você seleciona a aba Console Logs.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Painel &quot;Parecer de Homologação Humana&quot;</td><td>Selecione a decisão (Aprovado / Ressalva / Reprovado), descreva observações e salve.</td><td>Auditoria humana fica registrada em definitivo junto às evidências automáticas.</td></tr>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Menu → Execuções</td><td>Use filtros de Status, &quot;Somente Efêmeras&quot; ou o alternador Multi-Watch 2×2.</td><td>Grade 2×2 abre até 4 canais ao vivo com cap FIFO de 4 salas no Socket.IO.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Botão Pin na Lista → Multi-Watch 2×2</td><td>Fixe execuções específicas sem afetar os itens selecionados para comparação.</td><td>Canais [01]..[04] renderizam streams ou status em tempo real com rAF coalescing.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Botão &quot;Execução em Lote (Paralela)&quot;</td><td>Selecione os cenários, o navegador e o fator de concorrência (1x–10x).</td><td>Lote criado e acompanhado em barra de progresso ao vivo via WebSocket.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Clique em uma Execução (/executions/:id)</td><td>Alterne entre Stream Ao Vivo, Vídeo Gravado (.webm), Timeline e Métricas API.</td><td>Palco CRT #050505 reproduz .webm e carrega Console Logs apenas sob demanda.</td></tr><tr><td class="step-col"><span class="step-num">5</span></td><td class="mono-col">Painel &quot;Parecer de Homologação Humana&quot;</td><td>Selecione Aprovado / Ressalva / Reprovado, registre justificativa e salve.</td><td>Auditoria humana fica gravada em definitivo junto às evidências automáticas.</td></tr>
               </tbody>
             </table>
           </div>
@@ -966,10 +971,13 @@
     <div class="callout-head"><span class="callout-badge">DICA DE USABILIDADE</span><strong>Medição obrigatória de APIs alteradas (ms)</strong></div>
     <p>Na aba &quot;Métricas API&quot;, toda requisição capturada durante o teste exibe método, endpoint, status HTTP e duração exata em milissegundos, permitindo comprovar SLAs de endpoints modificados.</p>
   </div>
-        <figure class="figure full">
-      <img src="assets/png/17-executions-parallel-hub.png" alt="Figura 9.1 — Central de Execuções &amp; Lotes Paralelos (/executions) com resumo da página, filtros e fila ao vivo." />
-      <figcaption class="cap">Figura 9.1 — Central de Execuções &amp; Lotes Paralelos (/executions) com resumo da página, filtros e fila ao vivo.</figcaption>
-    </figure>
+        <div class="pair-grid"><figure class="figure compact">
+          <img src="assets/png/17-executions-parallel-hub.png" alt="Figura 9.1a — Central de Execuções (/executions) no modo Lista Hairline." />
+          <figcaption class="cap">Figura 9.1a — Central de Execuções (/executions) no modo Lista Hairline.</figcaption>
+        </figure><figure class="figure compact">
+          <img src="assets/png/17b-executions-multiwatch-2x2.png" alt="Figura 9.1b — Grade Multi-Watch 2×2 para até 4 streams simultâneos (cap FIFO=4)." />
+          <figcaption class="cap">Figura 9.1b — Grade Multi-Watch 2×2 para até 4 streams simultâneos (cap FIFO=4).</figcaption>
+        </figure></div>
       </section>
 <section class="chapter" id="cap-10">
         <div class="chapter-banner">
@@ -1214,13 +1222,13 @@
         <div class="chapter-banner">
           <div class="ch-num">16</div>
           <div class="ch-meta">
-            <div class="ch-eyebrow">Administração &amp; Operações (:4001) · <span>Administrador, SRE e DevOps</span></div>
-            <h2>Console Administrativo Completo: Frota, Containers Kiri, Load Balancing e IA Configurável</h2>
+            <div class="ch-eyebrow">Torre Administrativa · T5 (:4001) · <span>Administrador, SRE e DevOps</span></div>
+            <h2>Torre Admin (GOSTATE // TORRE _): Topbar Horizontal, Matrix Meters e IA Configurável</h2>
             <div class="ch-route">Rota / Serviço: <code>http://localhost:4001 (/dashboard · /agents · /users · /containers · /artifacts · /logs · /api-tokens)</code></div>
           </div>
         </div>
-        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Operar todo o ciclo de vida de infraestrutura Kiri/Docker, balanceamento entre agentes, limites de tráfego, provedores de IA e governança global pelo painel separado :4001.</div>
-        <p class="lead-para">O Console Administrativo (porta 4001) foi totalmente reformulado com a mesma identidade visual Cobalt, zero poluição por polling ocioso e foco absoluto em controle operacional:</p><p class="lead-para">• Dashboard Admin (/dashboard): exibe ocupação real da frota, fila paralela, saúde do banco SQLite (modo WAL), taxa de acertos do cache de consultas (Cache Hit-Rate formatado em %), telemetria dos limitadores de taxa (Rate Limits) e resumo da configuração de IA.<br/>• Agentes &amp; Frota (/agents) e Usuários (/users): monitoram telemetria de CPU/RAM e slots dos agentes em tempo real via WebSocket e administram contas e permissões globais.<br/>• Containers, Imagens &amp; Efêmeros (/containers): conectam-se diretamente ao Engine via /var/run/docker.sock para criar, iniciar, parar, reiniciar ou remover containers gerenciados, construir imagens customizadas com allowlist de imagens base seguras (protegidas contra injeção de shell), configurar templates efêmeros e auditar o histórico de containers autodestruídos.<br/>• Operações, Balanceamento &amp; IA Configurável (/artifacts): permitem alternar entre weighted_least_loaded, round_robin e resource_aware (com circuit breaker) e configurar o motor de Validação com IA (local-heuristic, OpenAI, Gemini, Anthropic ou Ollama local) com mascaramento seguro de chave e botão &quot;Testar Conexão&quot; medindo latência real em ms.<br/>• Auditoria Global (/logs) e API Tokens (/api-tokens): complementam a governança com trilha sistêmica completa e revogação centralizada de tokens.</p>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Operar frota, containers Kiri/Docker, usuários, load balancing, rate limits e provedores de IA na topologia T5 com barra horizontal e matrix meters.</div>
+        <p class="lead-para">O Console Administrativo na porta 4001 adotou na Wave 4 a topologia T5 (GOSTATE // TORRE _), com identidade Overclock ADE idêntica em SHA-256 ao Portal (:5173), barra superior horizontal dedicada em telas &gt;= 1024px (substituindo a antiga barra lateral em desktop e liberando largura total para tabelas e métricas), indicador WS ON/OFF, alternador de tema, atalho &quot;Portal :5173&quot; e gaveta &lt;TechnicalDialog&gt; abaixo de 1024px:</p><p class="lead-para">• Dashboard Torre (/dashboard): exibe 4 KPIs em faixa hairline (.oc-ribbon) com matrix meters (.oc-meter de 10 segmentos), saúde do Runtime Kiri/Docker, Cache Hit-Rate (%), limitadores de taxa, QA Hub Sync e parâmetros globais.<br/>• Agentes (/agents) &amp; Usuários (/users): telemetria em tempo real via WebSocket e criação rápida / reset de senha de contas via &lt;TechnicalDialog&gt; nativo.<br/>• Containers, Imagens &amp; Efêmeros (/containers): conexão direta ao Engine via /var/run/docker.sock para gerenciar containers, construir imagens com allowlist segura, configurar templates efêmeros e auditar histórico autodestruído.<br/>• Operações &amp; IA (/artifacts): alterna balanceamento (weighted_least_loaded, round_robin, resource_aware) e configura Validação por IA (local-heuristic, OpenAI, Gemini, Anthropic, Ollama) com botão &quot;Testar Conexão&quot;.<br/>• Auditoria Global (/logs) e API Tokens (/api-tokens): inspeção detalhada em &lt;TechnicalDialog&gt;, exportação CSV e criação/revogação de chaves.</p>
         <div class="table-wrap">
             <h3 class="sub-heading">Rotina Passo a Passo: Configurando IA e Gerenciando Containers no Admin (:4001)</h3>
             <table>
@@ -1278,18 +1286,18 @@
           <div class="ch-num">17</div>
           <div class="ch-meta">
             <div class="ch-eyebrow">Usabilidade Multi-Tela &amp; Segurança · <span>QA de Interface, Segurança e Usuários Móveis</span></div>
-            <h2>Responsividade (Desktop 1920px, Laptop 1366px e Mobile 360px), WCAG AA e Hardening</h2>
-            <div class="ch-route">Rota / Serviço: <code>Portal (:5173) &amp; Admin (:4001) em 3 Viewports</code></div>
+            <h2>Responsividade (5 Viewports: 1920px a 360px), WCAG AA e Hardening</h2>
+            <div class="ch-route">Rota / Serviço: <code>Portal (:5173) &amp; Torre Admin (:4001) em 5 Viewports · Dark &amp; Light</code></div>
           </div>
         </div>
-        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Comprovar ausência total de quebras visuais, sobreposições de rótulos ou overflow horizontal em celulares e desktops, aliada às proteções de segurança da aplicação.</div>
-        <p class="lead-para">Em operações críticas, homologadores e engenheiros DevOps frequentemente conferem execuções reprovadas diretamente pelo celular ou por telas compactas de notebook. Por isso, todo o layout do Portal e do Console Admin foi auditado sistematicamente nas três resoluções de referência: Desktop Full HD (1920×1080), Notebook Padrão (1366×768) e Smartphone Compacto (360×800).</p><p class="lead-para">No aspecto de segurança, as respostas Nginx aplicam X-Content-Type-Options: nosniff, X-Frame-Options: SAMEORIGIN, Referrer-Policy: strict-origin-when-cross-origin e compressão gzip; o backend aplica rate limits granulares por camada (autenticação 10/15min, mutações pesadas 120/min, leituras 600/min), assinaturas HMAC/JWT para mídia de evidências e sanitização automática de variáveis sensíveis (JWT_SECRET, AGENT_TOKEN) antes de iniciar processos filhos do Playwright.</p>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Comprovar ausência total de quebras visuais ou overflow horizontal nos 5 viewports (1920×1080, 1366×768, 1024×768, 768×1024, 360×800) nos temas Obsidian Dark e Swiss Light.</div>
+        <p class="lead-para">Na Wave 4, toda a superfície do Portal (:5173) e da Torre Admin (:4001) foi auditada sistematicamente nos dois temas (Obsidian Dark #000000 e Swiss Technical Light #fafafa) em 5 resoluções de referência: Desktop Full HD (1920×1080), Notebook Padrão (1366×768), Tablet Paisagem / Topbar Torre (1024×768), Tablet Retrato (768×1024) e Smartphone Compacto (360×800).</p><p class="lead-para">No aspecto de segurança, as respostas Nginx aplicam X-Content-Type-Options: nosniff, X-Frame-Options: SAMEORIGIN, Referrer-Policy: strict-origin-when-cross-origin e compressão gzip; o backend aplica rate limits granulares por camada (autenticação 10/15min, mutações pesadas 120/min, leituras 600/min), assinaturas HMAC/JWT para mídia de evidências e sanitização automática de variáveis sensíveis (JWT_SECRET, AGENT_TOKEN) antes de iniciar processos filhos do Playwright.</p>
         <div class="table-wrap">
             <h3 class="sub-heading">Checklist de Responsividade e Segurança Validado Automaticamente</h3>
             <table>
               <thead><tr><th>Critério Auditado</th><th>Escopo Coberto</th><th>Mecanismo Implementado</th><th>Status Verificado</th></tr></thead>
               <tbody>
-                <tr><td>Zero Overflow Horizontal</td><td class="mono-col">1920x1080 · 1366x768 · 360x800 (Portal + Admin)</td><td>Menus off-canvas retráteis, tabelas com scroll controlado e grids adaptativos.</td><td>0 overflows detectados</td></tr><tr><td>Zero Erros em Runtime</td><td class="mono-col">Console do navegador + Exceções JS não tratadas</td><td>Limpeza de memória, cache TanStack Query e WebSocket único com cleanup.</td><td>0 console errors · 0 pageerrors</td></tr><tr><td>Paleta &amp; Acessibilidade</td><td class="mono-col">Dark Mode + Light Mode em todas as telas</td><td>Paleta Cobalt AA, zero classes roxo/violeta/índigo e ícones lucide-react.</td><td>100% conforme</td></tr><tr><td>Hardening de Mídia &amp; API</td><td class="mono-col">Fixtures QA, Streams, Artefatos e Containers</td><td>Zero innerHTML dinâmico nas fixtures, URIs assinadas e no-new-privileges:true.</td><td>100% conforme</td></tr>
+                <tr><td>Zero Overflow Horizontal</td><td class="mono-col">1920×1080 · 1366×768 · 1024×768 · 768×1024 · 360×800 (Dark + Light)</td><td>Rail Ctrl+B, Topbar T5 &gt;=1024px, gavetas &lt;TechnicalDialog&gt; e overflow-x: clip.</td><td>0 overflows detectados</td></tr><tr><td>Zero Erros em Runtime</td><td class="mono-col">Console do navegador + Exceções JS não tratadas</td><td>Limpeza de memória, cache TanStack Query e Socket.IO com exec:unwatch.</td><td>0 console errors · 0 pageerrors</td></tr><tr><td>Paleta &amp; Acessibilidade</td><td class="mono-col">Obsidian Dark (#000000) + Swiss Light (#fafafa)</td><td>Tokens Overclock ADE idênticos (SHA-256), WCAG AA, zero roxo/violeta/índigo.</td><td>100% conforme</td></tr><tr><td>Hardening de Mídia &amp; API</td><td class="mono-col">Fixtures QA, Streams, Artefatos e Containers</td><td>Zero innerHTML dinâmico nas fixtures, URIs assinadas e no-new-privileges:true.</td><td>100% conforme</td></tr>
               </tbody>
             </table>
           </div>
@@ -1310,24 +1318,24 @@
           <div class="ch-num">18</div>
           <div class="ch-meta">
             <div class="ch-eyebrow">Evidências Empíricas &amp; Referência Técnica · <span>Engenheiro SDET, DevOps, SRE e Arquitetura</span></div>
-            <h2>Benchmarks Reais de Stress/Carga (Wave 3), Referência de Endpoints e Troubleshooting</h2>
-            <div class="ch-route">Rota / Serviço: <code>scripts/stress-load-suite.mjs · /api/*</code></div>
+            <h2>Benchmarks de Stress/Carga, Validação Wave 4, Endpoints e Troubleshooting</h2>
+            <div class="ch-route">Rota / Serviço: <code>scripts/stress-load-suite.mjs · /api/* · Socket.IO exec:watch/unwatch</code></div>
           </div>
         </div>
-        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Apresentar os números reais obtidos sob carga em Kiri Compose, consolidar os contratos REST/Socket.IO e orientar diagnósticos rápidos.</div>
-        <p class="lead-para">Para comprovar que o goState opera com estabilidade sob pressão real, a suíte automatizada scripts/stress-load-suite.mjs executou rajadas simultâneas de autoria guiada, inspeção de seletores e validação por IA, rajadas concorrentes de leitura (QA Hub, rotinas Essence, busca global e pulse), saturação paralela Playwright em múltiplos slots e disparo simultâneo de containers efêmeros com gravação de vídeo .webm e streaming ao vivo.</p><p class="lead-para">Todos os testes rodaram contra a stack containerizada completa em Kiri Compose com zero respostas HTTP 5xx, latência controlada e 100% de destruição limpa dos containers efêmeros após o término de cada execução.</p>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Apresentar os números reais obtidos sob carga em Kiri Compose, consolidar os contratos REST/Socket.IO (incluindo cap FIFO=4 do Multi-Watch) e orientar diagnósticos.</div>
+        <p class="lead-para">Para comprovar que o goState opera com estabilidade sob pressão real, a suíte automatizada scripts/stress-load-suite.mjs executou rajadas simultâneas de autoria guiada, inspeção de seletores e validação por IA, rajadas concorrentes de leitura (QA Hub, rotinas Essence, busca global e pulse), saturação paralela Playwright em múltiplos slots e disparo simultâneo de containers efêmeros com gravação de vídeo .webm e streaming ao vivo.</p><p class="lead-para">Na Wave 4 (Overclock ADE Cockpit), a bateria de verificação adicionou testes reais Engine.IO v4 de cap FIFO (máximo 4 salas exec:watch por socket e exec:unwatch), paridade SHA-256 de tokens entre Portal e Torre Admin, e auditoria E2E nos 5 viewports em Obsidian Dark e Swiss Light com zero erros de runtime.</p>
         <div class="table-wrap">
-            <h3 class="sub-heading">Resultados Reais da Campanha de Stress, Carga e Regressão (Wave 3)</h3>
+            <h3 class="sub-heading">Resultados Reais da Campanha de Stress, Carga e Validação Wave 4</h3>
             <table>
               <thead><tr><th>Campanha / Suíte</th><th>Volume / Carga Executada</th><th>Taxa de Aprovação / 5xx</th><th>Métricas Reais Coletadas</th></tr></thead>
               <tbody>
-                <tr><td>Autoria, Seletores &amp; IA sob Carga</td><td class="mono-col">36 requisições concorrentes (inspect-selectors, validate-case, ai-validate, preview)</td><td>36/36 HTTP 2xx · 0 erros 5xx</td><td>p50: 105.77 ms · p95: 606.03 ms · 58.75 req/s</td></tr><tr><td>Leituras Concorrentes (Portal &amp; Hub)</td><td class="mono-col">120 requisições concorrentes (essence-routines, qa-hub/summary, search, pulse)</td><td>120/120 HTTP 2xx · 0 erros 5xx</td><td>p50: 230.49 ms · p95: 457.04 ms · 234.6 req/s</td></tr><tr><td>Saturação Paralela Playwright</td><td class="mono-col">8 execuções Web + API concorrentes (lote paralelo 3x)</td><td>8/8 aprovadas · 0 falhas</td><td>Wall time: 12224 ms · Média/execução: 3951 ms</td></tr><tr><td>Efêmeros Simultâneos c/ Vídeo .webm</td><td class="mono-col">2 containers gostate-eph-* com video_enabled: true</td><td>100% aprovados · 0 órfãos restantes</td><td>Wall: 6270 ms · Frames ao vivo recebidos · Auto-destruídos: true</td></tr><tr><td>Testes Unitários &amp; Integração</td><td class="mono-col">19 testes backend + 7 testes agent (Node v22.16.0)</td><td>26/26 aprovados (100%)</td><td>Builds TypeScript/Vite dos 4 pacotes: exit 0</td></tr><tr><td>Auditoria E2E em Browser Real</td><td class="mono-col">Portal (:5173) + Admin (:4001) + Vídeo .webm</td><td>0 erros console · Vídeo HTTP 200 (videoWidth=800px)</td><td>40 capturas reais + 4 GIFs animados válidos</td></tr>
+                <tr><td>Autoria, Seletores &amp; IA sob Carga</td><td class="mono-col">36 requisições concorrentes (inspect-selectors, validate-case, ai-validate, preview)</td><td>36/36 HTTP 2xx · 0 erros 5xx</td><td>p50: 105.77 ms · p95: 606.03 ms · 58.75 req/s</td></tr><tr><td>Leituras Concorrentes (Portal &amp; Hub)</td><td class="mono-col">120 requisições concorrentes (essence-routines, qa-hub/summary, search, pulse)</td><td>120/120 HTTP 2xx · 0 erros 5xx</td><td>p50: 230.49 ms · p95: 457.04 ms · 234.6 req/s</td></tr><tr><td>Saturação Paralela Playwright</td><td class="mono-col">8 execuções Web + API concorrentes (lote paralelo 3x)</td><td>8/8 aprovadas · 0 falhas</td><td>Wall time: 12224 ms · Média/execução: 3951 ms</td></tr><tr><td>Efêmeros Simultâneos c/ Vídeo .webm</td><td class="mono-col">2 containers gostate-eph-* com video_enabled: true</td><td>100% aprovados · 0 órfãos restantes</td><td>Wall: 6270 ms · Frames ao vivo recebidos · Auto-destruídos: true</td></tr><tr><td>Testes Unitários &amp; Integração (Wave 4)</td><td class="mono-col">20 testes backend (incl. wave4-socket.test.cjs) + 7 testes agent (Node v22.16.0)</td><td>27/27 aprovados (100%)</td><td>Builds TypeScript/Vite dos 4 pacotes: exit 0</td></tr><tr><td>Auditoria E2E em Browser Real (Wave 4)</td><td class="mono-col">Portal (:5173) + Torre Admin (:4001) em 5 viewports × 2 temas + Vídeo .webm</td><td>0 erros console · 0 overflows · Vídeo HTTP 200 (videoWidth=800px)</td><td>42 capturas reais + 16 storyboards + 4 GIFs animados válidos</td></tr>
               </tbody>
             </table>
           </div>
         <div class="callout info">
     <div class="callout-head"><span class="callout-badge">ARQUITETURA & SEGURANÇA</span><strong>Guia rápido de endpoints essenciais (REST + Socket.IO)</strong></div>
-    <p>Autoria &amp; IA: POST /api/qa-authoring/inspect-selectors, POST /api/qa-authoring/validate-case, GET|PUT /api/qa-authoring/ai-config, POST /api/qa-authoring/ai-validate, GET /api/qa-authoring/essence-routines, POST /api/qa-authoring/from-essence-routine.</p><p>Execução &amp; Efêmeros: POST /api/executions, POST /api/batches, GET /api/executions/:id (com ephemeral_name), GET /api/containers, Socket.IO exec:watch / exec:live / agent:inspect_url.</p><p>CI/CD &amp; Hub: POST /api/cicd/trigger, GET /api/cicd/batches/:id/junit.xml, GET /api/cicd/badges/:projectId.svg, POST /api/qa-hub/sync.</p>
+    <p>Autoria &amp; IA: POST /api/qa-authoring/inspect-selectors, POST /api/qa-authoring/validate-case, GET|PUT /api/qa-authoring/ai-config, POST /api/qa-authoring/ai-validate, GET /api/qa-authoring/essence-routines, POST /api/qa-authoring/from-essence-routine.</p><p>Execução &amp; Efêmeros: POST /api/executions, POST /api/batches, GET /api/executions/:id (com ephemeral_name), GET /api/containers, Socket.IO exec:watch ({ execId, includeScript }) / exec:unwatch / exec:live / agent:inspect_url.</p><p>CI/CD &amp; Hub: POST /api/cicd/trigger, GET /api/cicd/batches/:id/junit.xml, GET /api/cicd/badges/:projectId.svg, POST /api/qa-hub/sync.</p>
   </div><div class="callout warn">
     <div class="callout-head"><span class="callout-badge">ATENÇÃO TÉCNICA</span><strong>Troubleshooting rápido para operadores</strong></div>
     <p>Se nenhum agente aparecer online, verifique &quot;kiri compose ps&quot; e garanta que iniciar-kiri.ps1 está ativo. Em caso de manutenção no banco SQLite local na máquina host, utilize Node v22 LTS para compatibilidade ABI nativa com better-sqlite3.</p>
@@ -1336,7 +1344,7 @@
       </section>
 
   <div class="gif-appendix">
-    <strong>Ativos Animados Complementares (versão HTML/Markdown):</strong> além dos 4 Storyboards passo a passo impressos neste PDF, o diretório <code>docs/manual-completo/assets/</code> contém os 4 arquivos GIF animados reais: <code>01-criacao-guiada-seletores-ia.gif (561 KB · 5 quadros) · 02-execucao-efemera-video-ao-vivo.gif (511 KB · 5 quadros) · 03-reexecucao-base-paralela-evidencias.gif (597 KB · 5 quadros) · 04-admin-ia-containers-operacao.gif (418 KB · 4 quadros)</code>.
+    <strong>Ativos Animados Complementares (versão HTML/Markdown):</strong> além dos 4 Storyboards passo a passo impressos neste PDF, o diretório <code>docs/manual-completo/assets/</code> contém os 4 arquivos GIF animados reais: <code>01-criacao-guiada-seletores-ia.gif (494 KB · 5 quadros) · 02-execucao-efemera-video-ao-vivo.gif (452 KB · 5 quadros) · 03-reexecucao-base-paralela-evidencias.gif (512 KB · 5 quadros) · 04-admin-ia-containers-operacao.gif (357 KB · 4 quadros)</code>.
   </div>
 
 </body>

@@ -7,8 +7,6 @@ import {
   BookOpen,
   Box,
   CalendarClock,
-  ChevronLeft,
-  ChevronRight,
   ClipboardList,
   Code2,
   Cpu,
@@ -23,6 +21,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  PanelLeft,
   PlayCircle,
   Search,
   Shield,
@@ -35,9 +34,12 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { projectsApi, pulseApi, type PulseResponse } from '../lib/api';
 import { getSharedSocket, useThrottledQueryInvalidation } from '../lib/socket';
+import { navigateWithTransition } from '../lib/viewTransition';
+import { clearWorkspaceTabs, useWorkspaceTabs } from '../lib/workspaceTabs';
 import { cn } from '../lib/utils';
 import CommandPalette from './CommandPalette';
 import GoStateIcon from './GoStateIcon';
+import TechnicalDialog from './TechnicalDialog';
 
 interface NavItem {
   to: string;
@@ -118,6 +120,8 @@ const PULSE_EVENTS = [
 
 const PULSE_KEYS = [['pulse']] as const;
 
+type RailMode = 'expanded' | 'compact' | 'zen';
+
 function routeMatchesItem(pathname: string, itemTo: string): boolean {
   if (pathname === itemTo || pathname.startsWith(`${itemTo}/`)) return true;
   if (itemTo === '/app/test-cases' && pathname.startsWith('/suites/')) return true;
@@ -142,13 +146,11 @@ export default function Layout() {
   const location = useLocation();
   const queryClient = useQueryClient();
 
-  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
+  const [railMode, setRailMode] = useState<RailMode>('expanded');
   const [mobileOpen, setMobileOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
 
   const openMenuButton = useRef<HTMLButtonElement>(null);
-  const closeMenuButton = useRef<HTMLButtonElement>(null);
-  const collapsed = desktopCollapsed && !mobileOpen;
 
   const projectRoute = useMatch('/projects/:projectId/*');
   const runRoute = useMatch('/executions/ephemeral/:projectId/:runId');
@@ -176,33 +178,42 @@ export default function Layout() {
 
   const toggleTheme = () => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
 
-  // Global Ctrl+K / Cmd+K shortcut
+  // Auto-compact rail on ADE studio routes (/editor, /scripts) below 1536px
+  useEffect(() => {
+    const isIdeRoute =
+      location.pathname.endsWith('/editor') || location.pathname.startsWith('/scripts');
+    if (isIdeRoute && typeof window !== 'undefined' && window.innerWidth < 1536) {
+      setRailMode((prev) => (prev === 'expanded' ? 'compact' : prev));
+    }
+  }, [location.pathname]);
+
+  const cycleRailMode = () => {
+    setRailMode((prev) =>
+      prev === 'expanded' ? 'compact' : prev === 'compact' ? 'zen' : 'expanded'
+    );
+  };
+
+  // Global shortcuts: Ctrl+K (Palette) & Ctrl+B (Cycle rail 188px -> 52px -> 0px Zen)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setPaletteOpen((prev) => !prev);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        setRailMode((prev) =>
+          prev === 'expanded' ? 'compact' : prev === 'compact' ? 'zen' : 'expanded'
+        );
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Mobile drawer escape key & focus
-  useEffect(() => {
-    if (!mobileOpen) return;
-    closeMenuButton.current?.focus();
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setMobileOpen(false);
-        openMenuButton.current?.focus();
-      }
-    };
-    window.addEventListener('keydown', closeOnEscape);
-    return () => window.removeEventListener('keydown', closeOnEscape);
-  }, [mobileOpen]);
+  // Workspace tabs (max 8 closable + pinned /dashboard, Alt+1..8)
+  const { tabs, activePathname, switchTab, closeTab } = useWorkspaceTabs(user?.id);
 
-  // Projects list for Top Context Bar (cached, invalidated on project mutations)
+  // Projects list for Top Context Bar
   const projectsQuery = useQuery({
     queryKey: ['projects'],
     queryFn: projectsApi.list,
@@ -219,7 +230,6 @@ export default function Layout() {
     refetchInterval: false,
   });
 
-  // Push live pulse:update payloads straight into React Query cache when visible
   useEffect(() => {
     const socket = getSharedSocket();
     if (!socket) return;
@@ -254,11 +264,7 @@ export default function Layout() {
 
   const handleProjectSwitch = (nextProjectId: string) => {
     if (projectRoute?.params.projectId) {
-      if (nextProjectId) {
-        navigate(`/projects/${nextProjectId}`);
-      } else {
-        navigate('/projects');
-      }
+      navigateWithTransition(navigate, nextProjectId ? `/projects/${nextProjectId}` : '/projects');
       return;
     }
     const nextParams = new URLSearchParams(location.search);
@@ -272,14 +278,16 @@ export default function Layout() {
   };
 
   const handleLogout = () => {
+    clearWorkspaceTabs(user?.id);
     logout();
     navigate('/login');
   };
 
   const adminUrl = resolveAdminUrl();
   const isAdmin = user?.role === 'admin';
+  const compactRail = railMode === 'compact';
 
-  const renderNavLink = (item: NavItem) => {
+  const renderNavLink = (item: NavItem, inDrawer = false) => {
     if (item.adminOnly && !isAdmin) return null;
     const toTarget =
       item.projectScoped && activeProjectId
@@ -290,19 +298,24 @@ export default function Layout() {
         : item.to;
 
     const activeMatch = routeMatchesItem(location.pathname, item.to);
+    const isIconOnly = !inDrawer && compactRail;
 
     return (
       <NavLink
         key={item.to}
         to={toTarget}
         aria-label={item.label}
-        onClick={() => setMobileOpen(false)}
-        title={collapsed ? item.label : undefined}
+        onClick={(e) => {
+          e.preventDefault();
+          if (inDrawer) setMobileOpen(false);
+          navigateWithTransition(navigate, toTarget);
+        }}
+        title={isIconOnly ? item.label : undefined}
         className={({ isActive }) =>
           cn(
-            'flex items-center gap-2.5 py-1.5 rounded-lg text-[13px] transition-colors duration-150 motion-reduce:transition-none cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]',
-            collapsed ? 'justify-center px-0 h-9 w-9 mx-auto' : 'px-2.5',
-            !(isActive || activeMatch) && 'hover:bg-[var(--surface-3)] hover:text-[var(--text)]'
+            'flex items-center gap-2 py-1.5 rounded-[4px] font-mono text-[12px] transition-colors duration-150 motion-reduce:transition-none cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]',
+            isIconOnly ? 'justify-center px-0 h-8 w-8 mx-auto' : 'px-2.5',
+            !(isActive || activeMatch) && 'hover:bg-[var(--surface-3)] hover:text-[var(--ink)]'
           )
         }
         style={({ isActive }) =>
@@ -311,23 +324,21 @@ export default function Layout() {
                 background: 'var(--sidebar-active-bg)',
                 color: 'var(--sidebar-active-text)',
                 fontWeight: 600,
+                borderLeft: isIconOnly ? undefined : '2px solid var(--brand)',
               }
-            : { color: 'var(--text-muted)' }
+            : { color: 'var(--muted-2)', borderLeft: isIconOnly ? undefined : '2px solid transparent' }
         }
       >
         {({ isActive }) => {
           const active = isActive || activeMatch;
           return (
             <>
-              <item.Icon className="w-4 h-4 shrink-0" aria-hidden={true} />
-              {!collapsed && <span className="truncate flex-1">{item.label}</span>}
-              {!collapsed && active && (
-                <span
-                  className="w-1.5 h-1.5 rounded-full shrink-0"
-                  style={{ background: 'var(--primary)' }}
-                  aria-hidden="true"
-                />
-              )}
+              <item.Icon
+                className="w-3.5 h-3.5 shrink-0"
+                style={{ color: active ? 'var(--brand)' : undefined }}
+                aria-hidden={true}
+              />
+              {!isIconOnly && <span className="truncate flex-1">{item.label}</span>}
             </>
           );
         }}
@@ -335,211 +346,161 @@ export default function Layout() {
     );
   };
 
-  return (
-    <div className="flex h-dvh w-full overflow-hidden bg-[var(--bg)] text-[var(--text)]">
-      {mobileOpen && (
-        <div
-          aria-hidden="true"
-          onClick={() => setMobileOpen(false)}
-          className="fixed inset-0 z-30 bg-slate-950/60 backdrop-blur-[1px] md:hidden"
-        />
-      )}
+  const railLabel =
+    railMode === 'expanded'
+      ? 'Recolher rail para compacto (Ctrl+B)'
+      : railMode === 'compact'
+        ? 'Ativar modo Zen 0px (Ctrl+B)'
+        : 'Expandir rail lateral (Ctrl+B)';
 
-      {/* Sidebar */}
-      <aside
-        aria-label="Navegação principal"
-        id="primary-navigation"
-        className={cn(
-          'fixed md:relative inset-y-0 left-0 z-40 md:flex flex-col h-full border-r transition-all duration-200 ease-out motion-reduce:transition-none flex-shrink-0',
-          mobileOpen ? 'flex' : 'hidden',
-          collapsed ? 'w-16' : 'w-60'
-        )}
-        style={{ background: 'var(--surface-1)', borderColor: 'var(--border)' }}
+  return (
+    <div className="flex flex-col h-dvh w-full overflow-hidden bg-[var(--bg)] text-[var(--ink)]">
+      {/* Desktop 2-Strip OS Cockpit Header (>= 768px) */}
+      <header
+        className="hidden md:flex flex-col shrink-0 border-b z-30"
+        style={{
+          background: 'var(--nav-bg)',
+          borderColor: 'var(--hair)',
+          backdropFilter: 'blur(12px)',
+        }}
       >
-        {/* Brand */}
+        {/* Strip 1 (34px): Brand + Rail Toggle + Workspace Tabs */}
         <div
-          className={cn(
-            'flex items-center h-14 border-b flex-shrink-0 px-3',
-            collapsed ? 'justify-center' : 'gap-2.5'
-          )}
-          style={{ borderColor: 'var(--border)' }}
+          className="flex items-center h-[34px] px-3 gap-2 border-b min-w-0"
+          style={{ borderColor: 'var(--hair)' }}
         >
+          <button
+            type="button"
+            onClick={cycleRailMode}
+            aria-label={railLabel}
+            title={railLabel}
+            className="inline-flex items-center justify-center h-6 w-6 rounded hover:bg-[var(--surface-3)] transition-colors cursor-pointer shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+            style={{ color: railMode === 'zen' ? 'var(--brand)' : 'var(--muted-2)' }}
+          >
+            <PanelLeft className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+
           <Link
             to="/dashboard"
-            onClick={() => setMobileOpen(false)}
-            className="flex items-center gap-2.5 min-w-0 flex-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] rounded-md"
-          >
-            <GoStateIcon size={28} className="shrink-0" />
-            {!collapsed && (
-              <span className="text-[15px] tracking-tight truncate" style={{ color: 'var(--text)' }}>
-                go<span className="font-bold">State</span>
-              </span>
-            )}
-          </Link>
-          <button
-            ref={closeMenuButton}
-            type="button"
-            className="btn-ghost md:hidden p-1.5"
-            aria-label="Fechar menu"
-            onClick={() => {
-              setMobileOpen(false);
-              openMenuButton.current?.focus();
+            onClick={(e) => {
+              e.preventDefault();
+              navigateWithTransition(navigate, '/dashboard');
             }}
+            className="inline-flex items-center gap-2 shrink-0 pr-2 border-r focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] rounded"
+            style={{ borderColor: 'var(--hair)' }}
           >
-            <X size={18} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            aria-label={collapsed ? 'Expandir barra lateral' : 'Recolher barra lateral'}
-            onClick={() => setDesktopCollapsed((prev) => !prev)}
-            className="hidden md:flex items-center justify-center p-1.5 rounded-md transition-colors hover:bg-[var(--surface-3)] shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
-            style={{ color: 'var(--text-muted)' }}
-            title={collapsed ? 'Expandir barra lateral' : 'Recolher barra lateral'}
+            <GoStateIcon size={20} />
+            <span className="font-mono text-xs font-bold tracking-wider" style={{ color: 'var(--ink)' }}>
+              GOSTATE <span style={{ color: 'var(--brand)' }}>_</span>
+            </span>
+          </Link>
+
+          {/* Workspace Tabs (Pinned Dashboard + max 8 closable) */}
+          <nav
+            aria-label="Abas do workspace"
+            className="flex items-center gap-0.5 flex-1 min-w-0 overflow-x-auto scrollbar-hide"
           >
-            {collapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-          </button>
-        </div>
-
-        {/* Grouped Navigation — Always visible, no hidden submenus */}
-        <nav className="flex-1 px-2.5 py-3 space-y-4 overflow-y-auto">
-          {NAV_GROUPS.map((group, groupIdx) => {
-            const visibleItems = group.items.filter((item) => !item.adminOnly || isAdmin);
-            if (!visibleItems.length) return null;
-
-            return (
-              <div key={group.id} className="space-y-1">
-                {collapsed ? (
-                  groupIdx > 0 && (
-                    <div
-                      role="separator"
-                      className="my-2 mx-2 border-t"
-                      style={{ borderColor: 'var(--border)' }}
-                    />
-                  )
-                ) : (
-                  <p
-                    className="px-2.5 text-[11px] font-semibold uppercase tracking-wider"
-                    style={{ color: 'var(--text-muted)' }}
+            {tabs.map((tab, idx) => {
+              const isActive = activePathname === tab.pathname;
+              return (
+                <div
+                  key={tab.pathname}
+                  className={cn(
+                    'group flex items-center gap-1.5 h-[26px] px-2.5 rounded-[4px] font-mono text-[11px] shrink-0 transition-colors border',
+                    isActive
+                      ? 'border-[var(--hair)]'
+                      : 'border-transparent hover:bg-[var(--surface-3)]'
+                  )}
+                  style={
+                    isActive
+                      ? {
+                          background: 'var(--pane-solid)',
+                          color: 'var(--ink)',
+                          borderBottomColor: 'var(--brand)',
+                        }
+                      : { color: 'var(--muted)' }
+                  }
+                >
+                  <button
+                    type="button"
+                    onClick={() => switchTab(tab)}
+                    className="inline-flex items-center gap-1.5 cursor-pointer focus:outline-none"
+                    title={`${tab.label} (Alt+${idx + 1})`}
                   >
-                    {group.title}
-                  </p>
-                )}
-                <div className="space-y-0.5">{visibleItems.map(renderNavLink)}</div>
-              </div>
-            );
-          })}
-        </nav>
+                    <span className="text-[9px] opacity-60 tabular-nums">{idx + 1}</span>
+                    <span className="truncate max-w-[130px]">{tab.label}</span>
+                  </button>
+                  {!tab.pinned && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        closeTab(tab.pathname);
+                      }}
+                      aria-label={`Fechar aba ${tab.label}`}
+                      className="p-0.5 rounded opacity-60 hover:opacity-100 hover:bg-[var(--surface-3)] cursor-pointer"
+                    >
+                      <X className="w-3 h-3" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </nav>
 
-        {/* User Footer */}
-        <div className="p-2.5 border-t space-y-1.5" style={{ borderColor: 'var(--border)' }}>
-          {!collapsed && (
-            <Link
-              to="/account"
-              onClick={() => setMobileOpen(false)}
-              className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg transition-colors hover:bg-[var(--surface-3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
-              style={{ background: 'var(--surface-2)' }}
-            >
-              <span
-                className="w-7 h-7 rounded-md flex items-center justify-center text-xs font-bold shrink-0"
-                style={{ background: 'var(--primary-dim)', color: 'var(--primary)' }}
-              >
-                {(user?.name || user?.email || '?').slice(0, 1).toUpperCase()}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-xs font-semibold truncate" style={{ color: 'var(--text)' }}>
-                  {user?.name || user?.email}
-                </span>
-                <span className="block text-[11px] truncate" style={{ color: 'var(--text-muted)' }}>
-                  {user?.role === 'admin'
-                    ? 'Administrador'
-                    : user?.role === 'tester'
-                      ? 'QA / Testador'
-                      : 'Visualizador'}
-                </span>
-              </span>
-            </Link>
-          )}
-          <button
-            type="button"
-            onClick={handleLogout}
-            className={cn(
-              'flex items-center gap-2.5 rounded-lg text-[13px] transition-colors duration-150 py-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--error)] hover:bg-[var(--surface-3)]',
-              collapsed ? 'justify-center w-10 h-10 mx-auto px-0' : 'w-full px-2.5'
-            )}
-            style={{ color: 'var(--text-muted)' }}
-            title="Sair da conta"
-            aria-label="Sair da conta"
-          >
-            <LogOut className="w-4 h-4 shrink-0" style={{ color: 'var(--error)' }} aria-hidden="true" />
-            {!collapsed && <span>Sair</span>}
-          </button>
+          <span className="hidden xl:inline font-mono text-[10px] shrink-0" style={{ color: 'var(--muted)' }}>
+            Ctrl+B rail · Alt+1..8 abas
+          </span>
         </div>
-      </aside>
 
-      {/* Main Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Context Bar */}
-        <header
-          className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b px-3 sm:px-6 py-2"
-          style={{ background: 'var(--surface-1)', borderColor: 'var(--border)' }}
-        >
-          {/* Left: Mobile drawer trigger + Project context selector */}
+        {/* Strip 2 (40px): Context Selector + Telemetry + Search + Theme + Admin + User/Logout */}
+        <div className="flex items-center justify-between h-[40px] px-3 gap-2 min-w-0">
           <div className="flex items-center gap-2 min-w-0 flex-1">
-            <button
-              ref={openMenuButton}
-              type="button"
-              className="btn-ghost md:hidden p-1.5 shrink-0"
-              aria-label="Abrir menu"
-              aria-controls="primary-navigation"
-              aria-expanded={mobileOpen}
-              onClick={() => setMobileOpen(true)}
+            <FolderKanban
+              className="w-3.5 h-3.5 shrink-0"
+              style={{ color: 'var(--brand)' }}
+              aria-hidden="true"
+            />
+            <label htmlFor="global-project-selector" className="sr-only">
+              Selecionar projeto ativo
+            </label>
+            <select
+              id="global-project-selector"
+              value={activeProjectId}
+              onChange={(e) => handleProjectSwitch(e.target.value)}
+              className="input py-1 px-2 text-xs max-w-[240px] cursor-pointer"
+              aria-label="Projeto ativo"
             >
-              <Menu size={20} aria-hidden="true" />
-            </button>
+              <option value="">Todos os projetos</option>
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
 
-            <div className="flex items-center gap-2 min-w-0 max-w-xs sm:max-w-sm flex-1">
-              <FolderKanban
-                className="w-4 h-4 shrink-0 hidden sm:block"
-                style={{ color: 'var(--primary)' }}
-                aria-hidden="true"
-              />
-              <label htmlFor="global-project-selector" className="sr-only">
-                Selecionar projeto ativo
-              </label>
-              <select
-                id="global-project-selector"
-                value={activeProjectId}
-                onChange={(e) => handleProjectSwitch(e.target.value)}
-                className="input py-1.5 px-2.5 text-xs sm:text-sm min-w-0 cursor-pointer"
-                aria-label="Projeto ativo"
-              >
-                <option value="">Todos os projetos</option>
-                {projects.map((project) => (
-                  <option key={project.id} value={project.id}>
-                    {project.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
-          {/* Right: Live telemetry + Command Palette + Theme + Admin link */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 flex-wrap justify-end">
-            {/* Pulsing Live Tests Pill */}
+            {/* Pulse Pill */}
             <Link
               to={activeProjectId ? `/executions?projectId=${encodeURIComponent(activeProjectId)}` : '/executions'}
-              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold border transition-colors hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] tabular-nums"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateWithTransition(
+                  navigate,
+                  activeProjectId ? `/executions?projectId=${encodeURIComponent(activeProjectId)}` : '/executions'
+                );
+              }}
+              className="inline-flex items-center gap-1.5 rounded-[4px] px-2 py-1 font-mono text-[11px] font-semibold border transition-colors hover:bg-[var(--surface-3)] tabular-nums shrink-0"
               style={
                 activeRunsCount > 0
                   ? {
-                      color: 'var(--primary)',
-                      background: 'var(--primary-dim)',
-                      borderColor: 'color-mix(in srgb, var(--primary) 40%, var(--border))',
+                      color: 'var(--cyan)',
+                      background: 'color-mix(in srgb, var(--cyan) 10%, var(--pane-solid))',
+                      borderColor: 'color-mix(in srgb, var(--cyan) 40%, var(--hair))',
                     }
                   : {
-                      color: 'var(--text-muted)',
-                      background: 'var(--surface-2)',
-                      borderColor: 'var(--border)',
+                      color: 'var(--muted-2)',
+                      background: 'var(--deep)',
+                      borderColor: 'var(--hair)',
                     }
               }
               title="Execuções em andamento"
@@ -548,112 +509,339 @@ export default function Layout() {
                 {activeRunsCount > 0 && (
                   <span
                     className="animate-ping motion-reduce:animate-none absolute inline-flex h-full w-full rounded-full opacity-75"
-                    style={{ background: 'var(--primary)' }}
+                    style={{ background: 'var(--cyan)' }}
                   />
                 )}
                 <span
                   className="relative inline-flex rounded-full h-2 w-2"
-                  style={{ background: activeRunsCount > 0 ? 'var(--primary)' : 'var(--text-muted)' }}
+                  style={{ background: activeRunsCount > 0 ? 'var(--cyan)' : 'var(--muted)' }}
                 />
               </span>
-              <span>{activeRunsCount}</span>
-              <span className="hidden sm:inline">ao vivo</span>
+              <span>{activeRunsCount} AO VIVO</span>
             </Link>
 
-            {/* Agent Fleet Slot Counter */}
+            {/* Slots Pill */}
             <Link
               to="/agents"
-              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium border transition-colors hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] tabular-nums"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateWithTransition(navigate, '/agents');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-[4px] px-2 py-1 font-mono text-[11px] font-semibold border transition-colors hover:bg-[var(--surface-3)] tabular-nums shrink-0"
               style={{
-                background: 'var(--surface-2)',
-                borderColor: 'var(--border)',
-                color: fleetSlots.onlineCount > 0 ? 'var(--text)' : 'var(--text-muted)',
+                background: 'var(--deep)',
+                borderColor: 'var(--hair)',
+                color: fleetSlots.onlineCount > 0 ? 'var(--ink)' : 'var(--muted)',
               }}
               title={`Frota de agentes: ${fleetSlots.onlineCount} online, ${fleetSlots.used}/${fleetSlots.total} slots em uso`}
             >
               <Cpu
                 className="w-3.5 h-3.5 shrink-0"
-                style={{ color: fleetSlots.onlineCount > 0 ? 'var(--success)' : 'var(--text-muted)' }}
+                style={{ color: fleetSlots.onlineCount > 0 ? 'var(--emerald)' : 'var(--muted)' }}
                 aria-hidden="true"
               />
-              <span className="font-mono">
-                {fleetSlots.used}/{fleetSlots.total}
+              <span>
+                SLOTS {fleetSlots.used}/{fleetSlots.total}
               </span>
-              <span className="hidden md:inline text-[var(--text-muted)]">slots</span>
             </Link>
+          </div>
 
+          <div className="flex items-center gap-1.5 shrink-0">
             {/* Command Palette Trigger */}
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="inline-flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--surface-2)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+              className="inline-flex items-center gap-2 rounded-[4px] border px-2.5 py-1 font-mono text-[11px] transition-colors hover:bg-[var(--surface-3)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
               style={{
-                background: 'var(--surface-2)',
-                borderColor: 'var(--border)',
-                color: 'var(--text-muted)',
+                background: 'var(--deep)',
+                borderColor: 'var(--hair)',
+                color: 'var(--muted-2)',
               }}
               aria-label="Abrir busca rápida (Ctrl+K)"
             >
-              <Search className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <Search className="w-3 h-3 shrink-0" aria-hidden="true" />
               <span className="hidden lg:inline">Buscar...</span>
               <kbd
-                className="hidden sm:inline-block rounded px-1.5 py-0.5 text-[10px] font-mono border"
+                className="rounded px-1 py-0.5 text-[10px] border"
                 style={{
-                  background: 'var(--surface-1)',
-                  borderColor: 'var(--border)',
-                  color: 'var(--text-muted)',
+                  background: 'var(--pane-solid)',
+                  borderColor: 'var(--hair)',
+                  color: 'var(--muted)',
                 }}
               >
                 Ctrl+K
               </kbd>
             </button>
 
-            {/* Theme Toggle */}
+            {/* Theme Toggle (aria-label contains "tema") */}
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Ativar tema claro' : 'Ativar tema escuro'}
-              title={theme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
-              className="inline-flex items-center justify-center h-8 w-8 rounded-lg border transition-colors hover:bg-[var(--surface-2)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+              aria-label={theme === 'dark' ? 'Alternar tema para modo claro' : 'Alternar tema para modo escuro'}
+              title={theme === 'dark' ? 'Alternar tema para modo claro' : 'Alternar tema para modo escuro'}
+              className="inline-flex items-center justify-center h-7 w-7 rounded-[4px] border transition-colors hover:bg-[var(--surface-3)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
               style={{
-                background: 'var(--surface-2)',
-                borderColor: 'var(--border)',
-                color: 'var(--text)',
+                background: 'var(--deep)',
+                borderColor: 'var(--hair)',
+                color: 'var(--ink)',
               }}
             >
               {theme === 'dark' ? (
-                <Sun className="w-4 h-4" style={{ color: 'var(--warning)' }} aria-hidden="true" />
+                <Sun className="w-3.5 h-3.5" style={{ color: 'var(--amber)' }} aria-hidden="true" />
               ) : (
-                <Moon className="w-4 h-4" style={{ color: 'var(--primary)' }} aria-hidden="true" />
+                <Moon className="w-3.5 h-3.5" style={{ color: 'var(--brand)' }} aria-hidden="true" />
               )}
             </button>
 
-            {/* Admin Portal Link */}
+            {/* Admin Link */}
             {isAdmin && (
               <a
                 href={adminUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-semibold transition-colors hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                className="inline-flex items-center gap-1 rounded-[4px] border px-2 py-1 font-mono text-[11px] font-semibold transition-colors hover:bg-[var(--surface-3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
                 style={{
-                  borderColor: 'var(--border)',
-                  color: 'var(--primary)',
-                  background: 'var(--surface-1)',
+                  borderColor: 'var(--hair)',
+                  color: 'var(--rose)',
+                  background: 'var(--deep)',
                 }}
-                title="Abrir Portal Administrativo (:4001)"
+                title="Abrir Torre Administrativa (:4001)"
               >
-                <span>Admin</span>
+                <span>TORRE</span>
                 <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
               </a>
             )}
-          </div>
-        </header>
 
-        {/* Main Scroll Area */}
-        <main className="app-main min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
+            {/* User Profile + Logout (always accessible even in 0px Zen mode) */}
+            <Link
+              to="/account"
+              onClick={(e) => {
+                e.preventDefault();
+                navigateWithTransition(navigate, '/account');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-[4px] border px-2 py-1 font-mono text-[11px] transition-colors hover:bg-[var(--surface-3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] max-w-[160px]"
+              style={{
+                borderColor: 'var(--hair)',
+                background: 'var(--deep)',
+                color: 'var(--ink)',
+              }}
+              title={user?.email || 'Perfil & Tokens'}
+            >
+              <span
+                className="w-4 h-4 rounded-[2px] flex items-center justify-center text-[10px] font-bold shrink-0"
+                style={{ background: 'var(--primary-dim)', color: 'var(--brand)' }}
+              >
+                {(user?.name || user?.email || '?').slice(0, 1).toUpperCase()}
+              </span>
+              <span className="truncate hidden xl:inline">{user?.name || user?.email}</span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              aria-label="Sair da conta"
+              title="Sair da conta"
+              className="inline-flex items-center justify-center h-7 w-7 rounded-[4px] border transition-colors hover:bg-[var(--surface-3)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+              style={{
+                background: 'var(--deep)',
+                borderColor: 'var(--hair)',
+                color: 'var(--brand)',
+              }}
+            >
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Mobile Single-Strip Header (< 768px, 44px) */}
+      <header
+        className="flex md:hidden items-center justify-between h-[44px] shrink-0 px-3 gap-2 border-b z-30"
+        style={{
+          background: 'var(--nav-bg)',
+          borderColor: 'var(--hair)',
+          backdropFilter: 'blur(12px)',
+        }}
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            ref={openMenuButton}
+            type="button"
+            className="btn-ghost p-1.5 shrink-0"
+            aria-label="Abrir menu"
+            aria-controls="mobile-navigation-dialog"
+            aria-expanded={mobileOpen}
+            onClick={() => setMobileOpen(true)}
+          >
+            <Menu size={18} aria-hidden="true" />
+          </button>
+          <Link
+            to="/dashboard"
+            className="inline-flex items-center gap-1.5 min-w-0"
+          >
+            <GoStateIcon size={20} className="shrink-0" />
+            <span className="font-mono text-xs font-bold tracking-wider truncate">
+              GOSTATE <span style={{ color: 'var(--brand)' }}>_</span>
+            </span>
+          </Link>
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <Link
+            to="/executions"
+            className="inline-flex items-center gap-1 rounded-[4px] border px-2 py-1 font-mono text-[10px] font-semibold tabular-nums"
+            style={{
+              background: 'var(--deep)',
+              borderColor: 'var(--hair)',
+              color: activeRunsCount > 0 ? 'var(--cyan)' : 'var(--muted-2)',
+            }}
+          >
+            <span>{activeRunsCount} LIVE</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            aria-label="Abrir busca rápida (Ctrl+K)"
+            className="inline-flex items-center justify-center h-7 w-7 rounded-[4px] border"
+            style={{ background: 'var(--deep)', borderColor: 'var(--hair)', color: 'var(--muted-2)' }}
+          >
+            <Search className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={theme === 'dark' ? 'Alternar tema para modo claro' : 'Alternar tema para modo escuro'}
+            className="inline-flex items-center justify-center h-7 w-7 rounded-[4px] border"
+            style={{ background: 'var(--deep)', borderColor: 'var(--hair)', color: 'var(--ink)' }}
+          >
+            {theme === 'dark' ? (
+              <Sun className="w-3.5 h-3.5" style={{ color: 'var(--amber)' }} aria-hidden="true" />
+            ) : (
+              <Moon className="w-3.5 h-3.5" style={{ color: 'var(--brand)' }} aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </header>
+
+      {/* Body: Desktop Retractable Rail (188px | 52px | 0px Zen) + Main Stage */}
+      <div className="flex flex-1 min-h-0 min-w-0">
+        {railMode !== 'zen' && (
+          <aside
+            aria-label="Navegação principal"
+            id="primary-navigation"
+            className={cn(
+              'hidden md:flex flex-col h-full border-r transition-all duration-150 ease-out motion-reduce:transition-none shrink-0',
+              compactRail ? 'w-[52px]' : 'w-[188px]'
+            )}
+            style={{ background: 'var(--deep)', borderColor: 'var(--hair)' }}
+          >
+            <nav className="flex-1 px-2 py-3 space-y-4 overflow-y-auto">
+              {NAV_GROUPS.map((group, idx) => {
+                const visibleItems = group.items.filter((item) => !item.adminOnly || isAdmin);
+                if (!visibleItems.length) return null;
+
+                return (
+                  <div key={group.id} className="space-y-1">
+                    {compactRail ? (
+                      idx > 0 && (
+                        <div
+                          role="separator"
+                          className="my-2 mx-1.5 border-t"
+                          style={{ borderColor: 'var(--hair)' }}
+                        />
+                      )
+                    ) : (
+                      <p className="oc-eyebrow px-2 mb-1.5">{group.title}</p>
+                    )}
+                    <div className="space-y-0.5">{visibleItems.map((item) => renderNavLink(item, false))}</div>
+                  </div>
+                );
+              })}
+            </nav>
+          </aside>
+        )}
+
+        {/* Main Content Stage */}
+        <main className="app-main min-w-0 flex-1 overflow-y-auto overflow-x-clip">
           <Outlet />
         </main>
       </div>
+
+      {/* Mobile Navigation <dialog> Drawer */}
+      <TechnicalDialog
+        open={mobileOpen}
+        onClose={() => {
+          setMobileOpen(false);
+          openMenuButton.current?.focus();
+        }}
+        title="Navegação goState"
+        eyebrow="Cockpit Mobile"
+        size="sm"
+      >
+        <div id="mobile-navigation-dialog" className="p-3 space-y-4">
+          <div className="space-y-1.5 pb-3 border-b" style={{ borderColor: 'var(--hair)' }}>
+            <label htmlFor="mobile-project-selector" className="oc-eyebrow">
+              Projeto Ativo
+            </label>
+            <select
+              id="mobile-project-selector"
+              value={activeProjectId}
+              onChange={(e) => {
+                handleProjectSwitch(e.target.value);
+                setMobileOpen(false);
+              }}
+              className="input text-xs"
+            >
+              <option value="">Todos os projetos</option>
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <nav className="space-y-4">
+            {NAV_GROUPS.map((group) => {
+              const visibleItems = group.items.filter((item) => !item.adminOnly || isAdmin);
+              if (!visibleItems.length) return null;
+              return (
+                <div key={group.id} className="space-y-1">
+                  <p className="oc-eyebrow px-2">{group.title}</p>
+                  <div className="space-y-0.5">{visibleItems.map((item) => renderNavLink(item, true))}</div>
+                </div>
+              );
+            })}
+          </nav>
+
+          <div className="pt-3 border-t flex flex-wrap items-center justify-between gap-2" style={{ borderColor: 'var(--hair)' }}>
+            {isAdmin && (
+              <a
+                href={adminUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn-secondary text-xs"
+                style={{ color: 'var(--rose)' }}
+              >
+                <span>Torre Admin</span>
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                handleLogout();
+              }}
+              className="btn-secondary text-xs ml-auto"
+              style={{ color: 'var(--brand)' }}
+            >
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Sair</span>
+            </button>
+          </div>
+        </div>
+      </TechnicalDialog>
 
       <CommandPalette
         open={paletteOpen}

@@ -14,6 +14,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { auditApi, usersApi, AuditLogEntry, AdminUser } from '../api';
+import TechnicalDialog from '../components/TechnicalDialog';
 import { ToastBanner, ToastState } from '../components/Toast';
 
 function formatDate(d: string | null | undefined) {
@@ -74,86 +75,75 @@ function escapeCsv(value: unknown): string {
   return `"${s.replace(/"/g, '""')}"`;
 }
 
-function LogDetailModal({
+function LogDetailDialog({
   log,
   onClose,
 }: {
-  log: AuditLogEntry;
+  log: AuditLogEntry | null;
   onClose: () => void;
 }) {
   const formattedDetail = useMemo(() => {
-    if (!log.detail) return null;
+    if (!log?.detail) return null;
     try {
       const parsed = JSON.parse(log.detail);
       return JSON.stringify(parsed, null, 2);
     } catch {
       return log.detail;
     }
-  }, [log.detail]);
+  }, [log?.detail]);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="audit-detail-title"
-        className="card w-full max-w-2xl overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div
-          className="flex items-center justify-between gap-3 border-b px-5 py-4"
-          style={{ borderColor: 'var(--border)' }}
-        >
-          <div>
-            <span className="eyebrow">Inspeção de Auditoria</span>
-            <h2 id="audit-detail-title" className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-              {ENTITY_LABELS[log.entity] || log.entity} · <span className="font-mono text-sm">{log.action}</span>
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fechar detalhes"
-            className="btn-ghost !p-1.5"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
+    <TechnicalDialog
+      open={Boolean(log)}
+      onClose={onClose}
+      eyebrow="Inspeção de Auditoria"
+      title={
+        log ? `${ENTITY_LABELS[log.entity] || log.entity} · ${log.action}` : 'Inspeção de Auditoria'
+      }
+      size="lg"
+      footer={
+        <div className="flex w-full items-center justify-between gap-2">
+          <span className="font-mono text-[11px]" style={{ color: 'var(--muted)' }}>
+            ID: {log?.id || '—'}
+          </span>
+          <button type="button" className="btn-secondary !min-h-8 text-xs" onClick={onClose}>
+            Fechar
           </button>
         </div>
-
-        <div className="max-h-[75vh] space-y-4 overflow-y-auto p-5 text-sm">
+      }
+    >
+      {log && (
+        <div className="space-y-4 p-5 text-sm">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="card-muted p-3">
               <p className="eyebrow">Data / Hora</p>
-              <p className="mt-1 font-mono text-xs tabular-nums" style={{ color: 'var(--text)' }}>
+              <p className="mt-1 font-mono text-xs tabular-nums" style={{ color: 'var(--ink)' }}>
                 {formatDate(log.created_at)}
               </p>
             </div>
             <div className="card-muted p-3">
               <p className="eyebrow">Origem (IP)</p>
-              <p className="mt-1 font-mono text-xs tabular-nums" style={{ color: 'var(--text)' }}>
+              <p className="mt-1 font-mono text-xs tabular-nums" style={{ color: 'var(--ink)' }}>
                 {normalizeIp(log.ip)}
               </p>
             </div>
             <div className="card-muted p-3">
               <p className="eyebrow">Usuário</p>
-              <p className="mt-1 text-xs font-semibold" style={{ color: 'var(--text)' }}>
+              <p className="mt-1 font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
                 {log.user_name || 'Sistema'}
               </p>
               {log.user_email && (
-                <p className="mt-0.5 font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
+                <p className="mt-0.5 font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
                   {log.user_email}
                 </p>
               )}
             </div>
             <div className="card-muted p-3">
               <p className="eyebrow">Entidade / ID</p>
-              <p className="mt-1 text-xs font-semibold" style={{ color: 'var(--text)' }}>
+              <p className="mt-1 font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
                 {ENTITY_LABELS[log.entity] || log.entity}
               </p>
-              <p className="mt-0.5 break-all font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
+              <p className="mt-0.5 break-all font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
                 {log.entity_id || '—'}
               </p>
             </div>
@@ -162,30 +152,18 @@ function LogDetailModal({
           <div>
             <p className="eyebrow mb-1.5">Payload / Detalhes</p>
             {formattedDetail ? (
-              <pre className="code-block max-h-64 overflow-auto p-3.5 text-xs leading-relaxed whitespace-pre-wrap break-words">
+              <pre className="code-block max-h-64 overflow-auto whitespace-pre-wrap break-words p-3.5 text-xs leading-relaxed">
                 {formattedDetail}
               </pre>
             ) : (
-              <div className="card-muted p-3 text-xs" style={{ color: 'var(--text-muted)' }}>
+              <div className="card-muted p-3 font-mono text-xs" style={{ color: 'var(--muted)' }}>
                 Sem detalhes adicionais registrados para este evento.
               </div>
             )}
           </div>
         </div>
-
-        <div
-          className="flex items-center justify-between border-t px-5 py-3"
-          style={{ borderColor: 'var(--border)' }}
-        >
-          <span className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
-            ID: {log.id}
-          </span>
-          <button type="button" className="btn-secondary !min-h-9 text-xs" onClick={onClose}>
-            Fechar
-          </button>
-        </div>
-      </div>
-    </div>
+      )}
+    </TechnicalDialog>
   );
 }
 
@@ -289,27 +267,23 @@ export default function LogsPage() {
   return (
     <div className="admin-page">
       <ToastBanner toast={toast} onClose={() => setToast(null)} />
-      {selectedLog && <LogDetailModal log={selectedLog} onClose={() => setSelectedLog(null)} />}
+      <LogDetailDialog log={selectedLog} onClose={() => setSelectedLog(null)} />
 
       {/* Header */}
       <header className="page-header">
         <div>
-          <span className="eyebrow">Segurança & Rastreabilidade</span>
-          <h1 className="mt-1 flex items-center gap-2.5">
-            <ScrollText className="h-5 w-5 shrink-0" style={{ color: 'var(--primary)' }} aria-hidden="true" />
+          <span className="eyebrow">Segurança & Rastreabilidade · T5</span>
+          <h1 className="mt-1.5 flex items-center gap-2.5">
+            <ScrollText className="h-5 w-5 shrink-0" style={{ color: 'var(--rose)' }} aria-hidden="true" />
             <span>Logs de Auditoria</span>
           </h1>
-          <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
+          <p className="prose-copy mt-1 text-sm" style={{ color: 'var(--muted-2)' }}>
             Histórico imutável de operações administrativas e eventos de segurança ({total.toLocaleString('pt-BR')} registro{total === 1 ? '' : 's'}).
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="btn-secondary !min-h-9 text-xs"
-            onClick={() => refetch()}
-          >
+          <button type="button" className="btn-secondary" onClick={() => refetch()}>
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Atualizar</span>
           </button>
@@ -329,11 +303,11 @@ export default function LogsPage() {
         </div>
       </header>
 
-      {/* Filters (persisted in URL) */}
+      {/* Filters */}
       <div className="surface-bar grid grid-cols-1 gap-3 sm:grid-cols-4">
         <div>
-          <label htmlFor="audit-entity" className="field-label mb-1 flex items-center gap-1.5 text-xs">
-            <Filter className="h-3.5 w-3.5" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+          <label htmlFor="audit-entity" className="field-label mb-1 flex items-center gap-1.5">
+            <Filter className="h-3 w-3" style={{ color: 'var(--muted)' }} aria-hidden="true" />
             <span>Entidade</span>
           </label>
           <select
@@ -352,7 +326,7 @@ export default function LogsPage() {
         </div>
 
         <div>
-          <label htmlFor="audit-action" className="field-label mb-1 text-xs">
+          <label htmlFor="audit-action" className="field-label mb-1">
             Ação
           </label>
           <select
@@ -371,7 +345,7 @@ export default function LogsPage() {
         </div>
 
         <div>
-          <label htmlFor="audit-user" className="field-label mb-1 text-xs">
+          <label htmlFor="audit-user" className="field-label mb-1">
             Usuário
           </label>
           <select
@@ -396,22 +370,22 @@ export default function LogsPage() {
               <span>Limpar filtros</span>
             </button>
           ) : (
-            <div className="flex h-10 w-full items-center justify-end text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+            <div className="flex h-9 w-full items-center justify-end font-mono text-xs tabular-nums" style={{ color: 'var(--muted-2)' }}>
               {total.toLocaleString('pt-BR')} resultado{total === 1 ? '' : 's'}
             </div>
           )}
         </div>
       </div>
 
-      {/* Table */}
+      {/* Swiss Ledger Table */}
       {isLoading ? (
-        <div className="card flex items-center justify-center gap-2 py-16 text-sm" style={{ color: 'var(--text-muted)' }}>
-          <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-          <span>Carregando logs de auditoria...</span>
+        <div className="oc-pane flex items-center justify-center gap-2 py-16 font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <span>CARREGANDO LOGS DE AUDITORIA...</span>
         </div>
       ) : isError ? (
-        <div role="alert" className="card flex flex-wrap items-center justify-between gap-3 p-5">
-          <div className="flex items-center gap-2 text-sm" style={{ color: 'var(--error)' }}>
+        <div role="alert" className="oc-pane flex flex-wrap items-center justify-between gap-3 p-5">
+          <div className="flex items-center gap-2 text-sm" style={{ color: 'var(--brand)' }}>
             <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span>Não foi possível consultar os logs de auditoria.</span>
           </div>
@@ -420,12 +394,12 @@ export default function LogsPage() {
           </button>
         </div>
       ) : logs.length === 0 ? (
-        <div className="card p-12 text-center space-y-2">
-          <ScrollText className="mx-auto h-9 w-9" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
-          <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+        <div className="oc-pane p-12 text-center space-y-2">
+          <ScrollText className="mx-auto h-9 w-9" style={{ color: 'var(--muted)' }} aria-hidden="true" />
+          <p className="font-mono text-sm font-semibold" style={{ color: 'var(--ink)' }}>
             Nenhum registro encontrado
           </p>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+          <p className="text-xs" style={{ color: 'var(--muted-2)' }}>
             Eventos administrativos e de execução aparecerão aqui conforme ocorrerem.
           </p>
         </div>
@@ -447,47 +421,47 @@ export default function LogsPage() {
               <tbody>
                 {logs.map((log) => (
                   <tr key={log.id} className="table-row">
-                    <td className="px-4 py-3 font-mono text-xs whitespace-nowrap tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                    <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap tabular-nums" style={{ color: 'var(--muted-2)' }}>
                       {formatDate(log.created_at)}
                     </td>
-                    <td className="px-4 py-3">
-                      <p className="text-xs font-semibold" style={{ color: 'var(--text)' }}>
+                    <td className="px-4 py-2.5">
+                      <p className="font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
                         {log.user_name || 'Sistema'}
                       </p>
                       {log.user_email && (
-                        <p className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        <p className="font-mono text-[11px]" style={{ color: 'var(--muted)' }}>
                           {log.user_email}
                         </p>
                       )}
                     </td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-2.5">
                       <span className="status-pill font-mono" data-tone={ACTION_TONE[log.action] || 'neutral'}>
                         {log.action}
                       </span>
                     </td>
-                    <td className="px-4 py-3">
-                      <p className="text-xs font-medium" style={{ color: 'var(--text)' }}>
+                    <td className="px-4 py-2.5">
+                      <p className="font-mono text-xs font-medium" style={{ color: 'var(--ink)' }}>
                         {ENTITY_LABELS[log.entity] || log.entity}
                       </p>
                       {log.entity_id && (
-                        <code className="block font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        <code className="block font-mono text-[11px]" style={{ color: 'var(--muted)' }}>
                           #{log.entity_id.slice(0, 8)}
                         </code>
                       )}
                     </td>
-                    <td className="max-w-xs px-4 py-3">
+                    <td className="max-w-xs px-4 py-2.5">
                       <span
                         className="block truncate font-mono text-xs"
-                        style={{ color: 'var(--text-muted)' }}
+                        style={{ color: 'var(--muted-2)' }}
                         title={log.detail || ''}
                       >
                         {log.detail || '—'}
                       </span>
                     </td>
-                    <td className="px-4 py-3 font-mono text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                    <td className="px-4 py-2.5 font-mono text-xs tabular-nums" style={{ color: 'var(--muted-2)' }}>
                       {normalizeIp(log.ip)}
                     </td>
-                    <td className="px-4 py-3 text-right">
+                    <td className="px-4 py-2.5 text-right">
                       <button
                         type="button"
                         className="btn-ghost !px-2.5 !py-1 text-xs"
@@ -503,12 +477,11 @@ export default function LogsPage() {
             </table>
           </div>
 
-          {/* Pagination */}
           <div
             className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3"
-            style={{ borderColor: 'var(--border)' }}
+            style={{ borderColor: 'var(--hair)' }}
           >
-            <span className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+            <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--muted-2)' }}>
               Página {page + 1} de {totalPages} · {total.toLocaleString('pt-BR')} registros
             </span>
 
@@ -532,7 +505,7 @@ export default function LogsPage() {
 
                 if (p === -1) {
                   return (
-                    <span key={`ellipsis-${i}`} className="px-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <span key={`ellipsis-${i}`} className="px-1.5 font-mono text-xs" style={{ color: 'var(--muted)' }}>
                       …
                     </span>
                   );
@@ -545,11 +518,11 @@ export default function LogsPage() {
                     type="button"
                     aria-current={active ? 'page' : undefined}
                     onClick={() => updateFilter('page', String(p + 1))}
-                    className="h-8 min-w-[2rem] rounded-lg px-2 text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                    className="h-8 min-w-[2rem] rounded-[4px] border px-2 font-mono text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
                     style={
                       active
-                        ? { background: 'var(--action)', color: '#ffffff' }
-                        : { color: 'var(--text-muted)' }
+                        ? { background: 'var(--brand-2)', borderColor: 'var(--brand-2)', color: '#ffffff' }
+                        : { borderColor: 'transparent', color: 'var(--muted-2)' }
                     }
                   >
                     {p + 1}

@@ -1,6 +1,6 @@
 # goState
 
-Plataforma unificada de automação Playwright, observabilidade em tempo real, containers efêmeros autodestrutivos, Hub QA Essence e governança administrativa.
+Plataforma unificada de automação Playwright, observabilidade em tempo real, containers efêmeros autodestrutivos, Hub QA Essence e **Overclock ADE Cockpit** (Wave 4 — Obsidian `#000000` / Swiss Light `#fafafa`, Workspace Tabs `Alt+1..8`, Rail Zen `Ctrl+B`, **Multi-Watch `2×2`** e **Torre Admin `:4001`**).
 
 ---
 
@@ -11,8 +11,8 @@ O ecossistema é composto por 4 serviços orquestrados via Kiri/Docker Compose:
 | Serviço | Porta | Stack | Função |
 |---|---|---|---|
 | **Backend API & Gateway** | `4000` | Node.js, Express, TypeScript, SQLite (WAL + mmap), Socket.IO | API REST, compilador determinístico de passos, balanceamento de frota, orquestrador efêmero (`/var/run/docker.sock`), CI/CD, QA Hub e Autoria/IA. |
-| **Portal Principal** | `5173` | React 18, Vite, TanStack Query, Tailwind CSS, React Flow, Nginx | Centro de comando QA, criação guiada sem código, rotinas Essence 1-clique, inspetor DOM, canvas visual, execução paralela, vídeo `.webm`, QA Hub e CI/CD. |
-| **Console Administrativo** | `4001` | React 18, Vite, TanStack Query, Nginx | Gestão de agentes, containers/imagens/templates Kiri, usuários, auditoria, rate limits e provedor de IA configurável. |
+| **Portal Principal** | `5173` | React 18, Vite, TanStack Query, Tailwind CSS, React Flow, Nginx | Cockpit ADE (T0–T4): Workspace Tabs (`Alt+1..8`), Rail Zen (`Ctrl+B`), criação guiada, rotinas Essence 1-clique, inspetor DOM, canvas opaco `--deep`, **Multi-Watch `2×2`**, vídeo `.webm`, QA Hub e CI/CD. |
+| **Console Administrativo (Torre)** | `4001` | React 18, Vite, TanStack Query, Nginx | Topologia T5 (`GOSTATE // TORRE _`) com barra horizontal (`>=1024px`), matrix meters, agentes, containers/imagens/templates Kiri, usuários, auditoria, rate limits e IA configurável. |
 | **Agente Executor** | Interno | Node.js, Playwright Chromium, Socket.IO Client | Semáforo dinâmico multi-slot (`AGENT_MAX_CONCURRENT`), modo efêmero one-shot (`AGENT_EPHEMERAL_ONCE`), inspetor ao vivo e stream JPEG + vídeo `.webm`. |
 
 ---
@@ -56,11 +56,11 @@ Para deploy em VPS ou escala de agentes, consulte os manifests em [`deploy/`](de
 
 ## Documentação Completa, Rotinas de Usabilidade, GIFs e PDF
 
-- **PDF Consolidado (44 páginas · 18 capítulos):** [docs/goState-Documentacao-Completa.pdf](docs/goState-Documentacao-Completa.pdf) — cabeçalho e rodapé institucionais, mapa de perfis (usuário leigo, QA, SDET, DevOps e Admin), todas as rotinas passo a passo de usabilidade, 40 capturas reais do ambiente em execução e 4 storyboards passo a passo.
+- **PDF Consolidado Wave 4 (45 páginas · 18 capítulos · Obsidian & Signal Crimson):** [docs/goState-Documentacao-Completa.pdf](docs/goState-Documentacao-Completa.pdf) — cabeçalho e rodapé institucionais Overclock ADE, mapa de perfis (usuário leigo, QA, SDET, DevOps e Admin), todas as rotinas passo a passo de usabilidade (incluindo Workspace Tabs `Alt+1..8`, Rail Zen `Ctrl+B`, Multi-Watch `2×2` e Torre Admin `:4001`), 42 capturas reais e 4 storyboards passo a passo.
 - **Manual Completo (Markdown):** [docs/manual-completo/MANUAL-COMPLETO-GOSTATE.md](docs/manual-completo/MANUAL-COMPLETO-GOSTATE.md)
 - **Manual Completo (HTML):** [docs/manual-completo/MANUAL-COMPLETO-GOSTATE.html](docs/manual-completo/MANUAL-COMPLETO-GOSTATE.html)
-- **Ativos Visuais:** 40 capturas PNG em [`docs/manual-completo/assets/png/`](docs/manual-completo/assets/png/), 16 quadros de storyboard e 4 GIFs animados reais em [`docs/manual-completo/assets/`](docs/manual-completo/assets/).
-- **Relatório de Stress & Carga (Wave 3):** [docs/validation/STRESS-LOAD-REPORT.md](docs/validation/STRESS-LOAD-REPORT.md)
+- **Ativos Visuais:** 42 capturas PNG em [`docs/manual-completo/assets/png/`](docs/manual-completo/assets/png/), 16 quadros de storyboard e 4 GIFs animados reais em [`docs/manual-completo/assets/`](docs/manual-completo/assets/).
+- **Relatório de Stress & Carga (Baseline Wave 3 · validado em Wave 4):** [docs/validation/STRESS-LOAD-REPORT.md](docs/validation/STRESS-LOAD-REPORT.md)
 - **Design System:** [design-system/gostate/MASTER.md](design-system/gostate/MASTER.md)
 
 ---

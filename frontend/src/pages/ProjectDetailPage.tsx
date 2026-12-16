@@ -66,76 +66,84 @@ export default function ProjectDetailPage() {
 
   const modules = [
     {
+      code: '01',
       title: 'Casos de Teste',
-      description: 'Editor guiado sem código, fluxo visual e Playwright.',
+      description: 'Estúdio ADE guiado, fluxo visual e Playwright.',
       to: { pathname: '/app/test-cases', search },
       Icon: ClipboardList,
     },
     {
+      code: '02',
       title: 'Suítes & Coleções',
       description: `${suitesCount} ${suitesCount === 1 ? 'suíte cadastrada' : 'suítes cadastradas'} neste projeto.`,
       to: { pathname: projectWorkspacePaths.collections, search },
       Icon: Layers,
     },
     {
+      code: '03',
       title: 'Planos de Teste',
-      description: 'Execute baterias completas com paralelismo configurável.',
+      description: 'Baterias completas com paralelismo configurável.',
       to: { pathname: projectWorkspacePaths.plans, search },
       Icon: Activity,
     },
     {
+      code: '04',
       title: 'Execuções',
-      description: 'Histórico, lotes em andamento, logs e trace viewer.',
+      description: 'Lista hairline, Multi-Watch 2×2 e trace viewer.',
       to: { pathname: '/executions', search },
       Icon: PlayCircle,
     },
     {
+      code: '05',
       title: 'Ambientes',
-      description: 'URLs base, variáveis de ambiente e perfis de execução.',
+      description: 'URLs base, variáveis de ambiente e perfis.',
       to: { pathname: projectWorkspacePaths.environments, search },
       Icon: Globe2,
     },
     {
-      title: 'Scripts',
+      code: '06',
+      title: 'Scripts IDE',
       description: 'Scripts Playwright dedicados vinculados ao projeto.',
       to: { pathname: '/scripts', search },
       Icon: Code2,
     },
     {
+      code: '07',
       title: 'Equipe & Acessos',
-      description: 'Controle os membros e papéis autorizados no projeto.',
+      description: 'Controle os membros e papéis autorizados.',
       to: { pathname: projectWorkspacePaths.team, search },
       Icon: Users,
     },
     {
+      code: '08',
       title: 'CI/CD & Evidências',
-      description: 'Integre pipelines YAML/JUnit e revise screenshots.',
+      description: 'Pipelines YAML/JUnit e galeria de screenshots.',
       to: { pathname: '/app/cicd', search },
       Icon: GitBranch,
     },
   ];
 
   return (
-    <div className="page-shell page-transition">
+    <div className="page-shell-wide page-transition">
       <Link
         to="/projects"
-        className="inline-flex items-center gap-1 text-sm font-medium transition-colors hover:text-[var(--primary)]"
-        style={{ color: 'var(--text-muted)' }}
+        className="inline-flex items-center gap-1 font-mono text-xs uppercase tracking-wider transition-colors hover:text-[var(--brand)]"
+        style={{ color: 'var(--muted)' }}
       >
-        <ChevronLeft size={16} aria-hidden="true" />
+        <ChevronLeft size={14} aria-hidden="true" />
         <span>Voltar para Projetos</span>
       </Link>
 
       {projectQuery.isPending && (
-        <div role="status" className="card p-6 flex items-center gap-2 text-sm" style={{ color: 'var(--text-muted)' }}>
-          <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" style={{ color: 'var(--primary)' }} aria-hidden="true" />
-          <span>Carregando projeto...</span>
+        <div role="status" className="oc-pane p-6 flex items-center gap-2 font-mono text-xs" style={{ color: 'var(--muted)' }}>
+          <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" style={{ color: 'var(--brand)' }} aria-hidden="true" />
+          <span>CARREGANDO PROJETO...</span>
         </div>
       )}
 
       {projectQuery.isError && (
-        <div role="alert" className="card p-6 flex items-center gap-2.5 text-sm" style={{ color: 'var(--error)' }}>
-          <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden="true" />
+        <div role="alert" className="oc-pane p-6 flex items-center gap-2.5 font-mono text-xs" style={{ color: 'var(--brand)' }}>
+          <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Projeto indisponível ou sem permissão de acesso.</span>
         </div>
       )}
@@ -144,12 +152,10 @@ export default function ProjectDetailPage() {
         <>
           <header className="page-header">
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                Contexto do Projeto
-              </p>
-              <h1 className="mt-0.5">{project.name}</h1>
+              <span className="oc-eyebrow mb-1.5">Contexto do Projeto</span>
+              <h1>{project.name}</h1>
               {project.description && (
-                <p className="mt-1 break-words text-sm" style={{ color: 'var(--text-muted)' }}>
+                <p className="prose-copy mt-1 break-words text-sm" style={{ color: 'var(--muted-2)' }}>
                   {project.description}
                 </p>
               )}
@@ -165,12 +171,12 @@ export default function ProjectDetailPage() {
                     setDraft({ name: project.name, description: project.description ?? '' });
                   }}
                 >
-                  <Pencil size={15} aria-hidden="true" />
+                  <Pencil size={14} aria-hidden="true" />
                   <span>Editar projeto</span>
                 </button>
               )}
               <Link className="btn-primary" to={{ pathname: '/executions', search }}>
-                <PlayCircle size={15} aria-hidden="true" />
+                <PlayCircle size={14} aria-hidden="true" />
                 <span>Ver Execuções</span>
               </Link>
             </div>
@@ -178,7 +184,7 @@ export default function ProjectDetailPage() {
 
           {draft && (
             <form
-              className="card grid gap-4 p-4 sm:p-5"
+              className="oc-pane grid gap-4 p-4 sm:p-5"
               onSubmit={(event) => {
                 event.preventDefault();
                 if (draft.name.trim()) {
@@ -187,7 +193,7 @@ export default function ProjectDetailPage() {
               }}
             >
               <div>
-                <label htmlFor="edit-project-name" className="block text-xs font-semibold mb-1.5">
+                <label htmlFor="edit-project-name" className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1.5">
                   Nome do projeto
                 </label>
                 <input
@@ -201,7 +207,7 @@ export default function ProjectDetailPage() {
               </div>
 
               <div>
-                <label htmlFor="edit-project-desc" className="block text-xs font-semibold mb-1.5">
+                <label htmlFor="edit-project-desc" className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1.5">
                   Descrição
                 </label>
                 <textarea
@@ -214,7 +220,7 @@ export default function ProjectDetailPage() {
               </div>
 
               {update.isError && (
-                <p role="alert" className="text-sm font-medium" style={{ color: 'var(--error)' }}>
+                <p role="alert" className="font-mono text-xs font-medium" style={{ color: 'var(--brand)' }}>
                   Não foi possível salvar as alterações do projeto.
                 </p>
               )}
@@ -239,56 +245,54 @@ export default function ProjectDetailPage() {
             </form>
           )}
 
-          {/* Contextual Archive / Evidence quick callout if available */}
           <div className="flex flex-wrap items-center gap-2">
             <Link className="btn-secondary" to="/app/evidence">
-              <ImageIcon size={15} aria-hidden="true" />
+              <ImageIcon size={14} aria-hidden="true" />
               <span>Centro de Evidências</span>
             </Link>
             {archiveQuery.data ? (
               <Link className="btn-secondary" to={`/projects/${projectId}/catalog`}>
-                <BookOpen size={15} aria-hidden="true" />
+                <BookOpen size={14} aria-hidden="true" />
                 <span>Acervo QA do Projeto</span>
               </Link>
             ) : (
               <Link className="btn-secondary" to="/app/qa-hub">
-                <BookOpen size={15} aria-hidden="true" />
+                <BookOpen size={14} aria-hidden="true" />
                 <span>Abrir QA Hub</span>
               </Link>
             )}
           </div>
 
-          {/* Visible Module Grid — No hidden submenus */}
           <section aria-labelledby="project-modules-title" className="space-y-3">
-            <h2 id="project-modules-title" className="text-sm font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-              Módulos do projeto
+            <h2 id="project-modules-title" className="oc-eyebrow">
+              Módulos do Projeto
             </h2>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="oc-mosaic grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 rounded-[6px] overflow-hidden border border-[var(--hair)]">
               {modules.map((mod) => (
                 <Link
                   key={mod.title}
                   to={mod.to}
-                  className="card p-4 flex flex-col justify-between gap-3 transition-colors hover:border-[var(--primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
+                  className="oc-mosaic-cell p-4 flex flex-col justify-between gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
                 >
                   <div className="flex items-start gap-3">
-                    <span className="section-icon h-9 w-9">
+                    <span className="section-icon">
                       <mod.Icon className="w-4 h-4" aria-hidden="true" />
                     </span>
                     <div className="min-w-0">
-                      <h3 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+                      <span className="font-mono text-[10px]" style={{ color: 'var(--muted)' }}>
+                        [{mod.code}]
+                      </span>
+                      <h3 className="font-mono text-sm font-semibold mt-0.5" style={{ color: 'var(--ink)' }}>
                         {mod.title}
                       </h3>
-                      <p className="text-xs mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                      <p className="prose-copy text-xs mt-1" style={{ color: 'var(--muted-2)' }}>
                         {mod.description}
                       </p>
                     </div>
                   </div>
-                  <span
-                    className="inline-flex items-center gap-1 text-xs font-semibold"
-                    style={{ color: 'var(--primary)' }}
-                  >
-                    <span>Acessar</span>
-                    <ArrowRight size={13} aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold" style={{ color: 'var(--brand)' }}>
+                    <span>ACESSAR</span>
+                    <ArrowRight size={12} aria-hidden="true" />
                   </span>
                 </Link>
               ))}

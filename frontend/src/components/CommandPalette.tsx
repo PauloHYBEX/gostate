@@ -30,6 +30,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { projectsApi, searchApi, type SearchResultItem } from '../lib/api';
+import { navigateWithTransition } from '../lib/viewTransition';
+import TechnicalDialog from './TechnicalDialog';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -120,42 +122,44 @@ export default function CommandPalette({
 
   const staticEntries = useMemo<PaletteEntry[]>(() => {
     const projectQuery = activeProjectId ? `?projectId=${encodeURIComponent(activeProjectId)}` : '';
+    const go = (to: string) => navigateWithTransition(navigate, to);
+
     const navEntries: PaletteEntry[] = [
       {
         id: 'nav-dashboard',
         group: 'Navegação',
         label: 'Dashboard Operacional',
-        description: 'Visão em tempo real, KPIs e tendência',
+        description: 'Fita de telemetria e atividade em tempo real',
         keywords: 'inicio home resumo kpis',
         Icon: LayoutDashboard,
-        onSelect: () => navigate('/dashboard'),
+        onSelect: () => go('/dashboard'),
       },
       {
         id: 'nav-qa-hub',
         group: 'Navegação',
         label: 'QA Hub (Acervo Playwright)',
-        description: 'Sprints, specs, execuções históricas e evidências',
+        description: 'Mosaico de sprints, specs e evidências',
         keywords: 'qa hub catalogo essence specs sprints',
         Icon: BookOpen,
-        onSelect: () => navigate('/app/qa-hub'),
+        onSelect: () => go('/app/qa-hub'),
       },
       {
         id: 'nav-executions',
         group: 'Navegação',
-        label: 'Execuções & Lotes Paralelos',
-        description: 'Rodadas em tempo real, filas e logs',
-        keywords: 'executions runs batches trace',
+        label: 'Execuções & Multi-Watch 2×2',
+        description: 'Lista hairline, lotes paralelos e streams ao vivo',
+        keywords: 'executions runs batches trace multiwatch',
         Icon: PlayCircle,
-        onSelect: () => navigate(`/executions${projectQuery}`),
+        onSelect: () => go(`/executions${projectQuery}`),
       },
       {
         id: 'nav-evidence',
         group: 'Navegação',
         label: 'Centro de Evidências',
-        description: 'Galeria unificada de screenshots, vídeos e bugs',
+        description: 'Galeria unificada de screenshots, vídeos .webm e bugs',
         keywords: 'screenshots videos bugs gallery',
         Icon: ImageIcon,
-        onSelect: () => navigate('/app/evidence'),
+        onSelect: () => go('/app/evidence'),
       },
       {
         id: 'nav-containers',
@@ -164,7 +168,7 @@ export default function CommandPalette({
         description: 'Controle Kiri/Docker, imagens e execuções isoladas',
         keywords: 'containers docker kiri efemeros ephemeral images',
         Icon: Box,
-        onSelect: () => navigate('/app/containers'),
+        onSelect: () => go('/app/containers'),
       },
       {
         id: 'nav-cicd',
@@ -173,16 +177,16 @@ export default function CommandPalette({
         description: 'Gerador de workflows, JUnit XML e badges SVG',
         keywords: 'github actions gitlab jenkins pipeline yaml',
         Icon: GitBranch,
-        onSelect: () => navigate('/app/cicd'),
+        onSelect: () => go('/app/cicd'),
       },
       {
         id: 'nav-test-cases',
         group: 'Navegação',
         label: 'Casos de Teste',
-        description: 'Catálogo e estúdio guiado sem código',
+        description: 'Catálogo e estúdio ADE sem código',
         keywords: 'test cases editor studio',
         Icon: ClipboardList,
-        onSelect: () => navigate(`/app/test-cases${projectQuery}`),
+        onSelect: () => go(`/app/test-cases${projectQuery}`),
       },
       {
         id: 'nav-collections',
@@ -191,7 +195,7 @@ export default function CommandPalette({
         description: 'Organização de suítes de teste por projeto',
         keywords: 'suites collections',
         Icon: Layers,
-        onSelect: () => navigate(`/app/test-collections${projectQuery}`),
+        onSelect: () => go(`/app/test-collections${projectQuery}`),
       },
       {
         id: 'nav-plans',
@@ -200,16 +204,16 @@ export default function CommandPalette({
         description: 'Execução em lote com paralelismo configurável',
         keywords: 'test plans regressao',
         Icon: Activity,
-        onSelect: () => navigate(`/app/test-plans${projectQuery}`),
+        onSelect: () => go(`/app/test-plans${projectQuery}`),
       },
       {
         id: 'nav-scripts',
         group: 'Navegação',
-        label: 'Scripts Playwright',
-        description: 'Biblioteca de scripts customizados',
+        label: 'Scripts ADE',
+        description: 'Biblioteca de scripts Playwright customizados',
         keywords: 'scripts code playwright',
         Icon: Code2,
-        onSelect: () => navigate('/scripts'),
+        onSelect: () => go('/scripts'),
       },
       {
         id: 'nav-scheduler',
@@ -218,7 +222,7 @@ export default function CommandPalette({
         description: 'Rotinas programadas de execução',
         keywords: 'cron schedule timer',
         Icon: CalendarClock,
-        onSelect: () => navigate('/scheduler'),
+        onSelect: () => go('/scheduler'),
       },
       {
         id: 'nav-agents',
@@ -227,7 +231,7 @@ export default function CommandPalette({
         description: 'Capacidade de slots, workers Docker e VPS',
         keywords: 'agents workers slots docker vps',
         Icon: Cpu,
-        onSelect: () => navigate('/agents'),
+        onSelect: () => go('/agents'),
       },
       {
         id: 'nav-reports',
@@ -236,7 +240,7 @@ export default function CommandPalette({
         description: 'Taxa de aprovação, latência e exportação',
         keywords: 'reports analytics metrics pdf',
         Icon: BarChart3,
-        onSelect: () => navigate('/reports'),
+        onSelect: () => go('/reports'),
       },
       {
         id: 'nav-environments',
@@ -245,7 +249,7 @@ export default function CommandPalette({
         description: 'URLs base, variáveis e segredos por projeto',
         keywords: 'environments env urls',
         Icon: Globe2,
-        onSelect: () => navigate(`/app/environments${projectQuery}`),
+        onSelect: () => go(`/app/environments${projectQuery}`),
       },
       {
         id: 'nav-integrations',
@@ -254,7 +258,7 @@ export default function CommandPalette({
         description: 'Slack, Teams e notificações externas',
         keywords: 'webhooks slack integrations',
         Icon: Webhook,
-        onSelect: () => navigate('/integrations'),
+        onSelect: () => go('/integrations'),
       },
       {
         id: 'nav-team',
@@ -263,7 +267,7 @@ export default function CommandPalette({
         description: 'Permissões por projeto',
         keywords: 'team members permissions',
         Icon: Users,
-        onSelect: () => navigate(`/app/team${projectQuery}`),
+        onSelect: () => go(`/app/team${projectQuery}`),
       },
       {
         id: 'nav-account',
@@ -272,7 +276,7 @@ export default function CommandPalette({
         description: 'Gerenciar tokens pessoais para CI/CD e CLI',
         keywords: 'profile account tokens gst_',
         Icon: KeyRound,
-        onSelect: () => navigate('/account'),
+        onSelect: () => go('/account'),
       },
     ];
 
@@ -285,7 +289,7 @@ export default function CommandPalette({
           description: 'Gerenciamento de contas e papéis',
           keywords: 'users admin accounts',
           Icon: Users,
-          onSelect: () => navigate('/users'),
+          onSelect: () => go('/users'),
         },
         {
           id: 'nav-audit',
@@ -294,7 +298,7 @@ export default function CommandPalette({
           description: 'Eventos críticos e histórico administrativo',
           keywords: 'audit logs security',
           Icon: Shield,
-          onSelect: () => navigate('/app/audit'),
+          onSelect: () => go('/app/audit'),
         }
       );
     }
@@ -304,7 +308,7 @@ export default function CommandPalette({
         id: 'act-theme',
         group: 'Ações',
         label: theme === 'dark' ? 'Alternar para Tema Claro' : 'Alternar para Tema Escuro',
-        description: 'Troca imediata de contraste da interface',
+        description: 'Troca imediata de contraste (Obsidian / Swiss Light)',
         keywords: 'tema dark light mode claro escuro',
         Icon: theme === 'dark' ? Sun : Moon,
         onSelect: () => onToggleTheme(),
@@ -315,9 +319,9 @@ export default function CommandPalette({
       actionEntries.push({
         id: 'act-admin',
         group: 'Ações',
-        label: 'Abrir Portal Administrativo (:4001)',
-        description: 'Console de infraestrutura, agentes e configurações globais',
-        keywords: 'admin portal 4001 console infraestrutura',
+        label: 'Abrir Torre Administrativa (:4001)',
+        description: 'Console de infraestrutura, agentes e IA',
+        keywords: 'admin portal 4001 torre console infraestrutura',
         Icon: SlidersHorizontal,
         onSelect: () => {
           window.open(adminUrl, '_blank', 'noopener,noreferrer');
@@ -337,7 +341,7 @@ export default function CommandPalette({
         label: project.name,
         description: project.description || 'Abrir resumo e contexto do projeto',
         Icon: FolderKanban,
-        onSelect: () => navigate(`/projects/${project.id}`),
+        onSelect: () => navigateWithTransition(navigate, `/projects/${project.id}`),
       }));
       return [...staticEntries.slice(0, 12), ...projectEntries].slice(0, 18);
     }
@@ -354,7 +358,7 @@ export default function CommandPalette({
       label: item.title,
       description: item.subtitle,
       Icon: resolveSearchIcon(item.type),
-      onSelect: () => navigate(item.url),
+      onSelect: () => navigateWithTransition(navigate, item.url),
     }));
 
     return [...serverEntries, ...matchingStatic].slice(0, 20);
@@ -365,7 +369,7 @@ export default function CommandPalette({
       setQuery('');
       setDebouncedQuery('');
       setSelectedIndex(0);
-      setTimeout(() => inputRef.current?.focus(), 10);
+      requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [open]);
 
@@ -375,32 +379,26 @@ export default function CommandPalette({
     }
   }, [filtered.length, selectedIndex]);
 
-  if (!open) return null;
-
   const handleSelect = (entry: PaletteEntry) => {
     entry.onSelect();
     onClose();
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] px-4 bg-black/60 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Paleta de comandos"
-      onClick={onClose}
+    <TechnicalDialog
+      open={open}
+      onClose={onClose}
+      ariaLabel="Paleta de comandos"
+      size="lg"
+      hideHeader
     >
-      <div
-        className="w-full max-w-xl rounded-xl border shadow-card overflow-hidden"
-        style={{ background: 'var(--surface-1)', borderColor: 'var(--border)' }}
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="flex flex-col">
         {/* Search Input */}
         <div
           className="flex items-center gap-3 px-4 py-3 border-b"
-          style={{ borderColor: 'var(--border)' }}
+          style={{ borderColor: 'var(--hair)', background: 'var(--deep)' }}
         >
-          <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--primary)' }} aria-hidden="true" />
+          <Search className="w-4 h-4 shrink-0" style={{ color: 'var(--brand)' }} aria-hidden="true" />
           <input
             ref={inputRef}
             type="text"
@@ -427,13 +425,13 @@ export default function CommandPalette({
               }
             }}
             placeholder="Ir para projeto, caso de teste, QA Hub, execução, container ou ação..."
-            className="flex-1 bg-transparent text-sm outline-none placeholder:text-[var(--text-muted)]"
-            style={{ color: 'var(--text)' }}
+            className="flex-1 bg-transparent font-mono text-xs sm:text-sm outline-none placeholder:text-[var(--muted)]"
+            style={{ color: 'var(--ink)' }}
           />
           {searchQuery.isFetching && debouncedQuery.length > 0 && (
             <Loader2
               className="w-4 h-4 shrink-0 animate-spin motion-reduce:animate-none"
-              style={{ color: 'var(--primary)' }}
+              style={{ color: 'var(--brand)' }}
               aria-hidden="true"
             />
           )}
@@ -441,18 +439,18 @@ export default function CommandPalette({
             type="button"
             onClick={onClose}
             aria-label="Fechar paleta de comandos"
-            className="p-1 rounded-md hover:bg-[var(--surface-3)] transition-colors cursor-pointer"
-            style={{ color: 'var(--text-muted)' }}
+            className="p-1 rounded hover:bg-[var(--surface-3)] transition-colors cursor-pointer"
+            style={{ color: 'var(--muted-2)' }}
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Results */}
-        <div className="max-h-[58vh] overflow-y-auto p-2 space-y-1">
+        <div className="max-h-[56vh] overflow-y-auto divide-y divide-[var(--hair)]">
           {filtered.length === 0 ? (
-            <div className="py-10 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
-              {searchQuery.isFetching ? 'Buscando...' : `Nenhum destino encontrado para "${query}".`}
+            <div className="py-10 text-center font-mono text-xs" style={{ color: 'var(--muted)' }}>
+              {searchQuery.isFetching ? 'BUSCANDO...' : `Nenhum destino encontrado para "${query}".`}
             </div>
           ) : (
             filtered.map((entry, idx) => {
@@ -463,46 +461,36 @@ export default function CommandPalette({
                   type="button"
                   onMouseEnter={() => setSelectedIndex(idx)}
                   onClick={() => handleSelect(entry)}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors cursor-pointer focus:outline-none"
+                  className="w-full flex items-center gap-3 px-4 py-2.5 text-left transition-colors cursor-pointer focus:outline-none"
                   style={
                     active
-                      ? { background: 'var(--sidebar-active-bg)', color: 'var(--sidebar-active-text)' }
-                      : { color: 'var(--text)' }
+                      ? {
+                          background: 'var(--sidebar-active-bg)',
+                          color: 'var(--sidebar-active-text)',
+                          borderLeft: '2px solid var(--brand)',
+                        }
+                      : { color: 'var(--ink)', borderLeft: '2px solid transparent' }
                   }
                 >
-                  <span
-                    className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0"
-                    style={{
-                      background: active ? 'var(--surface-1)' : 'var(--surface-2)',
-                      color: active ? 'var(--primary)' : 'var(--text-muted)',
-                    }}
-                  >
-                    <entry.Icon className="w-4 h-4" aria-hidden={true} />
-                  </span>
+                  <entry.Icon
+                    className="w-4 h-4 shrink-0"
+                    style={{ color: active ? 'var(--brand)' : 'var(--muted)' }}
+                    aria-hidden={true}
+                  />
                   <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium truncate">{entry.label}</span>
+                    <span className="block font-mono text-xs sm:text-sm font-medium truncate">
+                      {entry.label}
+                    </span>
                     {entry.description && (
                       <span
-                        className="block text-xs truncate"
-                        style={{
-                          color: active ? 'var(--sidebar-active-text)' : 'var(--text-muted)',
-                          opacity: active ? 0.85 : 1,
-                        }}
+                        className="block text-xs truncate mt-0.5"
+                        style={{ color: 'var(--muted-2)' }}
                       >
                         {entry.description}
                       </span>
                     )}
                   </span>
-                  <span
-                    className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-md shrink-0"
-                    style={{
-                      background: 'var(--surface-2)',
-                      color: 'var(--text-muted)',
-                      border: '1px solid var(--border)',
-                    }}
-                  >
-                    {entry.group}
-                  </span>
+                  <span className="oc-role-badge shrink-0">{entry.group}</span>
                 </button>
               );
             })
@@ -511,13 +499,13 @@ export default function CommandPalette({
 
         {/* Footer */}
         <div
-          className="flex items-center justify-between px-4 py-2 border-t text-[11px]"
-          style={{ borderColor: 'var(--border)', background: 'var(--surface-2)', color: 'var(--text-muted)' }}
+          className="flex items-center justify-between px-4 py-2 border-t font-mono text-[10px] uppercase tracking-wider"
+          style={{ borderColor: 'var(--hair)', background: 'var(--deep)', color: 'var(--muted)' }}
         >
-          <span>Use ↑ ↓ para navegar e Enter para abrir</span>
-          <span className="font-mono">ESC para fechar</span>
+          <span>↑ ↓ navegar · Enter abrir</span>
+          <span>ESC fechar</span>
         </div>
       </div>
-    </div>
+    </TechnicalDialog>
   );
 }

@@ -39,12 +39,12 @@ export function WebFlowNode({ data, selected, isConnectable }: NodeProps) {
 
   return (
     <div
-      className={`card px-3.5 py-3 rounded-xl border bg-surface-1 shadow-card min-w-[225px] max-w-[270px] transition-all ${
+      className={`px-3.5 py-3 rounded-lg border bg-[var(--deep)] min-w-[225px] max-w-[270px] transition-colors ${
         selected
           ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/35'
           : warning
-            ? 'border-amber-500/50 hover:border-amber-500/80'
-            : 'border-cyan-500/45 hover:border-cyan-500/75'
+            ? 'border-amber-500/55 hover:border-amber-500/85'
+            : 'border-cyan-500/45 hover:border-cyan-500/80'
       }`}
     >
       <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-cyan-500 !w-2.5 !h-2.5" />
@@ -75,10 +75,10 @@ export function IfConditionNode({ data, selected, isConnectable }: NodeProps) {
 
   return (
     <div
-      className={`card px-3.5 py-3 rounded-xl border bg-surface-1 shadow-card min-w-[225px] max-w-[270px] transition-all relative ${
+      className={`px-3.5 py-3 rounded-lg border bg-[var(--deep)] min-w-[225px] max-w-[270px] transition-colors relative ${
         selected
           ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/35'
-          : 'border-amber-500/45 hover:border-amber-500/75'
+          : 'border-amber-500/45 hover:border-amber-500/80'
       }`}
     >
       <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-amber-500 !w-2.5 !h-2.5" />
@@ -123,10 +123,10 @@ export function PostgresQueryNode({ data, selected, isConnectable }: NodeProps) 
   const warning = !data.query ? 'Query vazia' : null;
   return (
     <div
-      className={`card px-3.5 py-3 rounded-xl border bg-surface-1 shadow-card min-w-[220px] max-w-[270px] transition-all ${
+      className={`px-3.5 py-3 rounded-lg border bg-[var(--deep)] min-w-[220px] max-w-[270px] transition-colors ${
         selected
           ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/35'
-          : 'border-emerald-500/45 hover:border-emerald-500/75'
+          : 'border-emerald-500/45 hover:border-emerald-500/80'
       }`}
     >
       <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-emerald-500 !w-2.5 !h-2.5" />
@@ -156,12 +156,12 @@ export function HttpCallNode({ data, selected, isConnectable }: NodeProps) {
   const statusTag = data.expectedStatus ? `${data.expectedStatus}` : '200';
   return (
     <div
-      className={`card px-3.5 py-3 rounded-xl border bg-surface-1 shadow-card min-w-[225px] max-w-[270px] transition-all ${
+      className={`px-3.5 py-3 rounded-lg border bg-[var(--deep)] min-w-[225px] max-w-[270px] transition-colors ${
         selected
           ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/35'
           : warning
-            ? 'border-amber-500/50 hover:border-amber-500/80'
-            : 'border-sky-500/45 hover:border-sky-500/75'
+            ? 'border-amber-500/55 hover:border-amber-500/85'
+            : 'border-sky-500/45 hover:border-sky-500/80'
       }`}
     >
       <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-sky-500 !w-2.5 !h-2.5" />
@@ -188,10 +188,10 @@ export function LogNode({ data, selected, isConnectable }: NodeProps) {
   const warning = !data.message ? 'Sem texto' : null;
   return (
     <div
-      className={`card px-3.5 py-3 rounded-xl border bg-surface-1 shadow-card min-w-[215px] max-w-[260px] transition-all ${
+      className={`px-3.5 py-3 rounded-lg border bg-[var(--deep)] min-w-[215px] max-w-[260px] transition-colors ${
         selected
           ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/35'
-          : 'border-teal-500/45 hover:border-teal-500/75'
+          : 'border-teal-500/45 hover:border-teal-500/80'
       }`}
     >
       <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-teal-500 !w-2.5 !h-2.5" />
@@ -216,10 +216,10 @@ export function LogNode({ data, selected, isConnectable }: NodeProps) {
 export function StopAndFailNode({ data, selected, isConnectable }: NodeProps) {
   return (
     <div
-      className={`card px-3.5 py-3 rounded-xl border bg-surface-1 shadow-card min-w-[215px] max-w-[260px] transition-all ${
+      className={`px-3.5 py-3 rounded-lg border bg-[var(--deep)] min-w-[215px] max-w-[260px] transition-colors ${
         selected
           ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/35'
-          : 'border-rose-500/45 hover:border-rose-500/75'
+          : 'border-rose-500/45 hover:border-rose-500/80'
       }`}
     >
       <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-rose-500 !w-2.5 !h-2.5" />

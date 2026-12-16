@@ -27,6 +27,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useToast } from '../../components/Toast';
+import TechnicalDialog from '../../components/TechnicalDialog';
 import { formatDate, formatDuration } from '../../lib/utils';
 import { execEngineApi } from '../executions/api';
 import RerunWithBaseModal from '../executions/RerunWithBaseModal';
@@ -202,11 +203,9 @@ export default function QaHubPage() {
       {/* Header */}
       <header className="page-header">
         <div className="min-w-0 space-y-1">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
-            Acervo & Homologação · qa-playwright
-          </p>
+          <span className="oc-eyebrow">Acervo &amp; Homologação · qa-playwright</span>
           <h1 className="text-[var(--text)]">Hub QA Essence</h1>
-          <p className="text-sm text-[var(--text-muted)]">
+          <p className="text-sm prose-copy text-[var(--text-muted)]">
             Explore suítes Playwright, execuções históricas, métricas de latência API, documentos de design e evidências.
           </p>
         </div>
@@ -254,36 +253,36 @@ export default function QaHubPage() {
         </div>
       )}
 
-      {/* KPI Strip */}
+      {/* Telemetry Ribbon */}
       {summary && (
-        <section aria-label="Resumo do acervo QA" className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          <div className="card p-3.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">Specs</p>
+        <section aria-label="Resumo do acervo QA" className="oc-ribbon">
+          <div>
+            <p className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--muted)]">Specs</p>
             <p className="mt-1 text-2xl font-bold font-mono text-[var(--text)] tabular-nums">{summary.counts.specs}</p>
             <p className="text-[11px] text-[var(--text-muted)]">{summary.counts.sprints} sprints</p>
           </div>
-          <div className="card p-3.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">Runs</p>
+          <div>
+            <p className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--muted)]">Runs</p>
             <p className="mt-1 text-2xl font-bold font-mono text-[var(--text)] tabular-nums">{summary.counts.runs}</p>
             <p className="text-[11px] text-[var(--text-muted)]">resultados importados</p>
           </div>
-          <div className="card p-3.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">Evidências</p>
+          <div>
+            <p className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--muted)]">Evidências</p>
             <p className="mt-1 text-2xl font-bold font-mono text-[var(--primary)] tabular-nums">{summary.counts.evidences}</p>
             <p className="text-[11px] text-[var(--text-muted)]">{summary.counts.docs} docs</p>
           </div>
-          <div className="card p-3.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">Aprovados</p>
+          <div>
+            <p className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--muted)]">Aprovados</p>
             <p className="mt-1 text-2xl font-bold font-mono text-[var(--success)] tabular-nums">{summary.counts.approved}</p>
             <p className="text-[11px] text-[var(--text-muted)]">homologação OK</p>
           </div>
-          <div className="card p-3.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">Com Ressalvas</p>
+          <div>
+            <p className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--muted)]">Com Ressalvas</p>
             <p className="mt-1 text-2xl font-bold font-mono text-[var(--warning)] tabular-nums">{summary.counts.approved_with_remarks}</p>
             <p className="text-[11px] text-[var(--text-muted)]">atenção requerida</p>
           </div>
-          <div className="card p-3.5">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">Reprovados</p>
+          <div>
+            <p className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--muted)]">Reprovados</p>
             <p className="mt-1 text-2xl font-bold font-mono text-[var(--error)] tabular-nums">{summary.counts.rejected}</p>
             <p className="text-[11px] text-[var(--text-muted)]">falhas registradas</p>
           </div>
@@ -395,13 +394,13 @@ export default function QaHubPage() {
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1.35fr)] gap-5 items-start">
           {/* Spec List */}
-          <section aria-label="Lista de specs QA" className="card overflow-hidden">
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
-              <h2 className="text-sm font-semibold text-[var(--text)]">
-                Suítes e Specs ({specs.length})
+          <section aria-label="Lista de specs QA" className="oc-pane overflow-hidden">
+            <div className="oc-pane-head">
+              <h2>
+                [01] SUÍTES E SPECS ({specs.length})
               </h2>
               {summary?.lastSyncedAt && (
-                <span className="text-[11px] text-[var(--text-muted)]">
+                <span className="text-[11px] font-normal text-[var(--text-muted)]">
                   Sincronizado {formatDate(summary.lastSyncedAt)}
                 </span>
               )}
@@ -475,7 +474,7 @@ export default function QaHubPage() {
           </section>
 
           {/* Detail Panel */}
-          <section aria-label="Detalhes do spec" className="card overflow-hidden">
+          <section aria-label="Detalhes do spec" className="oc-pane overflow-hidden">
             {!selectedSpecId ? (
               <div className="p-12 text-center space-y-2">
                 <Layers className="w-9 h-9 mx-auto text-[var(--text-muted)]" />
@@ -748,14 +747,14 @@ export default function QaHubPage() {
                           Nenhuma evidência anexada a este spec.
                         </p>
                       ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="oc-mosaic grid-cols-1 sm:grid-cols-2 rounded-md overflow-hidden">
                           {detail.evidence.map((ev, idx) => {
                             const bug = ev.isBug || ev.type === 'bug' || isBugEvidence({ filename: ev.fileName, label: ev.label, url: ev.mediaUrl });
                             return (
                                 <div
                                   key={ev.id || idx}
-                                  className={`cv-auto group overflow-hidden rounded-xl border transition-colors ${
-                                    bug ? 'border-rose-500/50 bg-rose-500/5' : 'border-[var(--border)] bg-[var(--surface-2)]'
+                                  className={`cv-auto oc-mosaic-cell group overflow-hidden transition-colors ${
+                                    bug ? 'ring-1 ring-inset ring-rose-500/45' : ''
                                   }`}
                                 >
                                 <button
@@ -872,40 +871,26 @@ export default function QaHubPage() {
         defaultTitle={detail?.spec.title}
       />
 
-      {/* All QA Docs Drawer */}
-      {showDocsDrawer && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm" onClick={() => setShowDocsDrawer(false)}>
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Documentos QA Markdown"
-            className="flex h-full w-full max-w-4xl flex-col border-l border-[var(--border)] bg-[var(--surface-1)] shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-4">
-              <div className="flex items-center gap-2">
-                <BookOpen className="w-5 h-5 text-[var(--primary)]" />
-                <div>
-                  <h2 className="text-base font-bold text-[var(--text)]">Documentação QA & Design de Teste</h2>
-                  <p className="text-xs text-[var(--text-muted)]">Arquivos Markdown importados de design-de-teste/ e docs/</p>
-                </div>
-              </div>
-              <button type="button" onClick={() => setShowDocsDrawer(false)} className="btn-ghost p-1.5" aria-label="Fechar documentos">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
+      {/* All QA Docs Modal */}
+      <TechnicalDialog
+        open={showDocsDrawer}
+        onClose={() => setShowDocsDrawer(false)}
+        size="full"
+        eyebrow="Acervo QA"
+        title="Documentação QA & Design de Teste"
+        ariaLabel="Documentos QA Markdown"
+      >
             {docsQuery.isPending ? (
-              <div className="flex flex-1 items-center justify-center gap-2 text-sm text-[var(--text-muted)]">
+              <div className="flex items-center justify-center gap-2 py-12 text-sm text-[var(--text-muted)]">
                 <Loader2 className="w-5 h-5 animate-spin text-[var(--primary)]" /> Carregando documentos…
               </div>
             ) : allDocs.length === 0 ? (
-              <div className="flex flex-1 items-center justify-center p-8 text-sm text-[var(--text-muted)]">
+              <div className="flex items-center justify-center p-8 text-sm text-[var(--text-muted)]">
                 Nenhum documento sincronizado ainda.
               </div>
             ) : (
-              <div className="grid flex-1 min-h-0 grid-cols-1 md:grid-cols-[260px_minmax(0,1fr)]">
-                <ul className="border-b md:border-b-0 md:border-r border-[var(--border)] overflow-y-auto max-h-48 md:max-h-none divide-y divide-[var(--border)]">
+              <div className="grid min-h-[60vh] grid-cols-1 md:grid-cols-[260px_minmax(0,1fr)] border border-[var(--border)] rounded-md overflow-hidden">
+                <ul className="border-b md:border-b-0 md:border-r border-[var(--border)] overflow-y-auto max-h-48 md:max-h-[68vh] divide-y divide-[var(--border)]">
                   {allDocs.map((doc) => (
                     <li key={doc.id}>
                       <button
@@ -923,7 +908,7 @@ export default function QaHubPage() {
                     </li>
                   ))}
                 </ul>
-                <div className="overflow-y-auto p-5">
+                <div className="overflow-y-auto max-h-[68vh] p-5">
                   {activeDoc && (
                     <div className="space-y-3">
                       <div className="border-b border-[var(--border)] pb-2">
@@ -936,9 +921,7 @@ export default function QaHubPage() {
                 </div>
               </div>
             )}
-          </div>
-        </div>
-      )}
+      </TechnicalDialog>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { agentsApi } from '../lib/api';
 import { useThrottledQueryInvalidation } from '../lib/socket';
@@ -13,11 +13,10 @@ import {
   Loader2,
   Plus,
   Server,
-  Terminal,
   Wifi,
-  X,
 } from 'lucide-react';
 import { useToast } from '../components/Toast';
+import TechnicalDialog from '../components/TechnicalDialog';
 import { agentsFeatureApi } from '../features/agents/api';
 import CodeViewer from '../features/shared/CodeViewer';
 
@@ -75,12 +74,13 @@ export default function AgentsPage() {
   const activeSlots = agents.reduce((sum, a) => sum + Number(a.active_slots || 0), 0);
 
   return (
-    <div className="page-shell-wide space-y-6">
-      <div className="page-header">
+    <div className="page-shell-wide page-transition">
+      <header className="page-header">
         <div className="min-w-0">
-          <h1 className="text-[var(--text)]">Agentes de Execução</h1>
-          <p className="text-sm mt-0.5 text-[var(--text-muted)]">
-            {onlineCount} online · {busyCount} ocupados · {offlineCount} offline · Capacidade ativa: {activeSlots}/{totalSlots} slots
+          <span className="oc-eyebrow mb-1.5">Infraestrutura de Execução</span>
+          <h1>Agentes de Execução</h1>
+          <p className="font-mono text-xs mt-1 tabular-nums" style={{ color: 'var(--muted-2)' }}>
+            {onlineCount} online · {busyCount} ocupados · {offlineCount} offline · {activeSlots}/{totalSlots} slots em uso
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -94,52 +94,53 @@ export default function AgentsPage() {
             rel="noopener noreferrer"
             className="btn-secondary text-xs"
           >
-            <ExternalLink className="w-3.5 h-3.5 text-[var(--primary)]" />
-            <span>Admin Fleet</span>
+            <ExternalLink className="w-3.5 h-3.5" style={{ color: 'var(--rose)' }} />
+            <span>Torre Fleet</span>
           </a>
         </div>
-      </div>
+      </header>
 
-      {/* Fleet Capacity Strip */}
       {agents.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="card p-3.5">
-            <p className="text-[11px] uppercase font-medium text-[var(--text-muted)]">Agentes Online</p>
-            <p className="text-2xl font-bold font-mono text-[var(--success)] mt-1 tabular-nums">{onlineCount + busyCount}</p>
+        <section className="oc-ribbon" aria-label="Capacidade da frota">
+          <div>
+            <p className="oc-eyebrow">Agentes Online</p>
+            <p className="font-mono text-2xl font-bold mt-1.5 tabular-nums" style={{ color: 'var(--emerald)' }}>
+              {onlineCount + busyCount}
+            </p>
           </div>
-          <div className="card p-3.5">
-            <p className="text-[11px] uppercase font-medium text-[var(--text-muted)]">Slots em Uso</p>
-            <p className="text-2xl font-bold font-mono text-[var(--primary)] mt-1 tabular-nums">
+          <div>
+            <p className="oc-eyebrow">Slots em Uso</p>
+            <p className="font-mono text-2xl font-bold mt-1.5 tabular-nums" style={{ color: 'var(--cyan)' }}>
               {activeSlots} / {totalSlots}
             </p>
           </div>
-          <div className="card p-3.5">
-            <p className="text-[11px] uppercase font-medium text-[var(--text-muted)]">Slots Livres</p>
-            <p className="text-2xl font-bold font-mono text-[var(--text)] mt-1 tabular-nums">
+          <div>
+            <p className="oc-eyebrow">Slots Livres</p>
+            <p className="font-mono text-2xl font-bold mt-1.5 tabular-nums">
               {Math.max(0, totalSlots - activeSlots)}
             </p>
           </div>
-          <div className="card p-3.5">
-            <p className="text-[11px] uppercase font-medium text-[var(--text-muted)]">Drenando</p>
-            <p className="text-2xl font-bold font-mono text-[var(--warning)] mt-1 tabular-nums">
+          <div>
+            <p className="oc-eyebrow">Drenando</p>
+            <p className="font-mono text-2xl font-bold mt-1.5 tabular-nums" style={{ color: 'var(--amber)' }}>
               {agents.filter((a) => Boolean(a.draining)).length}
             </p>
           </div>
-        </div>
+        </section>
       )}
 
       {isLoading ? (
-        <div className="flex justify-center py-12">
-          <Loader2 className="w-6 h-6 animate-spin text-[var(--primary)]" />
+        <div className="oc-pane p-12 flex justify-center">
+          <Loader2 className="w-6 h-6 animate-spin" style={{ color: 'var(--brand)' }} />
         </div>
       ) : agents.length === 0 ? (
-        <div className="card p-10 flex flex-col items-center text-center max-w-lg mx-auto space-y-4">
-          <div className="w-14 h-14 rounded-2xl bg-[var(--primary)]/10 border border-[var(--primary)]/25 flex items-center justify-center">
-            <Server className="w-7 h-7 text-[var(--primary)]" />
-          </div>
+        <div className="oc-pane p-10 flex flex-col items-center text-center max-w-lg mx-auto space-y-4">
+          <span className="section-icon h-12 w-12">
+            <Server className="w-6 h-6" />
+          </span>
           <div className="space-y-1">
-            <p className="font-semibold text-base text-[var(--text)]">Nenhum agente registrado</p>
-            <p className="text-sm text-[var(--text-muted)]">
+            <p className="font-mono font-semibold text-base">Nenhum agente registrado</p>
+            <p className="prose-copy text-xs" style={{ color: 'var(--muted-2)' }}>
               Conecte um agente local (Kiri/Node), container Docker ou VPS Linux para executar testes em paralelo.
             </p>
           </div>
@@ -148,7 +149,7 @@ export default function AgentsPage() {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="oc-mosaic grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 rounded-[6px] overflow-hidden border border-[var(--hair)] cv-auto">
           {agents.map((agent) => {
             const caps = parseJsonSafe<any>(agent.capabilities, {});
             const sys = parseJsonSafe<any>(agent.system_metrics, {});
@@ -160,40 +161,42 @@ export default function AgentsPage() {
             const isOnline = agent.status === 'online' || agent.status === 'busy';
 
             return (
-              <article key={agent.id} className="card p-4 space-y-3.5 flex flex-col">
+              <article key={agent.id} className="oc-mosaic-cell p-4 space-y-3.5 flex flex-col">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div
-                      className={`w-10 h-10 rounded-xl flex items-center justify-center border shrink-0 ${
-                        agent.status === 'busy'
-                          ? 'bg-amber-500/10 border-amber-500/30 text-[var(--warning)]'
-                          : isOnline
-                            ? 'bg-emerald-500/10 border-emerald-500/30 text-[var(--success)]'
-                            : 'bg-[var(--surface-2)] border-[var(--border)] text-[var(--text-muted)]'
-                      }`}
+                    <span
+                      className="section-icon"
+                      style={{
+                        color:
+                          agent.status === 'busy'
+                            ? 'var(--amber)'
+                            : isOnline
+                              ? 'var(--emerald)'
+                              : 'var(--muted)',
+                      }}
                     >
-                      {agent.status === 'busy' ? <Activity className="w-5 h-5" /> : <Server className="w-5 h-5" />}
-                    </div>
+                      {agent.status === 'busy' ? <Activity className="w-4 h-4" /> : <Server className="w-4 h-4" />}
+                    </span>
                     <div className="min-w-0">
-                      <h2 className="text-sm font-bold text-[var(--text)] truncate">{agent.name}</h2>
+                      <h2 className="font-mono text-sm font-bold truncate">{agent.name}</h2>
                       <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
                         <span
-                          className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
-                            agent.status === 'busy'
-                              ? 'text-[var(--warning)]'
-                              : isOnline
-                                ? 'text-[var(--success)]'
-                                : 'text-[var(--text-muted)]'
-                          }`}
+                          className="inline-flex items-center gap-1 font-mono text-[11px] font-semibold"
+                          style={{
+                            color:
+                              agent.status === 'busy'
+                                ? 'var(--amber)'
+                                : isOnline
+                                  ? 'var(--emerald)'
+                                  : 'var(--muted)',
+                          }}
                         >
                           <Wifi className="w-3 h-3" />
                           {agent.status === 'busy' ? 'Ocupado' : isOnline ? 'Online' : 'Offline'}
                         </span>
-                        <span className="rounded border border-[var(--border)] bg-[var(--surface-2)] px-1.5 py-0.5 font-mono text-[10px] uppercase text-[var(--text-muted)]">
-                          {agent.host_type || 'docker'}
-                        </span>
+                        <span className="oc-role-badge">{agent.host_type || 'docker'}</span>
                         {draining && (
-                          <span className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-[var(--warning)]">
+                          <span className="oc-role-badge" data-tone="amber">
                             Draining
                           </span>
                         )}
@@ -202,55 +205,51 @@ export default function AgentsPage() {
                   </div>
                 </div>
 
-                {/* Slot Capacity Bar */}
-                <div className="space-y-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-2)]/60 p-3">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-[var(--text-muted)] font-medium">Capacidade de Slots</span>
-                    <span className="font-mono font-bold text-[var(--text)] tabular-nums">
-                      {active} / {maxConcurrent} simultâneos
+                <div className="space-y-1.5 rounded-[4px] border border-[var(--hair)] bg-[var(--deep)] p-3">
+                  <div className="flex items-center justify-between font-mono text-xs">
+                    <span style={{ color: 'var(--muted-2)' }}>Capacidade de Slots</span>
+                    <span className="font-bold tabular-nums">
+                      {active} / {maxConcurrent}
                     </span>
                   </div>
-                  <div className="h-2 w-full rounded-full overflow-hidden bg-[var(--surface-3)]">
+                  <div className="h-1.5 w-full rounded-[2px] overflow-hidden bg-[var(--hair)]">
                     <div
-                      className={`h-full rounded-full transition-all ${
-                        pct >= 90 ? 'bg-amber-500' : 'bg-emerald-500'
-                      }`}
-                      style={{ width: `${pct}%` }}
+                      className="h-full transition-all"
+                      style={{
+                        width: `${pct}%`,
+                        background: pct >= 90 ? 'var(--amber)' : 'var(--emerald)',
+                      }}
                     />
                   </div>
                   {(sys.memoryMb || sys.platform || sys.queuedCount != null) && (
-                    <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-mono text-[var(--text-muted)]">
+                    <div className="flex flex-wrap items-center gap-2 pt-1 font-mono text-[11px]" style={{ color: 'var(--muted)' }}>
                       <Cpu className="w-3 h-3" />
                       {sys.platform && <span>{sys.platform}</span>}
                       {sys.memoryMb && <span>· {sys.memoryMb} MB RAM</span>}
-                      {sys.queuedCount != null && <span>· Fila local: {sys.queuedCount}</span>}
+                      {sys.queuedCount != null && <span>· Fila: {sys.queuedCount}</span>}
                     </div>
                   )}
                 </div>
 
-                {/* Browsers & Metadata */}
                 <div className="flex flex-wrap gap-1.5">
                   {browsers.map((b) => (
-                    <span
-                      key={b}
-                      className="text-[11px] px-2 py-0.5 rounded border border-sky-500/25 bg-sky-500/10 text-sky-600 dark:text-sky-400 font-mono"
-                    >
+                    <span key={b} className="oc-role-badge" data-tone="cyan">
                       {b}
                     </span>
                   ))}
                 </div>
 
-                <div className="mt-auto pt-2.5 border-t border-[var(--border)] flex items-center justify-between gap-2 text-[11px] text-[var(--text-muted)]">
+                <div className="mt-auto pt-2.5 border-t border-[var(--hair)] flex items-center justify-between gap-2 font-mono text-[11px]" style={{ color: 'var(--muted)' }}>
                   <span className="truncate">
                     {agent.last_heartbeat ? `${timeSince(agent.last_heartbeat)} · ${formatDate(agent.last_heartbeat)}` : 'Nunca conectado'}
                   </span>
                   <button
                     type="button"
                     onClick={() => copyId(agent.id)}
-                    className="inline-flex items-center gap-1 font-mono hover:text-[var(--text)] cursor-pointer shrink-0"
+                    className="inline-flex items-center gap-1 hover:text-[var(--ink)] cursor-pointer shrink-0"
                     title="Copiar ID do agente"
                   >
-                    {copiedId === agent.id ? <CheckCircle2 className="w-3 h-3 text-[var(--success)]" /> : <Copy className="w-3 h-3" />}
+                    {copiedId === agent.id ? <CheckCircle2 className="w-3 h-3" style={{ color: 'var(--emerald)' }} /> : <Copy className="w-3 h-3" />}
                     #{agent.id.slice(0, 8)}
                   </button>
                 </div>
@@ -319,47 +318,35 @@ function AgentProvisionWizard({
   })();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Wizard de conexão de agente"
-        className="card w-full max-w-2xl max-h-[90vh] overflow-y-auto p-5 space-y-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
-          <div className="flex items-center gap-2">
-            <Terminal className="w-5 h-5 text-[var(--primary)]" />
-            <div>
-              <h2 className="text-base font-bold text-[var(--text)]">Conectar Novo Agente / VPS</h2>
-              <p className="text-xs text-[var(--text-muted)]">Gere credenciais e comandos prontos para Kiri, Docker, VPS Linux ou Node.js.</p>
-            </div>
-          </div>
-          <button type="button" onClick={onClose} className="btn-ghost p-1">
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
+    <TechnicalDialog
+      open
+      onClose={onClose}
+      eyebrow="Provisionamento"
+      title="Conectar Novo Agente / VPS"
+      ariaLabel="Wizard de conexão de agente"
+      size="lg"
+    >
+      <div className="p-5 space-y-4">
         {!result ? (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="block text-xs font-medium text-[var(--text-muted)]">
+              <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider">
                 Nome do Agente *
                 <input
-                  className="input mt-1"
+                  className="input mt-1.5"
                   placeholder="Ex.: worker-vps-sp-01"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                 />
               </label>
 
-              <label className="block text-xs font-medium text-[var(--text-muted)]">
-                Slots Paralelos (`max_concurrent`)
+              <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider">
+                Slots Paralelos (max_concurrent)
                 <input
                   type="number"
                   min={1}
                   max={20}
-                  className="input mt-1 font-mono"
+                  className="input mt-1.5 font-mono"
                   value={maxConcurrent}
                   onChange={(e) => setMaxConcurrent(Math.max(1, Math.min(20, Number(e.target.value) || 1)))}
                 />
@@ -367,7 +354,7 @@ function AgentProvisionWizard({
             </div>
 
             <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-[var(--text-muted)]">Ambiente de Hospedagem</span>
+              <span className="block font-mono text-[11px] font-semibold uppercase tracking-wider">Ambiente de Hospedagem</span>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {[
                   { id: 'docker', label: 'Docker' },
@@ -379,11 +366,12 @@ function AgentProvisionWizard({
                     key={opt.id}
                     type="button"
                     onClick={() => setHostType(opt.id as any)}
-                    className={`rounded-lg border py-2 text-xs font-semibold cursor-pointer ${
+                    className="rounded-[4px] border py-2 font-mono text-xs font-semibold cursor-pointer transition-colors"
+                    style={
                       hostType === opt.id
-                        ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--text)]'
-                        : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-muted)]'
-                    }`}
+                        ? { borderColor: 'var(--brand)', background: 'var(--primary-dim)', color: 'var(--ink)' }
+                        : { borderColor: 'var(--hair)', background: 'var(--deep)', color: 'var(--muted-2)' }
+                    }
                   >
                     {opt.label}
                   </button>
@@ -392,18 +380,19 @@ function AgentProvisionWizard({
             </div>
 
             <div className="space-y-1.5">
-              <span className="block text-xs font-medium text-[var(--text-muted)]">Browsers Suportados</span>
+              <span className="block font-mono text-[11px] font-semibold uppercase tracking-wider">Browsers Suportados</span>
               <div className="flex flex-wrap gap-2">
                 {['chromium', 'firefox', 'webkit'].map((b) => (
                   <button
                     key={b}
                     type="button"
                     onClick={() => toggleBrowser(b)}
-                    className={`rounded-lg border px-3 py-1.5 text-xs font-medium cursor-pointer ${
+                    className="rounded-[4px] border px-3 py-1.5 font-mono text-xs font-medium cursor-pointer transition-colors"
+                    style={
                       browsers.includes(b)
-                        ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--text)]'
-                        : 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-muted)]'
-                    }`}
+                        ? { borderColor: 'var(--cyan)', background: 'color-mix(in srgb, var(--cyan) 12%, var(--pane-solid))', color: 'var(--ink)' }
+                        : { borderColor: 'var(--hair)', background: 'var(--deep)', color: 'var(--muted-2)' }
+                    }
                   >
                     {b}
                   </button>
@@ -411,7 +400,7 @@ function AgentProvisionWizard({
               </div>
             </div>
 
-            <div className="flex gap-2 pt-2 border-t border-[var(--border)]">
+            <div className="flex gap-2 pt-3 border-t border-[var(--hair)]">
               <button type="button" className="btn-secondary flex-1" onClick={onClose}>
                 Cancelar
               </button>
@@ -428,12 +417,18 @@ function AgentProvisionWizard({
           </div>
         ) : (
           <div className="space-y-4">
-            <div className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-3 space-y-1.5">
-              <p className="text-xs font-semibold text-[var(--success)]">
+            <div
+              className="rounded-[4px] border p-3 space-y-1.5"
+              style={{
+                borderColor: 'color-mix(in srgb, var(--emerald) 40%, var(--hair))',
+                background: 'color-mix(in srgb, var(--emerald) 10%, var(--pane-solid))',
+              }}
+            >
+              <p className="font-mono text-xs font-semibold" style={{ color: 'var(--emerald)' }}>
                 Token do Agente (exibido apenas uma vez):
               </p>
               <div className="flex items-center gap-2">
-                <code className="flex-1 truncate font-mono text-xs text-[var(--text)]">{result.token}</code>
+                <code className="flex-1 truncate font-mono text-xs">{result.token}</code>
                 <button
                   type="button"
                   onClick={() => {
@@ -443,7 +438,7 @@ function AgentProvisionWizard({
                   }}
                   className="btn-ghost p-1"
                 >
-                  {copiedToken ? <Check className="w-3.5 h-3.5 text-[var(--success)]" /> : <Copy className="w-3.5 h-3.5" />}
+                  {copiedToken ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--emerald)' }} /> : <Copy className="w-3.5 h-3.5" />}
                 </button>
               </div>
             </div>
@@ -453,22 +448,24 @@ function AgentProvisionWizard({
                 <button
                   type="button"
                   onClick={() => setCmdTab('primary')}
-                  className={`rounded-lg border px-3 py-1 text-xs font-semibold cursor-pointer ${
+                  className="rounded-[4px] border px-3 py-1 font-mono text-xs font-semibold cursor-pointer"
+                  style={
                     cmdTab === 'primary'
-                      ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--text)]'
-                      : 'border-[var(--border)] text-[var(--text-muted)]'
-                  }`}
+                      ? { borderColor: 'var(--brand)', background: 'var(--primary-dim)', color: 'var(--ink)' }
+                      : { borderColor: 'var(--hair)', color: 'var(--muted-2)' }
+                  }
                 >
                   {hostType === 'docker' ? 'Docker Run' : hostType === 'vps' ? 'Script Bash' : 'Bash'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setCmdTab('secondary')}
-                  className={`rounded-lg border px-3 py-1 text-xs font-semibold cursor-pointer ${
+                  className="rounded-[4px] border px-3 py-1 font-mono text-xs font-semibold cursor-pointer"
+                  style={
                     cmdTab === 'secondary'
-                      ? 'border-[var(--primary)] bg-[var(--primary)]/15 text-[var(--text)]'
-                      : 'border-[var(--border)] text-[var(--text-muted)]'
-                  }`}
+                      ? { borderColor: 'var(--brand)', background: 'var(--primary-dim)', color: 'var(--ink)' }
+                      : { borderColor: 'var(--hair)', color: 'var(--muted-2)' }
+                  }
                 >
                   {hostType === 'docker' ? 'Docker Compose' : hostType === 'vps' ? 'Systemd Service' : 'PowerShell'}
                 </button>
@@ -483,6 +480,6 @@ function AgentProvisionWizard({
           </div>
         )}
       </div>
-    </div>
+    </TechnicalDialog>
   );
 }

@@ -1,15 +1,46 @@
-import { useState } from 'react';
-import { Loader2, AlertCircle, Sun, Moon, ArrowUpRight, Lock } from 'lucide-react';
-import { authApi, MAIN_PORTAL_URL } from '../api';
+import { useEffect, useState } from 'react';
+import { Loader2, AlertCircle, Sun, Moon, ArrowUpRight, Terminal, ShieldCheck } from 'lucide-react';
+import { authApi, healthApi, MAIN_PORTAL_URL } from '../api';
 import { useTheme } from '../theme';
 import GoStateLogo from '../components/GoStateLogo';
+import StarfieldBackdrop from '../components/StarfieldBackdrop';
+
+const ROTATING_PHRASES = [
+  'orquestra frotas Kiri e VPS em paralelo',
+  'provisiona containers efêmeros isolados',
+  'calibra provedores de IA e rate limits',
+];
 
 export default function LoginPage({ onLogin }: { onLogin: () => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [phraseIdx, setPhraseIdx] = useState(0);
+  const [apiOnline, setApiOnline] = useState<boolean | null>(null);
   const { theme, toggleTheme } = useTheme();
+
+  useEffect(() => {
+    const id = setInterval(() => {
+      setPhraseIdx((i) => (i + 1) % ROTATING_PHRASES.length);
+    }, 3200);
+    return () => clearInterval(id);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    healthApi
+      .get()
+      .then((res) => {
+        if (active) setApiOnline(res.data?.status === 'ok');
+      })
+      .catch(() => {
+        if (active) setApiOnline(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -32,129 +63,219 @@ export default function LoginPage({ onLogin }: { onLogin: () => void }) {
     }
   };
 
+  const themeAriaLabel =
+    theme === 'dark' ? 'Alternar tema para modo claro' : 'Alternar tema para modo escuro';
+
   return (
     <div
-      className="relative flex min-h-dvh flex-col justify-between p-4 sm:p-6"
-      style={{ background: 'var(--bg)', color: 'var(--text)' }}
+      className="relative flex min-h-dvh flex-col justify-between overflow-hidden"
+      style={{ background: 'var(--bg)', color: 'var(--ink)' }}
     >
-      {/* Top utility bar */}
-      <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
-        <a
-          href={MAIN_PORTAL_URL}
-          className="btn-ghost text-xs sm:text-sm"
-          style={{ color: 'var(--text-muted)' }}
-        >
-          <span>Voltar ao Portal Principal</span>
-          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-        </a>
+      <StarfieldBackdrop />
 
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={theme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
-          className="btn-secondary !min-h-9 !px-3 text-xs"
-        >
-          {theme === 'dark' ? (
-            <>
-              <Sun className="h-3.5 w-3.5" style={{ color: 'var(--warning)' }} aria-hidden="true" />
-              <span>Claro</span>
-            </>
-          ) : (
-            <>
-              <Moon className="h-3.5 w-3.5" style={{ color: 'var(--primary)' }} aria-hidden="true" />
-              <span>Escuro</span>
-            </>
-          )}
-        </button>
-      </header>
-
-      {/* Center login card */}
-      <main className="mx-auto my-8 w-full max-w-md">
-        <div className="card p-6 sm:p-8 space-y-6">
-          <div className="flex flex-col items-center text-center">
-            <GoStateLogo size={44} className="mb-4" />
-            <span className="eyebrow">Central Administrativa</span>
-            <h1 className="mt-1 text-xl font-semibold tracking-tight sm:text-2xl" style={{ color: 'var(--text)' }}>
-              goState Admin
-            </h1>
-            <p className="mt-1.5 text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-              Gerencie agentes, usuários, configurações globais e auditoria de segurança.
-            </p>
+      {/* Top utility strip */}
+      <header
+        className="relative z-10 border-b backdrop-blur-md"
+        style={{ background: 'var(--nav-bg)', borderColor: 'var(--hair)' }}
+      >
+        <div className="mx-auto flex h-12 w-full max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <GoStateLogo size={24} />
+            <span className="font-mono text-xs font-semibold tracking-wider" style={{ color: 'var(--ink)' }}>
+              GOSTATE <span style={{ color: 'var(--brand)' }}>//</span> TORRE{' '}
+              <span className="inline-block animate-pulse" style={{ color: 'var(--brand)' }}>
+                _
+              </span>
+            </span>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4" noValidate={false}>
-            <div>
-              <label htmlFor="admin-login-email" className="field-label mb-1">
-                E-mail corporativo
-              </label>
-              <p id="admin-login-email-hint" className="field-hint mb-1.5">
-                Informe uma conta com permissão de administrador.
-              </p>
-              <input
-                id="admin-login-email"
-                aria-describedby="admin-login-email-hint"
-                aria-invalid={Boolean(error)}
-                className="input"
-                type="email"
-                autoComplete="email"
-                placeholder="admin@gostate.local"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                autoFocus
-                required
-              />
-            </div>
-
-            <div>
-              <label htmlFor="admin-login-password" className="field-label mb-1">
-                Senha
-              </label>
-              <input
-                id="admin-login-password"
-                aria-invalid={Boolean(error)}
-                className="input"
-                type="password"
-                autoComplete="current-password"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-
-            {error && (
-              <div
-                role="alert"
-                className="flex items-start gap-2.5 rounded-lg px-3.5 py-2.5 text-sm"
-                style={{
-                  background: 'color-mix(in srgb, var(--error) 12%, var(--surface-1))',
-                  border: '1px solid color-mix(in srgb, var(--error) 35%, var(--surface-1))',
-                  color: 'var(--error)',
-                }}
-              >
-                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{error}</span>
-              </div>
-            )}
+          <div className="flex items-center gap-2">
+            <a href={MAIN_PORTAL_URL} className="btn-secondary !min-h-8 !px-2.5 text-[11px]">
+              <span>Portal :5173</span>
+              <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
 
             <button
-              type="submit"
-              className="btn-primary w-full"
-              disabled={loading || !email.trim() || !password}
+              type="button"
+              onClick={toggleTheme}
+              aria-label={themeAriaLabel}
+              className="btn-secondary !min-h-8 !px-2.5 text-[11px]"
             >
-              {loading ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              {theme === 'dark' ? (
+                <>
+                  <Sun className="h-3.5 w-3.5" style={{ color: 'var(--amber)' }} aria-hidden="true" />
+                  <span>Claro</span>
+                </>
               ) : (
-                <Lock className="h-4 w-4" aria-hidden="true" />
+                <>
+                  <Moon className="h-3.5 w-3.5" style={{ color: 'var(--brand)' }} aria-hidden="true" />
+                  <span>Escuro</span>
+                </>
               )}
-              <span>{loading ? 'Autenticando...' : 'Entrar no Admin'}</span>
             </button>
-          </form>
+          </div>
         </div>
+      </header>
+
+      {/* Split Stage */}
+      <main className="relative z-10 mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 items-center gap-8 px-4 py-8 sm:px-6 lg:grid-cols-12 lg:py-12">
+        {/* Left editorial hero */}
+        <section className="space-y-5 lg:col-span-7">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="eyebrow">Torre de Controle Administrativa</span>
+            <span
+              className="status-pill"
+              data-tone={apiOnline === false ? 'error' : apiOnline === true ? 'success' : 'neutral'}
+            >
+              <ShieldCheck className="h-3 w-3" aria-hidden="true" />
+              <span>
+                {apiOnline === true
+                  ? 'ENGINE ONLINE'
+                  : apiOnline === false
+                    ? 'ENGINE OFFLINE'
+                    : 'VERIFICANDO ENGINE'}
+              </span>
+            </span>
+          </div>
+
+          <h1
+            className="font-mono font-semibold tracking-tight"
+            style={{
+              fontSize: 'clamp(1.625rem, 1.2rem + 2vw, 3rem)',
+              lineHeight: 1.08,
+              letterSpacing: '-0.03em',
+              color: 'var(--ink)',
+            }}
+          >
+            Você{' '}
+            <span className="block sm:inline" style={{ color: 'var(--amber)' }}>
+              {ROTATING_PHRASES[phraseIdx]}
+            </span>
+          </h1>
+
+          <p className="prose-copy max-w-xl text-sm sm:text-base" style={{ color: 'var(--muted-2)' }}>
+            Console dedicado para governança da frota, containers Docker/Kiri, validação assistida por IA,
+            auditoria de segurança e tokens CI/CD.
+          </p>
+
+          <div className="oc-ribbon max-w-xl">
+            <div>
+              <p className="eyebrow">Topologia</p>
+              <p className="mt-1 font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
+                TORRE :4001
+              </p>
+            </div>
+            <div>
+              <p className="eyebrow">Orquestração</p>
+              <p className="mt-1 font-mono text-xs font-semibold" style={{ color: 'var(--cyan)' }}>
+                Kiri · Docker · VPS
+              </p>
+            </div>
+            <div>
+              <p className="eyebrow">Acesso</p>
+              <p className="mt-1 font-mono text-xs font-semibold" style={{ color: 'var(--brand)' }}>
+                ROLE=ADMIN
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* Right Terminal Auth Window */}
+        <section className="lg:col-span-5">
+          <div className="oc-pane overflow-hidden">
+            <div className="oc-pane-head">
+              <div className="flex items-center gap-2">
+                <span className="flex items-center gap-1.5" aria-hidden="true">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: '#ff5f57' }} />
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: '#febc2e' }} />
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: '#28c840' }} />
+                </span>
+                <span className="ml-1 font-mono text-[11px]" style={{ color: 'var(--ink)' }}>
+                  AUTH // ADMIN_SESSION
+                </span>
+              </div>
+              <span className="oc-role-badge" data-tone="crimson">
+                RESTRITO
+              </span>
+            </div>
+
+            <form onSubmit={handleSubmit} className="space-y-4 p-5 sm:p-6">
+              <div>
+                <label htmlFor="admin-login-email" className="field-label mb-1">
+                  E-mail administrativo
+                </label>
+                <p id="admin-login-email-hint" className="field-hint mb-1.5">
+                  Conta com perfil administrador cadastrado no goState.
+                </p>
+                <input
+                  id="admin-login-email"
+                  aria-describedby="admin-login-email-hint"
+                  aria-invalid={Boolean(error)}
+                  className="input font-mono"
+                  type="email"
+                  autoComplete="email"
+                  placeholder="admin@gostate.dev"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoFocus
+                  required
+                />
+              </div>
+
+              <div>
+                <label htmlFor="admin-login-password" className="field-label mb-1">
+                  Senha
+                </label>
+                <input
+                  id="admin-login-password"
+                  aria-invalid={Boolean(error)}
+                  className="input font-mono"
+                  type="password"
+                  autoComplete="current-password"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </div>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="flex items-start gap-2.5 rounded-[6px] border px-3 py-2.5 text-xs"
+                  style={{
+                    background: 'color-mix(in srgb, var(--brand) 10%, var(--pane-solid))',
+                    borderColor: 'color-mix(in srgb, var(--brand) 38%, var(--hair))',
+                    color: 'var(--brand)',
+                  }}
+                >
+                  <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                className="btn-primary w-full !min-h-10"
+                disabled={loading || !email.trim() || !password}
+              >
+                {loading ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Terminal className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>{loading ? 'AUTENTICANDO...' : 'AUTENTICAR NA TORRE'}</span>
+              </button>
+            </form>
+          </div>
+        </section>
       </main>
 
-      <footer className="text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-        goState Admin Portal · Acesso exclusivo para administradores
+      <footer
+        className="relative z-10 border-t py-3 text-center font-mono text-[11px]"
+        style={{ borderColor: 'var(--hair)', color: 'var(--muted)' }}
+      >
+        GOSTATE // TORRE DE CONTROLE · PORTA 4001 · ACESSO EXCLUSIVO ADMIN
       </footer>
     </div>
   );

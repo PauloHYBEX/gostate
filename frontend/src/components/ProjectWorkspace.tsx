@@ -40,24 +40,23 @@ export function ProjectWorkspace({
 
   return (
     <>
-      <div className="max-w-7xl mx-auto w-full px-4 sm:px-8 pt-6 space-y-4">
+      <div className="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-5 space-y-4">
         {!project && (
-          <div className="space-y-1 pb-4 border-b border-[var(--border)]">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-              Contexto de projeto
-            </p>
-            <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text)]">
+          <div className="space-y-1.5 pb-4 border-b" style={{ borderColor: 'var(--hair)' }}>
+            <span className="oc-eyebrow">Contexto de Projeto</span>
+            <h1 className="font-mono text-xl sm:text-2xl font-semibold tracking-tight" style={{ color: 'var(--ink)' }}>
               {title}
             </h1>
           </div>
         )}
 
-        <div className="card flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2">
+        <div className="oc-pane flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5">
           <label
             htmlFor="workspace-project"
-            className="flex items-center gap-1.5 text-sm font-medium text-[var(--text)]"
+            className="flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-wider"
+            style={{ color: 'var(--ink)' }}
           >
-            <FolderKanban className="w-3.5 h-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+            <FolderKanban className="w-3.5 h-3.5" style={{ color: 'var(--brand)' }} aria-hidden="true" />
             <span>Projeto</span>
           </label>
           <select
@@ -78,25 +77,19 @@ export function ProjectWorkspace({
           </select>
 
           {projects.isPending && (
-            <p
-              role="status"
-              className="flex items-center gap-2 text-xs text-[var(--text-muted)] pt-1"
-            >
-              <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none text-[var(--primary)]" aria-hidden="true" />
-              <span>Carregando projetos…</span>
+            <p role="status" className="flex items-center gap-2 font-mono text-xs" style={{ color: 'var(--muted)' }}>
+              <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" style={{ color: 'var(--brand)' }} aria-hidden="true" />
+              <span>Carregando projetos...</span>
             </p>
           )}
           {projects.isError && (
-            <p
-              role="alert"
-              className="flex items-center gap-2 text-xs font-medium text-[var(--error)] pt-1"
-            >
+            <p role="alert" className="flex items-center gap-2 font-mono text-xs font-medium" style={{ color: 'var(--brand)' }}>
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Não foi possível carregar os projetos.</span>
             </p>
           )}
           {projects.isSuccess && !project && (
-            <p role="status" className="text-xs text-[var(--text-muted)] pt-1">
+            <p role="status" className="font-mono text-xs" style={{ color: 'var(--muted)' }}>
               {requestedId
                 ? 'Projeto indisponível.'
                 : options.length

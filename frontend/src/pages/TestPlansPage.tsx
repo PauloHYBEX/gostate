@@ -5,32 +5,45 @@ import { testPlansApi, suitesApi, testcasesApi } from '../lib/api';
 import { getSharedSocket, useThrottledQueryInvalidation } from '../lib/socket';
 import { formatDate } from '../lib/utils';
 import {
-  Plus, Play, Trash2, Loader2, ClipboardList, CheckCircle2,
-  XCircle, AlertCircle, RotateCcw, ChevronDown, ChevronUp,
-  Clock, RefreshCw, GripVertical, ListOrdered,
+  Plus,
+  Play,
+  Trash2,
+  Loader2,
+  ClipboardList,
+  CheckCircle2,
+  XCircle,
+  AlertCircle,
+  RotateCcw,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  RefreshCw,
+  GripVertical,
+  ListOrdered,
 } from 'lucide-react';
 import { useToast } from '../components/Toast';
+import TechnicalDialog from '../components/TechnicalDialog';
 import { execEngineApi } from '../features/executions/api';
 
 function PlanProgressBar({ passed, failed, error, running, total }: any) {
   if (!total) return null;
   const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
   return (
-    <div className="w-full h-2 rounded-full overflow-hidden flex" style={{ background: 'var(--surface-3)' }}>
-      <div className="h-full bg-green-500 transition-all" style={{ width: pct(passed) }} title={`${passed} passou`} />
-      <div className="h-full bg-red-500 transition-all" style={{ width: pct(failed) }} title={`${failed} falhou`} />
-      <div className="h-full bg-orange-400 transition-all" style={{ width: pct(error) }} title={`${error} erro`} />
-      <div className="h-full bg-blue-400 transition-all animate-pulse" style={{ width: pct(running) }} title={`${running} rodando`} />
+    <div className="w-full h-1.5 rounded-[2px] overflow-hidden flex bg-[var(--hair)]">
+      <div className="h-full transition-all" style={{ width: pct(passed), background: 'var(--emerald)' }} title={`${passed} passou`} />
+      <div className="h-full transition-all" style={{ width: pct(failed), background: 'var(--brand)' }} title={`${failed} falhou`} />
+      <div className="h-full transition-all" style={{ width: pct(error), background: 'var(--amber)' }} title={`${error} erro`} />
+      <div className="h-full transition-all animate-pulse" style={{ width: pct(running), background: 'var(--cyan)' }} title={`${running} rodando`} />
     </div>
   );
 }
 
 function StatusIcon({ status }: { status?: string }) {
-  if (status === 'passed') return <CheckCircle2 className="w-3.5 h-3.5 text-green-400" />;
-  if (status === 'failed') return <XCircle className="w-3.5 h-3.5 text-red-400" />;
-  if (status === 'error') return <AlertCircle className="w-3.5 h-3.5 text-orange-400" />;
-  if (status === 'running' || status === 'queued') return <Loader2 className="w-3.5 h-3.5 text-blue-400 animate-spin" />;
-  return <Clock className="w-3.5 h-3.5 text-slate-500" />;
+  if (status === 'passed') return <CheckCircle2 className="w-3.5 h-3.5" style={{ color: 'var(--emerald)' }} />;
+  if (status === 'failed') return <XCircle className="w-3.5 h-3.5" style={{ color: 'var(--brand)' }} />;
+  if (status === 'error') return <AlertCircle className="w-3.5 h-3.5" style={{ color: 'var(--amber)' }} />;
+  if (status === 'running' || status === 'queued') return <Loader2 className="w-3.5 h-3.5 animate-spin" style={{ color: 'var(--cyan)' }} />;
+  return <Clock className="w-3.5 h-3.5" style={{ color: 'var(--muted)' }} />;
 }
 
 export default function TestPlansPage({ projectId }: { projectId: string }) {
@@ -61,9 +74,9 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
   const suites: any[] = suitesData?.data?.suites || [];
 
   const tcQueries = useQuery({
-    queryKey: ['all-testcases-for-plan', projectId, suites.map(s => s.id).join(',')],
+    queryKey: ['all-testcases-for-plan', projectId, suites.map((s) => s.id).join(',')],
     queryFn: async () => {
-      const results = await Promise.all(suites.map(s => testcasesApi.list(s.id)));
+      const results = await Promise.all(suites.map((s) => testcasesApi.list(s.id)));
       return suites.map((s, i) => ({ suite: s, testcases: results[i]?.data?.test_cases || [] }));
     },
     enabled: showForm && suites.length > 0,
@@ -89,13 +102,14 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
   );
 
   const create = useMutation({
-    mutationFn: () => testPlansApi.create({
-      name: form.name,
-      description: form.description || undefined,
-      project_id: projectId,
-      test_case_ids: Array.from(selectedTcIds),
-      max_parallel: form.max_parallel,
-    }),
+    mutationFn: () =>
+      testPlansApi.create({
+        name: form.name,
+        description: form.description || undefined,
+        project_id: projectId,
+        test_case_ids: Array.from(selectedTcIds),
+        max_parallel: form.max_parallel,
+      }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['test-plans', projectId] });
       toast.success('Plano criado com sucesso');
@@ -108,13 +122,15 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
 
   const runPlan = useMutation({
     mutationFn: (plan: any) =>
-      execEngineApi.createBatch({
-        project_id: projectId,
-        test_plan_id: plan.id,
-        label: `Plano: ${plan.name}`,
-        max_parallel: Math.max(1, Math.min(10, Number(plan.max_parallel || 1))),
-        trigger_source: 'plan',
-      }).catch(() => testPlansApi.run(plan.id)),
+      execEngineApi
+        .createBatch({
+          project_id: projectId,
+          test_plan_id: plan.id,
+          label: `Plano: ${plan.name}`,
+          max_parallel: Math.max(1, Math.min(10, Number(plan.max_parallel || 1))),
+          trigger_source: 'plan',
+        })
+        .catch(() => testPlansApi.run(plan.id)),
     onSuccess: (_, plan) => {
       qc.invalidateQueries({ queryKey: ['test-plans', projectId] });
       qc.invalidateQueries({ queryKey: ['execution-batches'] });
@@ -154,7 +170,7 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
   });
 
   const toggleTc = (tcId: string) => {
-    setSelectedTcIds(prev => {
+    setSelectedTcIds((prev) => {
       const n = new Set(prev);
       n.has(tcId) ? n.delete(tcId) : n.add(tcId);
       return n;
@@ -170,7 +186,10 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
   };
 
   const handleDragStart = (i: number) => setDragIdx(i);
-  const handleDragOver = (e: React.DragEvent, i: number) => { e.preventDefault(); setDragOverIdx(i); };
+  const handleDragOver = (e: React.DragEvent, i: number) => {
+    e.preventDefault();
+    setDragOverIdx(i);
+  };
   const handleDrop = (i: number) => {
     if (dragIdx === null || dragIdx === i) return;
     const next = [...orderedTcIds];
@@ -183,247 +202,264 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
 
   const toggleSuiteAll = (testcases: any[]) => {
     const ids = testcases.map((tc: any) => tc.id);
-    const allSelected = ids.every(id => selectedTcIds.has(id));
-    setSelectedTcIds(prev => {
+    const allSelected = ids.every((id) => selectedTcIds.has(id));
+    setSelectedTcIds((prev) => {
       const n = new Set(prev);
-      if (allSelected) { ids.forEach(id => n.delete(id)); }
-      else { ids.forEach(id => n.add(id)); }
+      if (allSelected) ids.forEach((id) => n.delete(id));
+      else ids.forEach((id) => n.add(id));
       return n;
     });
   };
 
+  const reorderPlan = showTcOrder ? plans.find((p) => p.id === showTcOrder) : null;
+
   return (
-    <div className="page-shell">
-      {/* Header */}
+    <div className="page-shell-wide page-transition">
       <header className="page-header">
         <div className="space-y-1 min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            Planejamento · Campanhas
-          </p>
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text)]">
-            Planos de teste
-          </h1>
-          <p className="text-sm text-[var(--text-muted)] leading-relaxed">
+          <span className="oc-eyebrow">Catálogo & QA · Campanhas</span>
+          <h1>Planos de teste</h1>
+          <p className="prose-copy text-sm" style={{ color: 'var(--muted-2)' }}>
             Agrupe e execute múltiplos casos de teste em lote com controle de paralelismo.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn-primary w-full sm:w-auto shrink-0"
-          onClick={() => setShowForm(v => !v)}
-        >
+        <button type="button" className="btn-primary w-full sm:w-auto shrink-0" onClick={() => setShowForm((v) => !v)}>
           <Plus className="w-4 h-4" aria-hidden="true" /> Novo Plano
         </button>
       </header>
 
-      {/* Create form */}
       {showForm && (
-        <div className="card p-5 space-y-4 border-blue-500/20" style={{ borderColor: 'var(--primary)', borderWidth: 1 }}>
-          <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>Novo Test Plan</h2>
+        <div className="oc-pane p-5 space-y-4" style={{ borderColor: 'var(--brand)' }}>
+          <h2 className="font-mono text-xs font-semibold uppercase tracking-wider">Novo Test Plan</h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Nome *</label>
+              <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1">Nome *</label>
               <input
                 className="input w-full"
                 placeholder="Ex: Smoke Test — Produção"
                 value={form.name}
-                onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Paralelos simultâneos</label>
-              <select className="input w-full" value={form.max_parallel} onChange={e => setForm(f => ({ ...f, max_parallel: Number(e.target.value) }))}>
-                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => <option key={n} value={n}>{n}x paralelo ({n} slot{n > 1 ? 's' : ''})</option>)}
+              <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1">Paralelos simultâneos</label>
+              <select className="input w-full" value={form.max_parallel} onChange={(e) => setForm((f) => ({ ...f, max_parallel: Number(e.target.value) }))}>
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                  <option key={n} value={n}>
+                    {n}x paralelo ({n} slot{n > 1 ? 's' : ''})
+                  </option>
+                ))}
               </select>
             </div>
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Descrição</label>
+            <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1">Descrição</label>
             <input
               className="input w-full"
               placeholder="Opcional"
               value={form.description}
-              onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
+              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
             />
           </div>
 
-          {/* TC selector */}
           <div>
-            <label className="block text-xs font-medium mb-2" style={{ color: 'var(--text-muted)' }}>
+            <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-2">
               Casos de Teste *
               {selectedTcIds.size > 0 && (
-                <span className="ml-2 px-1.5 py-0.5 rounded text-xs bg-blue-500/15 text-blue-400">{selectedTcIds.size} selecionados</span>
+                <span className="oc-role-badge ml-2" data-tone="cyan">
+                  {selectedTcIds.size} selecionados
+                </span>
               )}
             </label>
             {tcQueries.isLoading ? (
-              <div className="flex items-center gap-2 text-sm py-4" style={{ color: 'var(--text-muted)' }}>
+              <div className="flex items-center gap-2 font-mono text-xs py-4" style={{ color: 'var(--muted)' }}>
                 <Loader2 className="w-4 h-4 animate-spin" /> Carregando casos de teste...
               </div>
             ) : suiteGroups.length === 0 ? (
-              <p className="text-sm py-4 text-center" style={{ color: 'var(--text-muted)' }}>Nenhuma suite encontrada neste projeto</p>
+              <p className="font-mono text-xs py-4 text-center" style={{ color: 'var(--muted)' }}>
+                Nenhuma suite encontrada neste projeto
+              </p>
             ) : (
               <div className="space-y-3 max-h-72 overflow-y-auto pr-1">
-                {suiteGroups.map(({ suite, testcases }) => (
+                {suiteGroups.map(({ suite, testcases }) =>
                   testcases.length === 0 ? null : (
-                    <div key={suite.id} className="rounded-lg border p-3" style={{ borderColor: 'var(--border)', background: 'var(--surface-2)' }}>
+                    <div key={suite.id} className="rounded-[4px] border p-3" style={{ borderColor: 'var(--hair)', background: 'var(--deep)' }}>
                       <label className="flex items-center gap-2 cursor-pointer mb-2">
                         <input
                           type="checkbox"
-                          className="rounded"
+                          className="accent-[#dc2626]"
                           checked={testcases.every((tc: any) => selectedTcIds.has(tc.id))}
                           onChange={() => toggleSuiteAll(testcases)}
                         />
-                        <span className="text-xs font-semibold" style={{ color: 'var(--text)' }}>{suite.name}</span>
-                        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>({testcases.length})</span>
+                        <span className="font-mono text-xs font-semibold">{suite.name}</span>
+                        <span className="font-mono text-xs" style={{ color: 'var(--muted)' }}>({testcases.length})</span>
                       </label>
                       <div className="space-y-1 pl-5">
                         {testcases.map((tc: any) => (
                           <label key={tc.id} className="flex items-center gap-2 cursor-pointer">
                             <input
                               type="checkbox"
-                              className="rounded"
+                              className="accent-[#dc2626]"
                               checked={selectedTcIds.has(tc.id)}
                               onChange={() => toggleTc(tc.id)}
                             />
-                            <span className="text-xs truncate" style={{ color: 'var(--text)' }}>{tc.title}</span>
+                            <span className="text-xs truncate">{tc.title}</span>
                           </label>
                         ))}
                       </div>
                     </div>
                   )
-                ))}
+                )}
               </div>
             )}
           </div>
 
           <div className="flex items-center gap-2 pt-1">
             <button
-              className="btn-primary flex items-center gap-2 text-sm"
+              type="button"
+              className="btn-primary text-xs"
               disabled={!form.name.trim() || selectedTcIds.size === 0 || create.isPending}
               onClick={() => create.mutate()}
             >
               {create.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
               Criar Plano
             </button>
-            <button className="btn-ghost text-sm" onClick={() => { setShowForm(false); setSelectedTcIds(new Set()); }}>
+            <button
+              type="button"
+              className="btn-secondary text-xs"
+              onClick={() => {
+                setShowForm(false);
+                setSelectedTcIds(new Set());
+              }}
+            >
               Cancelar
             </button>
           </div>
         </div>
       )}
 
-      {/* Plans list */}
-      {isError ? <p role="alert">Não foi possível consultar este módulo para o projeto selecionado.</p> : isLoading ? (
-        <div className="space-y-3">
-          {[...Array(3)].map((_, i) => (
-            <div key={i} className="card p-4 h-20 animate-pulse" style={{ background: 'var(--surface-2)' }} />
-          ))}
+      {isError ? (
+        <p role="alert" className="oc-pane p-4 font-mono text-xs" style={{ color: 'var(--brand)' }}>
+          Não foi possível consultar este módulo para o projeto selecionado.
+        </p>
+      ) : isLoading ? (
+        <div className="oc-pane p-10 flex justify-center">
+          <Loader2 className="w-5 h-5 animate-spin" style={{ color: 'var(--brand)' }} />
         </div>
       ) : plans.length === 0 ? (
-        <div className="card p-12 text-center">
-          <ClipboardList className="w-10 h-10 mx-auto mb-3" style={{ color: 'var(--text-muted)' }} />
-          <p className="font-medium" style={{ color: 'var(--text)' }}>Nenhum plano criado</p>
-          <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-            Crie um Test Plan para executar múltiplos casos de teste de uma vez
+        <div className="oc-pane p-12 text-center space-y-2">
+          <ClipboardList className="w-9 h-9 mx-auto" style={{ color: 'var(--muted)' }} />
+          <p className="font-mono text-sm font-semibold">Nenhum plano criado</p>
+          <p className="prose-copy text-xs" style={{ color: 'var(--muted-2)' }}>
+            Crie um Test Plan para executar múltiplos casos de teste de uma vez.
           </p>
-          <button className="btn-primary mt-4 text-sm flex items-center gap-2 mx-auto" onClick={() => setShowForm(true)}>
+          <button type="button" className="btn-primary mt-3 mx-auto" onClick={() => setShowForm(true)}>
             <Plus className="w-4 h-4" /> Criar primeiro plano
           </button>
         </div>
       ) : (
-        <div className="space-y-3">
+        <div className="oc-ledger divide-y divide-[var(--hair)] cv-auto">
           {plans.map((plan: any) => {
             const isExpanded = expandedPlan === plan.id;
             const tcCount = plan.test_case_ids?.length || 0;
             const isRunning = runningPlan(plan);
 
             return (
-              <div key={plan.id} className="card overflow-hidden">
-                <div className="p-4">
+              <div key={plan.id}>
+                <div className="p-4 hover:bg-[var(--deep)] transition-colors">
                   <div className="flex flex-wrap items-center gap-3">
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="font-semibold text-sm truncate" style={{ color: 'var(--text)' }}>{plan.name}</h3>
-                        <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--surface-3)', color: 'var(--text-muted)' }}>
+                        <h3 className="font-mono font-semibold text-sm truncate">{plan.name}</h3>
+                        <span className="oc-role-badge tabular-nums">
                           {tcCount} caso{tcCount !== 1 ? 's' : ''}
                         </span>
                         {plan.max_parallel > 1 && (
-                          <span className="text-xs px-1.5 py-0.5 rounded bg-teal-500/10 text-teal-400">
+                          <span className="oc-role-badge tabular-nums" data-tone="cyan">
                             {plan.max_parallel}x paralelo
                           </span>
                         )}
                         {isRunning && (
-                          <span className="flex items-center gap-1 text-xs text-blue-400">
-                            <Loader2 className="w-3 h-3 animate-spin" /> Executando...
+                          <span className="oc-role-badge" data-tone="amber">
+                            <Loader2 className="w-3 h-3 animate-spin" /> Executando
                           </span>
                         )}
                       </div>
                       {plan.description && (
-                        <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--text-muted)' }}>{plan.description}</p>
+                        <p className="prose-copy text-xs mt-1 truncate" style={{ color: 'var(--muted-2)' }}>
+                          {plan.description}
+                        </p>
                       )}
-                      <div className="flex items-center gap-3 mt-1">
+                      <div className="flex items-center gap-3 mt-1 font-mono text-[11px]">
                         {plan.last_run_at && (
-                          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                            Último run: {formatDate(plan.last_run_at)}
-                          </span>
+                          <span style={{ color: 'var(--muted)' }}>Último run: {formatDate(plan.last_run_at)}</span>
                         )}
                         {plan.last_run_status && (
-                          <span className={`text-xs font-medium ${
-                            plan.last_run_status === 'passed' ? 'text-green-400' :
-                            plan.last_run_status === 'failed' ? 'text-red-400' :
-                            plan.last_run_status === 'error' ? 'text-orange-400' : 'text-slate-400'
-                          }`}>
+                          <span
+                            className="font-semibold uppercase"
+                            style={{
+                              color:
+                                plan.last_run_status === 'passed'
+                                  ? 'var(--emerald)'
+                                  : plan.last_run_status === 'failed'
+                                    ? 'var(--brand)'
+                                    : plan.last_run_status === 'error'
+                                      ? 'var(--amber)'
+                                      : 'var(--muted)',
+                            }}
+                          >
                             {plan.last_run_status}
                           </span>
                         )}
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-1 flex-shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                       <button
-                        className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
-                        style={{ background: 'var(--action)', color: '#fff' }}
+                        type="button"
+                        className="btn-primary min-h-8 px-3 py-1 text-xs"
                         disabled={runPlan.isPending}
                         onClick={() => runPlan.mutate(plan)}
                         title="Executar plano em paralelo"
                       >
-                        {runPlan.isPending && (runPlan.variables as any)?.id === plan.id
-                          ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          : <Play className="w-3.5 h-3.5" />}
+                        {runPlan.isPending && (runPlan.variables as any)?.id === plan.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Play className="w-3.5 h-3.5" />
+                        )}
                         Executar
                       </button>
                       <button
-                        className="p-1.5 rounded-lg transition-colors hover:bg-amber-500/10"
+                        type="button"
+                        className="btn-ghost p-1.5 hover:text-[var(--amber)]"
                         title="Re-executar falhos"
                         disabled={retryPlan.isPending}
                         onClick={() => retryPlan.mutate(plan.id)}
-                        style={{ color: 'var(--text-muted)' }}
                       >
-                        {retryPlan.isPending && retryPlan.variables === plan.id
-                          ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          : <RotateCcw className="w-3.5 h-3.5" />}
+                        {retryPlan.isPending && retryPlan.variables === plan.id ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <RotateCcw className="w-3.5 h-3.5" />
+                        )}
                       </button>
-                      <button
-                        className="p-1.5 rounded-lg transition-colors hover:bg-blue-500/10 hover:text-blue-400"
-                        style={{ color: 'var(--text-muted)' }}
-                        onClick={() => openTcOrder(plan)}
-                        title="Reordenar casos de teste"
-                      >
+                      <button type="button" className="btn-ghost p-1.5" onClick={() => openTcOrder(plan)} title="Reordenar casos de teste">
                         <ListOrdered className="w-3.5 h-3.5" />
                       </button>
                       <button
-                        className="p-1.5 rounded-lg transition-colors"
-                        style={{ color: 'var(--text-muted)' }}
+                        type="button"
+                        className="btn-ghost p-1.5"
                         onClick={() => setExpandedPlan(isExpanded ? null : plan.id)}
                         title={isExpanded ? 'Fechar' : 'Ver detalhes'}
                       >
                         {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                       </button>
                       <button
-                        className="p-1.5 rounded-lg transition-colors hover:bg-red-500/10 hover:text-red-400"
-                        style={{ color: 'var(--text-muted)' }}
-                        onClick={() => { if (confirm(`Remover plano "${plan.name}"?`)) deletePlan.mutate(plan.id); }}
+                        type="button"
+                        className="btn-ghost p-1.5 hover:text-[var(--brand)]"
+                        onClick={() => {
+                          if (confirm(`Remover plano "${plan.name}"?`)) deletePlan.mutate(plan.id);
+                        }}
                         title="Remover plano"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -432,65 +468,62 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
                   </div>
                 </div>
 
-                {/* Expanded: latest run progress */}
                 {isExpanded && (
-                  <div className="border-t px-4 pb-4" style={{ borderColor: 'var(--border)' }}>
+                  <div className="border-t px-4 pb-4 bg-[var(--deep)]" style={{ borderColor: 'var(--hair)' }}>
                     <div className="flex items-center justify-between py-3">
-                      <span className="text-xs font-semibold" style={{ color: 'var(--text)' }}>Último Lote</span>
-                      <button className="p-1 rounded hover:opacity-70 transition-opacity" onClick={() => refetchRun()} title="Atualizar">
-                        <RefreshCw className="w-3 h-3" style={{ color: 'var(--text-muted)' }} />
+                      <span className="font-mono text-xs font-semibold uppercase tracking-wider">Último Lote</span>
+                      <button type="button" className="btn-ghost p-1" onClick={() => refetchRun()} title="Atualizar">
+                        <RefreshCw className="w-3 h-3" />
                       </button>
                     </div>
 
                     {!runData ? (
-                      <p className="text-xs py-2 text-center" style={{ color: 'var(--text-muted)' }}>
+                      <p className="font-mono text-xs py-2 text-center" style={{ color: 'var(--muted)' }}>
                         Nenhuma execução encontrada para este plano
                       </p>
                     ) : (
                       <>
-                        {/* Stats row */}
-                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-3">
+                        <div className="grid grid-cols-2 sm:grid-cols-5 border border-[var(--hair)] rounded-[4px] divide-x divide-[var(--hair)] mb-3 bg-[var(--pane-solid)]">
                           {[
-                            { label: 'Total', value: runData.total, color: 'var(--text)' },
-                            { label: 'Passou', value: runData.passed, color: '#10b981' },
-                            { label: 'Falhou', value: runData.failed, color: '#ef4444' },
-                            { label: 'Erro', value: runData.error, color: '#f59e0b' },
-                            { label: 'Rodando', value: runData.running, color: '#3b82f6' },
+                            { label: 'Total', value: runData.total, color: 'var(--ink)' },
+                            { label: 'Passou', value: runData.passed, color: 'var(--emerald)' },
+                            { label: 'Falhou', value: runData.failed, color: 'var(--brand)' },
+                            { label: 'Erro', value: runData.error, color: 'var(--amber)' },
+                            { label: 'Rodando', value: runData.running, color: 'var(--cyan)' },
                           ].map(({ label, value, color }) => (
-                            <div key={label} className="text-center rounded-lg p-2" style={{ background: 'var(--surface-2)' }}>
-                              <p className="text-base font-bold" style={{ color }}>{value || 0}</p>
-                              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{label}</p>
+                            <div key={label} className="text-center p-2">
+                              <p className="font-mono text-base font-bold tabular-nums" style={{ color }}>
+                                {value || 0}
+                              </p>
+                              <p className="font-mono text-[10px] uppercase" style={{ color: 'var(--muted)' }}>
+                                {label}
+                              </p>
                             </div>
                           ))}
                         </div>
 
-                        {/* Progress bar */}
                         <div className="mb-3">
-                          <div className="flex items-center justify-between mb-1">
-                            <span className="text-xs" style={{ color: 'var(--text-muted)' }}>Progresso</span>
-                            <span className="text-xs font-medium" style={{ color: 'var(--text)' }}>{runData.progress_pct}%</span>
+                          <div className="flex items-center justify-between font-mono text-xs mb-1">
+                            <span style={{ color: 'var(--muted)' }}>Progresso</span>
+                            <span className="tabular-nums">{runData.progress_pct}%</span>
                           </div>
                           <PlanProgressBar {...runData} />
                         </div>
 
-                        {/* Execution list */}
                         {runData.executions?.length > 0 && (
-                          <div className="space-y-1 max-h-48 overflow-y-auto">
+                          <div className="divide-y divide-[var(--hair)] border border-[var(--hair)] rounded-[4px] max-h-48 overflow-y-auto bg-[var(--pane-solid)]">
                             {runData.executions.map((exec: any) => (
                               <div
                                 key={exec.id}
-                                className="flex items-center gap-2 py-1.5 px-2 rounded cursor-pointer transition-colors"
-                                style={{ background: 'transparent' }}
-                                onMouseEnter={e => (e.currentTarget.style.background = 'var(--surface-2)')}
-                                onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+                                className="flex items-center gap-2 py-2 px-3 cursor-pointer hover:bg-[var(--deep)] transition-colors"
                                 onClick={() => navigate(`/executions/${exec.id}`)}
                               >
                                 <StatusIcon status={exec.status} />
-                                <span className="flex-1 text-xs truncate" style={{ color: 'var(--text)' }}>
-                                  {exec.tc_title || exec.id.slice(0, 8)}
-                                </span>
+                                <span className="flex-1 font-mono text-xs truncate">{exec.tc_title || exec.id.slice(0, 8)}</span>
                                 {exec.agent_name && (
-                                  <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{exec.agent_name}</span>
+                                  <span className="font-mono text-[11px]" style={{ color: 'var(--muted)' }}>
+                                    {exec.agent_name}
+                                  </span>
                                 )}
                               </div>
                             ))}
@@ -505,54 +538,64 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
           })}
         </div>
       )}
-      {/* TC Reorder Modal */}
-      {showTcOrder && (() => {
-        const plan = plans.find(p => p.id === showTcOrder);
-        if (!plan) return null;
+
+      {reorderPlan && (() => {
         const tcMeta: Record<string, string> = {};
-        (plan.tc_titles || []).forEach((t: any) => { if (t.id) tcMeta[t.id] = t.title; });
+        (reorderPlan.tc_titles || []).forEach((t: any) => {
+          if (t.id) tcMeta[t.id] = t.title;
+        });
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm" onClick={() => setShowTcOrder(null)}>
-            <div className="card p-5 w-full max-w-md mx-4 space-y-4" style={{ background: 'var(--surface-2)' }} onClick={e => e.stopPropagation()}>
-              <div>
-                <h3 className="text-sm font-bold" style={{ color: 'var(--text)' }}>Reordenar Casos de Teste</h3>
-                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>{plan.name} · arraste para reordenar</p>
-              </div>
-              <div className="space-y-1 max-h-72 overflow-y-auto">
-                {orderedTcIds.map((tcId, i) => (
-                  <div
-                    key={tcId}
-                    draggable
-                    onDragStart={() => handleDragStart(i)}
-                    onDragOver={e => handleDragOver(e, i)}
-                    onDrop={() => handleDrop(i)}
-                    onDragEnd={() => { setDragIdx(null); setDragOverIdx(null); }}
-                    className={`flex items-center gap-2 px-3 py-2 rounded-lg cursor-grab select-none transition-all ${
-                      dragIdx === i ? 'opacity-40' : dragOverIdx === i ? 'ring-1 ring-blue-400' : ''
-                    }`}
-                    style={{ background: 'var(--surface-3)' }}
-                  >
-                    <GripVertical className="w-3.5 h-3.5 flex-shrink-0" style={{ color: 'var(--text-muted)' }} />
-                    <span className="text-xs flex-1 truncate" style={{ color: 'var(--text)' }}>
-                      {tcMeta[tcId] || tcId.slice(0, 8)}
-                    </span>
-                    <span className="text-xs" style={{ color: 'var(--text-muted)' }}>#{i + 1}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="flex gap-2 pt-1">
+          <TechnicalDialog
+            open
+            onClose={() => setShowTcOrder(null)}
+            eyebrow="Ordenação"
+            title={`Reordenar: ${reorderPlan.name}`}
+            size="sm"
+            footer={
+              <>
+                <button type="button" className="btn-secondary" onClick={() => setShowTcOrder(null)}>
+                  Cancelar
+                </button>
                 <button
-                  className="btn-primary flex-1 text-sm flex items-center gap-2 justify-center"
+                  type="button"
+                  className="btn-primary"
                   disabled={updatePlan.isPending}
-                  onClick={() => updatePlan.mutate({ id: showTcOrder, test_case_ids: orderedTcIds })}
+                  onClick={() => updatePlan.mutate({ id: reorderPlan.id, test_case_ids: orderedTcIds })}
                 >
                   {updatePlan.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ListOrdered className="w-3.5 h-3.5" />}
                   Salvar Ordem
                 </button>
-                <button className="btn-ghost text-sm" onClick={() => setShowTcOrder(null)}>Cancelar</button>
-              </div>
+              </>
+            }
+          >
+            <div className="p-4 space-y-1.5 max-h-72 overflow-y-auto">
+              {orderedTcIds.map((tcId, i) => (
+                <div
+                  key={tcId}
+                  draggable
+                  onDragStart={() => handleDragStart(i)}
+                  onDragOver={(e) => handleDragOver(e, i)}
+                  onDrop={() => handleDrop(i)}
+                  onDragEnd={() => {
+                    setDragIdx(null);
+                    setDragOverIdx(null);
+                  }}
+                  className="flex items-center gap-2 px-3 py-2 rounded-[4px] border cursor-grab select-none transition-all"
+                  style={{
+                    background: 'var(--deep)',
+                    borderColor: dragOverIdx === i ? 'var(--brand)' : 'var(--hair)',
+                    opacity: dragIdx === i ? 0.45 : 1,
+                  }}
+                >
+                  <GripVertical className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--muted)' }} />
+                  <span className="font-mono text-xs flex-1 truncate">{tcMeta[tcId] || tcId.slice(0, 8)}</span>
+                  <span className="font-mono text-[11px] tabular-nums" style={{ color: 'var(--muted)' }}>
+                    #{i + 1}
+                  </span>
+                </div>
+              ))}
             </div>
-          </div>
+          </TechnicalDialog>
         );
       })()}
     </div>

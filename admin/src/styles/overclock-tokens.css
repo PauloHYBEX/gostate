@@ -1,0 +1,298 @@
+/* goState Wave 4 — Overclock ADE Cockpit Design Tokens & Primitives
+   Mirrored byte-for-byte between frontend/src/styles/ and admin/src/styles/ */
+
+:root {
+  --font-mono: 'Geist Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --font-sans: 'Geist', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+
+  /* Overclock Obsidian (Dark Mode) */
+  --bg: #000000;
+  --deep: #050505;
+  --pane: rgba(8, 8, 10, 0.82);
+  --pane-solid: #08080a;
+  --nav-bg: rgba(0, 0, 0, 0.86);
+  --hair: #1f2937;
+  --ink: #ffffff;
+  --muted-2: #9ca3af;
+  --muted: #7b8494;
+
+  /* Signal Accents (Zero Purple / Zero Violet / Zero Indigo) */
+  --brand: #ef4444;
+  --brand-2: #dc2626;
+  --brand-hover: #b91c1c;
+  --amber: #fbbf24;
+  --emerald: #22c55e;
+  --cyan: #22d3ee;
+  --rose: #ec4899;
+
+  /* Backwards-compatible aliases */
+  --surface-1: var(--deep);
+  --surface: var(--surface-1);
+  --surface-2: var(--pane-solid);
+  --surface-3: #11141c;
+  --border: var(--hair);
+  --text: var(--ink);
+  --text-muted: var(--muted-2);
+  --primary: var(--brand);
+  --primary-dim: rgba(239, 68, 68, 0.12);
+  --action: var(--brand-2);
+  --primary-hover: var(--brand-hover);
+  --success: var(--emerald);
+  --warning: var(--amber);
+  --error: var(--brand);
+  --radius: 6px;
+  --sidebar-active-bg: rgba(239, 68, 68, 0.14);
+  --sidebar-active-text: #ffffff;
+  --focus-ring: rgba(239, 68, 68, 0.42);
+  --card-shadow: none;
+}
+
+:root[data-theme="light"] {
+  /* Swiss Technical Light (WCAG AA >= 4.5:1) */
+  --bg: #fafafa;
+  --deep: #f4f4f5;
+  --pane: #ffffff;
+  --pane-solid: #ffffff;
+  --nav-bg: rgba(250, 250, 250, 0.9);
+  --hair: #e4e4e7;
+  --ink: #09090b;
+  --muted-2: #3f3f46;
+  --muted: #52525b;
+
+  --brand: #b91c1c;
+  --brand-2: #b91c1c;
+  --brand-hover: #991b1b;
+  --amber: #92400e;
+  --emerald: #166534;
+  --cyan: #155e75;
+  --rose: #9d174d;
+
+  --surface-1: var(--deep);
+  --surface: var(--surface-1);
+  --surface-2: var(--pane-solid);
+  --surface-3: #ebedf0;
+  --border: var(--hair);
+  --text: var(--ink);
+  --text-muted: var(--muted-2);
+  --primary: var(--brand);
+  --primary-dim: rgba(185, 28, 28, 0.1);
+  --action: var(--brand-2);
+  --primary-hover: var(--brand-hover);
+  --success: var(--emerald);
+  --warning: var(--amber);
+  --error: var(--brand);
+  --sidebar-active-bg: rgba(185, 28, 28, 0.1);
+  --sidebar-active-text: #991b1b;
+  --focus-ring: rgba(185, 28, 28, 0.34);
+  --card-shadow: none;
+}
+
+/* Overclock Spatial Primitives */
+.prose-copy {
+  font-family: var(--font-sans);
+  line-height: 1.6;
+}
+
+.oc-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  color: var(--muted);
+}
+
+.oc-eyebrow::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  background-color: var(--brand);
+}
+
+.oc-pane {
+  background: var(--pane-solid);
+  border: 1px solid var(--hair);
+  border-radius: 6px;
+}
+
+.oc-pane-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  padding: 0.5rem 0.875rem;
+  border-bottom: 1px solid var(--hair);
+  background: var(--deep);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.oc-role-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.125rem 0.45rem;
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  border: 1px solid var(--hair);
+  background: var(--surface-3);
+  color: var(--muted-2);
+}
+
+.oc-role-badge[data-tone="crimson"] {
+  color: var(--brand);
+  background: color-mix(in srgb, var(--brand) 10%, var(--pane-solid));
+  border-color: color-mix(in srgb, var(--brand) 36%, var(--hair));
+}
+
+.oc-role-badge[data-tone="amber"] {
+  color: var(--amber);
+  background: color-mix(in srgb, var(--amber) 10%, var(--pane-solid));
+  border-color: color-mix(in srgb, var(--amber) 36%, var(--hair));
+}
+
+.oc-role-badge[data-tone="emerald"] {
+  color: var(--emerald);
+  background: color-mix(in srgb, var(--emerald) 10%, var(--pane-solid));
+  border-color: color-mix(in srgb, var(--emerald) 36%, var(--hair));
+}
+
+.oc-role-badge[data-tone="cyan"] {
+  color: var(--cyan);
+  background: color-mix(in srgb, var(--cyan) 10%, var(--pane-solid));
+  border-color: color-mix(in srgb, var(--cyan) 36%, var(--hair));
+}
+
+.oc-role-badge[data-tone="rose"] {
+  color: var(--rose);
+  background: color-mix(in srgb, var(--rose) 10%, var(--pane-solid));
+  border-color: color-mix(in srgb, var(--rose) 36%, var(--hair));
+}
+
+.oc-ribbon {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  border: 1px solid var(--hair);
+  border-radius: 6px;
+  background: var(--pane-solid);
+  overflow: hidden;
+}
+
+.oc-ribbon > * {
+  padding: 0.875rem 1rem;
+  border-bottom: 1px solid var(--hair);
+  border-right: 1px solid var(--hair);
+}
+
+.oc-ledger {
+  background: var(--pane-solid);
+  border: 1px solid var(--hair);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.oc-mosaic {
+  display: grid;
+  border-top: 1px solid var(--hair);
+  border-left: 1px solid var(--hair);
+  background: var(--pane-solid);
+}
+
+.oc-mosaic-cell {
+  position: relative;
+  border-right: 1px solid var(--hair);
+  border-bottom: 1px solid var(--hair);
+  background: var(--pane-solid);
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.oc-mosaic-cell:hover {
+  background: radial-gradient(
+      360px circle at 25% 15%,
+      color-mix(in srgb, var(--brand) 10%, transparent),
+      transparent 70%
+    ),
+    var(--deep);
+}
+
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+@supports not (content-visibility: auto) {
+  .cv-auto {
+    contain: layout style paint;
+  }
+}
+
+/* Native Dialog Top-Layer Backdrop */
+dialog.oc-dialog {
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--hair);
+  border-radius: 8px;
+  background: var(--pane-solid);
+  color: var(--ink);
+  max-width: calc(100vw - 1.5rem);
+  max-height: calc(100dvh - 2rem);
+  overflow: visible;
+}
+
+dialog.oc-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.72);
+  backdrop-filter: blur(4px);
+}
+
+:root[data-theme="light"] dialog.oc-dialog::backdrop {
+  background: rgba(9, 9, 11, 0.45);
+}
+
+/* View Transitions */
+@keyframes oc-stage-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes oc-stage-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+::view-transition-old(gostate-stage) {
+  animation: oc-stage-out 110ms ease-out both;
+}
+
+::view-transition-new(gostate-stage) {
+  animation: oc-stage-in 150ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(gostate-stage),
+  ::view-transition-new(gostate-stage) {
+    animation: none !important;
+  }
+}

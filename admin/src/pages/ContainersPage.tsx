@@ -13,7 +13,6 @@ import {
   AlertTriangle,
   CheckCircle2,
   RefreshCw,
-  X,
   Clock,
   Cpu,
   HardDrive,
@@ -26,6 +25,7 @@ import {
   EphemeralRunRecord,
 } from '../api';
 import { useThrottledQueryInvalidation } from '../lib/socket';
+import TechnicalDialog from '../components/TechnicalDialog';
 import { ToastBanner, ToastState } from '../components/Toast';
 
 type ContainerTab = 'containers' | 'images' | 'templates' | 'ephemeral';
@@ -84,13 +84,15 @@ function parsePackages(raw: string): string[] {
     .filter(Boolean);
 }
 
-function SpawnContainerModal({
+function SpawnContainerDialog({
+  open,
   templates,
   images,
   onClose,
   onSuccess,
   onError,
 }: {
+  open: boolean;
   templates: EphemeralTemplate[];
   images: ContainerImageInfo[];
   onClose: () => void;
@@ -132,129 +134,14 @@ function SpawnContainerModal({
   });
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="spawn-container-title"
-        className="card w-full max-w-lg p-6 space-y-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <span className="eyebrow">Orquestração Kiri / Docker</span>
-            <h2 id="spawn-container-title" className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-              Iniciar Novo Container
-            </h2>
-          </div>
-          <button type="button" className="btn-ghost !p-1.5" onClick={onClose} aria-label="Fechar modal">
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-          <div className="sm:col-span-2">
-            <label htmlFor="spawn-name" className="field-label mb-1">
-              Nome do container (opcional)
-            </label>
-            <input
-              id="spawn-name"
-              className="input font-mono text-xs"
-              placeholder="gostate-runner-custom"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-            />
-          </div>
-
-          <div className="sm:col-span-2">
-            <label htmlFor="spawn-template" className="field-label mb-1">
-              Template Efêmero (opcional)
-            </label>
-            <select
-              id="spawn-template"
-              className="input"
-              value={templateId}
-              onChange={(e) => setTemplateId(e.target.value)}
-            >
-              <option value="">Configuração manual por imagem</option>
-              {templates.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} ({t.base_image} · {t.memory_mb} MB)
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {!templateId && (
-            <div className="sm:col-span-2">
-              <label htmlFor="spawn-image" className="field-label mb-1">
-                Imagem Docker
-              </label>
-              <input
-                id="spawn-image"
-                list="spawn-image-tags"
-                className="input font-mono text-xs"
-                value={image}
-                onChange={(e) => setImage(e.target.value)}
-              />
-              <datalist id="spawn-image-tags">
-                {availableTags.map((t) => (
-                  <option key={t} value={t} />
-                ))}
-              </datalist>
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="spawn-mem" className="field-label mb-1">
-              Limite de RAM (MB)
-            </label>
-            <input
-              id="spawn-mem"
-              type="number"
-              min={128}
-              max={8192}
-              step={128}
-              className="input font-mono tabular-nums"
-              value={memoryMb}
-              onChange={(e) => setMemoryMb(Math.max(128, Number(e.target.value) || 512))}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="spawn-ttl" className="field-label mb-1">
-              TTL máximo (segundos)
-            </label>
-            <input
-              id="spawn-ttl"
-              type="number"
-              min={30}
-              max={86400}
-              className="input font-mono tabular-nums"
-              value={ttlSeconds}
-              onChange={(e) => setTtlSeconds(Math.max(30, Number(e.target.value) || 600))}
-            />
-          </div>
-
-          <div className="sm:col-span-2">
-            <label htmlFor="spawn-env" className="field-label mb-1">
-              Variáveis de ambiente (CHAVE=valor, uma por linha)
-            </label>
-            <textarea
-              id="spawn-env"
-              rows={3}
-              className="input font-mono text-xs"
-              placeholder={'NODE_ENV=production\nLOG_LEVEL=info'}
-              value={envText}
-              onChange={(e) => setEnvText(e.target.value)}
-            />
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-2 pt-2">
+    <TechnicalDialog
+      open={open}
+      onClose={onClose}
+      eyebrow="Orquestração Kiri / Docker"
+      title="Iniciar Novo Container"
+      size="md"
+      footer={
+        <>
           <button type="button" className="btn-secondary" onClick={onClose}>
             Cancelar
           </button>
@@ -271,9 +158,108 @@ function SpawnContainerModal({
             )}
             <span>Iniciar container</span>
           </button>
+        </>
+      }
+    >
+      <div className="grid grid-cols-1 gap-3.5 p-5 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <label htmlFor="spawn-name" className="field-label mb-1">
+            Nome do container (opcional)
+          </label>
+          <input
+            id="spawn-name"
+            className="input font-mono text-xs"
+            placeholder="gostate-runner-custom"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label htmlFor="spawn-template" className="field-label mb-1">
+            Template Efêmero (opcional)
+          </label>
+          <select
+            id="spawn-template"
+            className="input"
+            value={templateId}
+            onChange={(e) => setTemplateId(e.target.value)}
+          >
+            <option value="">Configuração manual por imagem</option>
+            {templates.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name} ({t.base_image} · {t.memory_mb} MB)
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {!templateId && (
+          <div className="sm:col-span-2">
+            <label htmlFor="spawn-image" className="field-label mb-1">
+              Imagem Docker
+            </label>
+            <input
+              id="spawn-image"
+              list="spawn-image-tags"
+              className="input font-mono text-xs"
+              value={image}
+              onChange={(e) => setImage(e.target.value)}
+            />
+            <datalist id="spawn-image-tags">
+              {availableTags.map((t) => (
+                <option key={t} value={t} />
+              ))}
+            </datalist>
+          </div>
+        )}
+
+        <div>
+          <label htmlFor="spawn-mem" className="field-label mb-1">
+            Limite de RAM (MB)
+          </label>
+          <input
+            id="spawn-mem"
+            type="number"
+            min={128}
+            max={8192}
+            step={128}
+            className="input font-mono tabular-nums"
+            value={memoryMb}
+            onChange={(e) => setMemoryMb(Math.max(128, Number(e.target.value) || 512))}
+          />
+        </div>
+
+        <div>
+          <label htmlFor="spawn-ttl" className="field-label mb-1">
+            TTL máximo (segundos)
+          </label>
+          <input
+            id="spawn-ttl"
+            type="number"
+            min={30}
+            max={86400}
+            className="input font-mono tabular-nums"
+            value={ttlSeconds}
+            onChange={(e) => setTtlSeconds(Math.max(30, Number(e.target.value) || 600))}
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label htmlFor="spawn-env" className="field-label mb-1">
+            Variáveis de ambiente (CHAVE=valor, uma por linha)
+          </label>
+          <textarea
+            id="spawn-env"
+            rows={3}
+            className="input font-mono text-xs"
+            placeholder={'NODE_ENV=production\nLOG_LEVEL=info'}
+            value={envText}
+            onChange={(e) => setEnvText(e.target.value)}
+          />
         </div>
       </div>
-    </div>
+    </TechnicalDialog>
   );
 }
 
@@ -284,14 +270,12 @@ export default function ContainersPage() {
   const [confirmRemove, setConfirmRemove] = useState<ManagedContainerInfo | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
 
-  // Custom image builder form
   const [buildBase, setBuildBase] = useState('node:20-slim');
   const [buildTag, setBuildTag] = useState('gostate-custom:latest');
   const [buildPackages, setBuildPackages] = useState('');
   const [buildEnv, setBuildEnv] = useState('');
   const [buildLogs, setBuildLogs] = useState<string[] | null>(null);
 
-  // Template form
   const [tplName, setTplName] = useState('');
   const [tplDesc, setTplDesc] = useState('');
   const [tplBase, setTplBase] = useState('gostate-agent:local');
@@ -440,87 +424,70 @@ export default function ContainersPage() {
     <div className="admin-page">
       <ToastBanner toast={toast} onClose={() => setToast(null)} />
 
-      {spawnOpen && (
-        <SpawnContainerModal
-          templates={templates}
-          images={images}
-          onClose={() => setSpawnOpen(false)}
-          onSuccess={() => {
-            invalidateAll();
-            notify('Container iniciado com sucesso.');
-          }}
-          onError={(msg) => notify(msg, 'error')}
-        />
-      )}
+      <SpawnContainerDialog
+        open={spawnOpen}
+        templates={templates}
+        images={images}
+        onClose={() => setSpawnOpen(false)}
+        onSuccess={() => {
+          invalidateAll();
+          notify('Container iniciado com sucesso.');
+        }}
+        onError={(msg) => notify(msg, 'error')}
+      />
 
-      {confirmRemove && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
-          onClick={() => setConfirmRemove(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="remove-container-title"
-            className="card w-full max-w-md p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start gap-3">
-              <div
-                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg"
-                style={{
-                  background: 'color-mix(in srgb, var(--error) 14%, var(--surface-1))',
-                  color: 'var(--error)',
-                }}
-              >
-                <AlertTriangle className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div>
-                <h2 id="remove-container-title" className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                  Remover container gerenciado
-                </h2>
-                <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
-                  Deseja forçar a remoção do container{' '}
-                  <strong className="font-mono" style={{ color: 'var(--text)' }}>
-                    {confirmRemove.name}
-                  </strong>
-                  ? Volumes anônimos associados serão descartados.
-                </p>
-              </div>
-            </div>
-            <div className="flex justify-end gap-2">
-              <button type="button" className="btn-secondary" onClick={() => setConfirmRemove(null)}>
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="btn-danger"
-                disabled={containerAction.isPending}
-                onClick={() => containerAction.mutate({ id: confirmRemove.dockerId, op: 'remove' })}
-              >
-                {containerAction.isPending && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                <span>Remover container</span>
-              </button>
-            </div>
+      <TechnicalDialog
+        open={Boolean(confirmRemove)}
+        onClose={() => setConfirmRemove(null)}
+        eyebrow="Remoção Forçada"
+        title="Remover container gerenciado"
+        size="sm"
+        footer={
+          <>
+            <button type="button" className="btn-secondary" onClick={() => setConfirmRemove(null)}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn-danger"
+              disabled={containerAction.isPending}
+              onClick={() => confirmRemove && containerAction.mutate({ id: confirmRemove.dockerId, op: 'remove' })}
+            >
+              {containerAction.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+              <span>Remover container</span>
+            </button>
+          </>
+        }
+      >
+        {confirmRemove && (
+          <div className="flex items-start gap-3 p-5">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" style={{ color: 'var(--brand)' }} aria-hidden="true" />
+            <p className="text-sm leading-relaxed" style={{ color: 'var(--muted-2)' }}>
+              Deseja forçar a remoção do container{' '}
+              <strong className="font-mono" style={{ color: 'var(--ink)' }}>
+                {confirmRemove.name}
+              </strong>
+              ? Volumes anônimos associados serão descartados.
+            </p>
           </div>
-        </div>
-      )}
+        )}
+      </TechnicalDialog>
 
       {/* Header */}
       <header className="page-header">
         <div>
-          <span className="eyebrow">Runtime Kiri / Docker</span>
-          <h1 className="mt-1 flex items-center gap-2.5">
-            <Box className="h-5 w-5 shrink-0" style={{ color: 'var(--primary)' }} aria-hidden="true" />
+          <span className="eyebrow">Runtime Kiri / Docker · T5</span>
+          <h1 className="mt-1.5 flex items-center gap-2.5">
+            <Box className="h-5 w-5 shrink-0" style={{ color: 'var(--cyan)' }} aria-hidden="true" />
             <span>Containers, Imagens & Efêmeros</span>
           </h1>
-          <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
+          <p className="prose-copy mt-1 text-sm" style={{ color: 'var(--muted-2)' }}>
             Gerencie containers isolados, construa imagens customizadas e acompanhe execuções efêmeras autodestrutivas.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="btn-secondary !min-h-9 text-xs" onClick={invalidateAll}>
+          <button type="button" className="btn-secondary" onClick={invalidateAll}>
             <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             <span>Atualizar</span>
           </button>
@@ -536,48 +503,54 @@ export default function ContainersPage() {
         </div>
       </header>
 
-      {/* Runtime Status Banner */}
-      <div className="card p-4">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+      {/* Runtime Ribbon */}
+      <div className="oc-ribbon">
+        <div>
+          <p className="eyebrow">Engine</p>
+          <div className="mt-1.5 flex items-center gap-2">
             <span className="status-pill" data-tone={runtime?.available ? 'success' : 'warning'}>
-              {runtime?.available ? 'Engine Conectada' : 'Engine Indisponível'}
+              {runtime?.available ? 'CONECTADA' : 'INDISPONÍVEL'}
             </span>
-            <div className="text-xs">
-              <span className="font-mono" style={{ color: 'var(--text)' }}>
-                {runtime?.socketPath || '/var/run/docker.sock'}
+            {runtime?.engineVersion && (
+              <span className="font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
+                v{runtime.engineVersion}
               </span>
-              {runtime?.engineVersion && (
-                <span className="ml-2" style={{ color: 'var(--text-muted)' }}>
-                  v{runtime.engineVersion}
-                </span>
-              )}
-              {runtime?.network && (
-                <span className="ml-2 font-mono" style={{ color: 'var(--text-muted)' }}>
-                  · rede {runtime.network}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4 text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
-            <span>
-              Gerenciados: <strong style={{ color: 'var(--text)' }}>{runtime?.managedCount ?? 0}</strong>
-            </span>
-            <span>
-              Efêmeros ativos: <strong style={{ color: 'var(--primary)' }}>{runtime?.activeEphemeralCount ?? 0}</strong>
-            </span>
+            )}
           </div>
         </div>
-        {runtime && !runtime.available && runtime.error && (
-          <p className="mt-2 text-xs" style={{ color: 'var(--warning)' }}>
-            {runtime.error}
+        <div>
+          <p className="eyebrow">Socket / Rede</p>
+          <p className="mt-1.5 truncate font-mono text-xs" style={{ color: 'var(--ink)' }}>
+            {runtime?.socketPath || '/var/run/docker.sock'}
           </p>
-        )}
+          {runtime?.network && (
+            <p className="font-mono text-[11px]" style={{ color: 'var(--muted-2)' }}>
+              rede: {runtime.network}
+            </p>
+          )}
+        </div>
+        <div>
+          <p className="eyebrow">Gerenciados</p>
+          <p className="mt-1 font-mono text-2xl font-bold tabular-nums" style={{ color: 'var(--ink)' }}>
+            {runtime?.managedCount ?? 0}
+          </p>
+        </div>
+        <div>
+          <p className="eyebrow">Efêmeros Ativos</p>
+          <p className="mt-1 font-mono text-2xl font-bold tabular-nums" style={{ color: 'var(--cyan)' }}>
+            {runtime?.activeEphemeralCount ?? 0}
+          </p>
+        </div>
       </div>
 
+      {runtime && !runtime.available && runtime.error && (
+        <div role="alert" className="oc-pane px-4 py-3 font-mono text-xs" style={{ color: 'var(--amber)' }}>
+          {runtime.error}
+        </div>
+      )}
+
       {/* Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b pb-3" style={{ borderColor: 'var(--border)' }}>
+      <div className="flex flex-wrap gap-1.5 border-b pb-3" style={{ borderColor: 'var(--hair)' }}>
         {tabs.map((t) => {
           const active = tab === t.id;
           return (
@@ -585,21 +558,21 @@ export default function ContainersPage() {
               key={t.id}
               type="button"
               onClick={() => setTab(t.id)}
-              className="inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-2 rounded-[6px] border px-3 py-1.5 font-mono text-xs font-semibold transition-colors"
               style={
                 active
-                  ? { background: 'var(--action)', color: '#ffffff' }
-                  : { background: 'var(--surface-1)', color: 'var(--text-muted)', border: '1px solid var(--border)' }
+                  ? { background: 'var(--brand-2)', borderColor: 'var(--brand-2)', color: '#ffffff' }
+                  : { background: 'var(--deep)', borderColor: 'var(--hair)', color: 'var(--muted-2)' }
               }
             >
               <span>{t.label}</span>
               {t.count !== undefined && (
                 <span
-                  className="rounded-full px-1.5 py-0.5 font-mono text-[10px] tabular-nums"
+                  className="rounded-[4px] px-1.5 py-0.5 font-mono text-[10px] tabular-nums"
                   style={
                     active
                       ? { background: 'rgba(255,255,255,0.2)', color: '#ffffff' }
-                      : { background: 'var(--surface-2)', color: 'var(--text-muted)' }
+                      : { background: 'var(--pane-solid)', color: 'var(--muted-2)' }
                   }
                 >
                   {t.count}
@@ -614,17 +587,17 @@ export default function ContainersPage() {
       {tab === 'containers' && (
         <section className="space-y-3">
           {containersLoading ? (
-            <div className="card flex items-center justify-center gap-2 py-12 text-sm" style={{ color: 'var(--text-muted)' }}>
-              <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
-              <span>Consultando containers no runtime...</span>
+            <div className="oc-pane flex items-center justify-center gap-2 py-12 font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              <span>CONSULTANDO CONTAINERS NO RUNTIME...</span>
             </div>
           ) : containers.length === 0 ? (
-            <div className="card p-10 text-center space-y-2">
-              <Box className="mx-auto h-9 w-9" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
-              <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+            <div className="oc-pane p-10 text-center space-y-2">
+              <Box className="mx-auto h-9 w-9" style={{ color: 'var(--muted)' }} aria-hidden="true" />
+              <p className="font-mono text-sm font-semibold" style={{ color: 'var(--ink)' }}>
                 Nenhum container gerenciado ativo
               </p>
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              <p className="text-xs" style={{ color: 'var(--muted-2)' }}>
                 Containers criados pelo goState ou execuções efêmeras aparecerão aqui.
               </p>
             </div>
@@ -633,75 +606,78 @@ export default function ContainersPage() {
               {containers.map((c) => {
                 const running = c.state === 'running';
                 return (
-                  <article key={c.dockerId} className="card p-5 space-y-3">
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h2 className="truncate font-mono text-sm font-semibold" style={{ color: 'var(--text)' }}>
-                            {c.name}
-                          </h2>
-                          {c.ephemeral && (
-                            <span className="status-pill" data-tone="primary">
-                              Efêmero
-                            </span>
-                          )}
-                        </div>
-                        <p className="mt-0.5 truncate font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
-                          {c.image} · {c.dockerId.slice(0, 12)}
-                        </p>
+                  <article key={c.dockerId} className="oc-pane overflow-hidden">
+                    <div className="oc-pane-head">
+                      <div className="flex min-w-0 flex-1 items-center gap-2">
+                        <span className="truncate font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
+                          {c.name}
+                        </span>
+                        {c.ephemeral && (
+                          <span className="oc-role-badge" data-tone="amber">
+                            EFÊMERO
+                          </span>
+                        )}
                       </div>
                       <span className="status-pill" data-tone={running ? 'success' : 'neutral'}>
-                        {c.state}
+                        {c.state.toUpperCase()}
                       </span>
                     </div>
 
-                    <div className="card-muted p-3 text-xs space-y-1">
-                      <div className="flex justify-between gap-2">
-                        <span style={{ color: 'var(--text-muted)' }}>Status</span>
-                        <span className="font-mono" style={{ color: 'var(--text)' }}>{c.status}</span>
-                      </div>
-                      {c.execId && (
-                        <div className="flex justify-between gap-2">
-                          <span style={{ color: 'var(--text-muted)' }}>Execução alvo</span>
-                          <span className="font-mono" style={{ color: 'var(--primary)' }}>#{c.execId.slice(0, 8)}</span>
-                        </div>
-                      )}
-                      <div className="flex justify-between gap-2">
-                        <span style={{ color: 'var(--text-muted)' }}>Criado em</span>
-                        <span className="font-mono tabular-nums" style={{ color: 'var(--text)' }}>{formatDate(c.created)}</span>
-                      </div>
-                    </div>
+                    <div className="space-y-3 p-4">
+                      <p className="truncate font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
+                        {c.image} · {c.dockerId.slice(0, 12)}
+                      </p>
 
-                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
-                      <button
-                        type="button"
-                        className="btn-secondary !min-h-8 !px-3 text-xs"
-                        disabled={containerAction.isPending}
-                        onClick={() => containerAction.mutate({ id: c.dockerId, op: 'restart' })}
-                      >
-                        <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Reiniciar</span>
-                      </button>
-                      {running && (
+                      <div className="card-muted space-y-1 p-3 font-mono text-xs">
+                        <div className="flex justify-between gap-2">
+                          <span style={{ color: 'var(--muted)' }}>STATUS</span>
+                          <span style={{ color: 'var(--ink)' }}>{c.status}</span>
+                        </div>
+                        {c.execId && (
+                          <div className="flex justify-between gap-2">
+                            <span style={{ color: 'var(--muted)' }}>EXECUÇÃO ALVO</span>
+                            <span style={{ color: 'var(--cyan)' }}>#{c.execId.slice(0, 8)}</span>
+                          </div>
+                        )}
+                        <div className="flex justify-between gap-2">
+                          <span style={{ color: 'var(--muted)' }}>CRIADO EM</span>
+                          <span className="tabular-nums" style={{ color: 'var(--ink)' }}>
+                            {formatDate(c.created)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                         <button
                           type="button"
-                          className="btn-secondary !min-h-8 !px-3 text-xs"
+                          className="btn-secondary !min-h-8 !px-3 text-[11px]"
                           disabled={containerAction.isPending}
-                          onClick={() => containerAction.mutate({ id: c.dockerId, op: 'stop' })}
+                          onClick={() => containerAction.mutate({ id: c.dockerId, op: 'restart' })}
                         >
-                          <Square className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Parar</span>
+                          <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Reiniciar</span>
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className="btn-danger !min-h-8 !px-3 text-xs"
-                        disabled={containerAction.isPending}
-                        onClick={() => setConfirmRemove(c)}
-                      >
-                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Remover</span>
-                      </button>
+                        {running && (
+                          <button
+                            type="button"
+                            className="btn-secondary !min-h-8 !px-3 text-[11px]"
+                            disabled={containerAction.isPending}
+                            onClick={() => containerAction.mutate({ id: c.dockerId, op: 'stop' })}
+                          >
+                            <Square className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Parar</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn-danger !min-h-8 !px-3 text-[11px]"
+                          disabled={containerAction.isPending}
+                          onClick={() => setConfirmRemove(c)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Remover</span>
+                        </button>
+                      </div>
                     </div>
                   </article>
                 );
@@ -715,104 +691,104 @@ export default function ContainersPage() {
       {tab === 'images' && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           <form
-            className="card p-5 space-y-4 lg:col-span-1"
+            className="oc-pane overflow-hidden lg:col-span-1"
             onSubmit={(e) => {
               e.preventDefault();
               buildImage.mutate();
             }}
           >
-            <div className="flex items-center gap-2">
-              <Hammer className="h-4 w-4" style={{ color: 'var(--primary)' }} aria-hidden="true" />
-              <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-                Construir Imagem Customizada
-              </h2>
+            <div className="oc-pane-head">
+              <span className="flex items-center gap-2">
+                <Hammer className="h-3.5 w-3.5" style={{ color: 'var(--amber)' }} aria-hidden="true" />
+                <span>BUILD CUSTOMIZADO</span>
+              </span>
             </div>
 
-            <div>
-              <label htmlFor="build-base" className="field-label mb-1">
-                Imagem base permitida
-              </label>
-              <select
-                id="build-base"
-                className="input font-mono text-xs"
-                value={buildBase}
-                onChange={(e) => setBuildBase(e.target.value)}
+            <div className="space-y-3.5 p-4">
+              <div>
+                <label htmlFor="build-base" className="field-label mb-1">
+                  Imagem base permitida
+                </label>
+                <select
+                  id="build-base"
+                  className="input font-mono text-xs"
+                  value={buildBase}
+                  onChange={(e) => setBuildBase(e.target.value)}
+                >
+                  {baseImages.map((img) => (
+                    <option key={img} value={img}>
+                      {img}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="build-tag" className="field-label mb-1">
+                  Tag da nova imagem
+                </label>
+                <input
+                  id="build-tag"
+                  className="input font-mono text-xs"
+                  value={buildTag}
+                  onChange={(e) => setBuildTag(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div>
+                <label htmlFor="build-pkgs" className="field-label mb-1">
+                  Pacotes npm extras (opcional)
+                </label>
+                <p className="field-hint mb-1">Separados por vírgula ou espaço (ex: axios, zod).</p>
+                <input
+                  id="build-pkgs"
+                  className="input font-mono text-xs"
+                  placeholder="axios, dayjs"
+                  value={buildPackages}
+                  onChange={(e) => setBuildPackages(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label htmlFor="build-env" className="field-label mb-1">
+                  Variáveis padrão (CHAVE=valor)
+                </label>
+                <textarea
+                  id="build-env"
+                  rows={3}
+                  className="input font-mono text-xs"
+                  placeholder="NODE_ENV=production"
+                  value={buildEnv}
+                  onChange={(e) => setBuildEnv(e.target.value)}
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="btn-primary w-full"
+                disabled={!runtime?.available || !buildTag.trim() || buildImage.isPending}
               >
-                {baseImages.map((img) => (
-                  <option key={img} value={img}>
-                    {img}
-                  </option>
-                ))}
-              </select>
-            </div>
+                {buildImage.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Hammer className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>{buildImage.isPending ? 'Construindo...' : 'Executar Build'}</span>
+              </button>
 
-            <div>
-              <label htmlFor="build-tag" className="field-label mb-1">
-                Tag da nova imagem
-              </label>
-              <input
-                id="build-tag"
-                className="input font-mono text-xs"
-                value={buildTag}
-                onChange={(e) => setBuildTag(e.target.value)}
-                required
-              />
-            </div>
-
-            <div>
-              <label htmlFor="build-pkgs" className="field-label mb-1">
-                Pacotes npm extras (opcional)
-              </label>
-              <p className="field-hint mb-1">Separados por vírgula ou espaço (ex: axios, zod).</p>
-              <input
-                id="build-pkgs"
-                className="input font-mono text-xs"
-                placeholder="axios, dayjs"
-                value={buildPackages}
-                onChange={(e) => setBuildPackages(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="build-env" className="field-label mb-1">
-                Variáveis padrão (CHAVE=valor)
-              </label>
-              <textarea
-                id="build-env"
-                rows={3}
-                className="input font-mono text-xs"
-                placeholder="NODE_ENV=production"
-                value={buildEnv}
-                onChange={(e) => setBuildEnv(e.target.value)}
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="btn-primary w-full"
-              disabled={!runtime?.available || !buildTag.trim() || buildImage.isPending}
-            >
-              {buildImage.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Hammer className="h-4 w-4" aria-hidden="true" />
+              {buildLogs && buildLogs.length > 0 && (
+                <pre className="code-block max-h-48 overflow-auto p-3 text-[11px] leading-relaxed">
+                  {buildLogs.join('\n')}
+                </pre>
               )}
-              <span>{buildImage.isPending ? 'Construindo...' : 'Executar Build'}</span>
-            </button>
-
-            {buildLogs && buildLogs.length > 0 && (
-              <pre className="code-block max-h-48 overflow-auto p-3 text-[11px] leading-relaxed">
-                {buildLogs.join('\n')}
-              </pre>
-            )}
+            </div>
           </form>
 
           <div className="table-shell lg:col-span-2">
-            <div className="border-b px-4 py-3 flex items-center justify-between" style={{ borderColor: 'var(--border)' }}>
-              <span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-                Imagens Locais Disponíveis
-              </span>
-              <HardDrive className="h-4 w-4" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
+            <div className="oc-pane-head">
+              <span>IMAGENS LOCAIS DISPONÍVEIS</span>
+              <HardDrive className="h-3.5 w-3.5" style={{ color: 'var(--muted)' }} aria-hidden="true" />
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[520px] text-sm">
@@ -827,35 +803,35 @@ export default function ContainersPage() {
                 <tbody>
                   {imagesLoading ? (
                     <tr>
-                      <td colSpan={4} className="px-4 py-10 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
-                        Carregando imagens...
+                      <td colSpan={4} className="px-4 py-10 text-center font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
+                        CARREGANDO IMAGENS...
                       </td>
                     </tr>
                   ) : images.length === 0 ? (
                     <tr>
-                      <td colSpan={4} className="px-4 py-10 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                      <td colSpan={4} className="px-4 py-10 text-center font-mono text-xs" style={{ color: 'var(--muted)' }}>
                         Nenhuma imagem retornada pelo runtime.
                       </td>
                     </tr>
                   ) : (
                     images.map((img) => (
                       <tr key={img.id} className="table-row">
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-2.5">
                           <div className="flex flex-wrap gap-1">
                             {(img.tags?.length ? img.tags : ['<none>']).map((t) => (
-                              <span key={t} className="status-pill font-mono text-[11px]" data-tone="primary">
+                              <span key={t} className="oc-role-badge" data-tone="cyan">
                                 {t}
                               </span>
                             ))}
                           </div>
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
+                        <td className="px-4 py-2.5 font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
                           {img.id.replace('sha256:', '').slice(0, 12)}
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs tabular-nums" style={{ color: 'var(--text)' }}>
+                        <td className="px-4 py-2.5 font-mono text-xs tabular-nums" style={{ color: 'var(--ink)' }}>
                           {formatBytes(img.sizeBytes)}
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                        <td className="px-4 py-2.5 font-mono text-xs tabular-nums" style={{ color: 'var(--muted-2)' }}>
                           {formatDate(img.created)}
                         </td>
                       </tr>
@@ -872,180 +848,184 @@ export default function ContainersPage() {
       {tab === 'templates' && (
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
           <form
-            className="card p-5 space-y-3.5"
+            className="oc-pane overflow-hidden"
             onSubmit={(e) => {
               e.preventDefault();
               createTemplate.mutate();
             }}
           >
-            <div className="flex items-center gap-2">
-              <Layers className="h-4 w-4" style={{ color: 'var(--primary)' }} aria-hidden="true" />
-              <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-                Novo Template Efêmero
-              </h2>
+            <div className="oc-pane-head">
+              <span className="flex items-center gap-2">
+                <Layers className="h-3.5 w-3.5" style={{ color: 'var(--brand)' }} aria-hidden="true" />
+                <span>NOVO TEMPLATE EFÊMERO</span>
+              </span>
             </div>
 
-            <div>
-              <label htmlFor="tpl-name" className="field-label mb-1">
-                Nome do template
-              </label>
-              <input
-                id="tpl-name"
-                className="input"
-                placeholder="Ex: Runner Playwright 1GB"
-                value={tplName}
-                onChange={(e) => setTplName(e.target.value)}
-                required
-              />
-            </div>
+            <div className="space-y-3.5 p-4">
+              <div>
+                <label htmlFor="tpl-name" className="field-label mb-1">
+                  Nome do template
+                </label>
+                <input
+                  id="tpl-name"
+                  className="input"
+                  placeholder="Ex: Runner Playwright 1GB"
+                  value={tplName}
+                  onChange={(e) => setTplName(e.target.value)}
+                  required
+                />
+              </div>
 
-            <div>
-              <label htmlFor="tpl-desc" className="field-label mb-1">
-                Descrição (opcional)
-              </label>
-              <input
-                id="tpl-desc"
-                className="input"
-                placeholder="Isolamento limpo por execução"
-                value={tplDesc}
-                onChange={(e) => setTplDesc(e.target.value)}
-              />
-            </div>
+              <div>
+                <label htmlFor="tpl-desc" className="field-label mb-1">
+                  Descrição (opcional)
+                </label>
+                <input
+                  id="tpl-desc"
+                  className="input"
+                  placeholder="Isolamento limpo por execução"
+                  value={tplDesc}
+                  onChange={(e) => setTplDesc(e.target.value)}
+                />
+              </div>
 
-            <div>
-              <label htmlFor="tpl-base" className="field-label mb-1">
-                Imagem base
-              </label>
-              <select
-                id="tpl-base"
-                className="input font-mono text-xs"
-                value={tplBase}
-                onChange={(e) => setTplBase(e.target.value)}
+              <div>
+                <label htmlFor="tpl-base" className="field-label mb-1">
+                  Imagem base
+                </label>
+                <select
+                  id="tpl-base"
+                  className="input font-mono text-xs"
+                  value={tplBase}
+                  onChange={(e) => setTplBase(e.target.value)}
+                >
+                  {baseImages.map((img) => (
+                    <option key={img} value={img}>
+                      {img}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="tpl-mem" className="field-label mb-1">
+                    RAM (MB)
+                  </label>
+                  <input
+                    id="tpl-mem"
+                    type="number"
+                    min={256}
+                    max={8192}
+                    step={128}
+                    className="input font-mono tabular-nums"
+                    value={tplMemory}
+                    onChange={(e) => setTplMemory(Math.max(256, Number(e.target.value) || 512))}
+                  />
+                </div>
+                <div>
+                  <label htmlFor="tpl-ttl" className="field-label mb-1">
+                    TTL (seg)
+                  </label>
+                  <input
+                    id="tpl-ttl"
+                    type="number"
+                    min={30}
+                    max={3600}
+                    className="input font-mono tabular-nums"
+                    value={tplTtl}
+                    onChange={(e) => setTplTtl(Math.max(30, Number(e.target.value) || 300))}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="tpl-pkgs" className="field-label mb-1">
+                  Pacotes npm (opcional)
+                </label>
+                <input
+                  id="tpl-pkgs"
+                  className="input font-mono text-xs"
+                  placeholder="axios, zod"
+                  value={tplPackages}
+                  onChange={(e) => setTplPackages(e.target.value)}
+                />
+              </div>
+
+              <button
+                type="submit"
+                className="btn-primary w-full"
+                disabled={!tplName.trim() || createTemplate.isPending}
               >
-                {baseImages.map((img) => (
-                  <option key={img} value={img}>
-                    {img}
-                  </option>
-                ))}
-              </select>
+                {createTemplate.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Plus className="h-4 w-4" aria-hidden="true" />
+                )}
+                <span>Salvar Template</span>
+              </button>
             </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="tpl-mem" className="field-label mb-1">
-                  RAM (MB)
-                </label>
-                <input
-                  id="tpl-mem"
-                  type="number"
-                  min={256}
-                  max={8192}
-                  step={128}
-                  className="input font-mono tabular-nums"
-                  value={tplMemory}
-                  onChange={(e) => setTplMemory(Math.max(256, Number(e.target.value) || 512))}
-                />
-              </div>
-              <div>
-                <label htmlFor="tpl-ttl" className="field-label mb-1">
-                  TTL (seg)
-                </label>
-                <input
-                  id="tpl-ttl"
-                  type="number"
-                  min={30}
-                  max={3600}
-                  className="input font-mono tabular-nums"
-                  value={tplTtl}
-                  onChange={(e) => setTplTtl(Math.max(30, Number(e.target.value) || 300))}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label htmlFor="tpl-pkgs" className="field-label mb-1">
-                Pacotes npm (opcional)
-              </label>
-              <input
-                id="tpl-pkgs"
-                className="input font-mono text-xs"
-                placeholder="axios, zod"
-                value={tplPackages}
-                onChange={(e) => setTplPackages(e.target.value)}
-              />
-            </div>
-
-            <button
-              type="submit"
-              className="btn-primary w-full"
-              disabled={!tplName.trim() || createTemplate.isPending}
-            >
-              {createTemplate.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Plus className="h-4 w-4" aria-hidden="true" />
-              )}
-              <span>Salvar Template</span>
-            </button>
           </form>
 
           <div className="space-y-3 lg:col-span-2">
             {templatesLoading ? (
-              <div className="card flex items-center justify-center gap-2 py-12 text-xs" style={{ color: 'var(--text-muted)' }}>
+              <div className="oc-pane flex items-center justify-center gap-2 py-12 font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                <span>Carregando templates...</span>
+                <span>CARREGANDO TEMPLATES...</span>
               </div>
             ) : templates.length === 0 ? (
-              <div className="card p-10 text-center space-y-2">
-                <Layers className="mx-auto h-9 w-9" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
-                <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+              <div className="oc-pane p-10 text-center space-y-2">
+                <Layers className="mx-auto h-9 w-9" style={{ color: 'var(--muted)' }} aria-hidden="true" />
+                <p className="font-mono text-sm font-semibold" style={{ color: 'var(--ink)' }}>
                   Nenhum template cadastrado
                 </p>
-                <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+                <p className="text-xs" style={{ color: 'var(--muted-2)' }}>
                   Crie templates reutilizáveis para padronizar memória, TTL e imagem de execuções efêmeras.
                 </p>
               </div>
             ) : (
-              templates.map((t) => (
-                <div key={t.id} className="card flex flex-wrap items-center justify-between gap-4 p-4">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-                        {t.name}
-                      </span>
-                      <span className="status-pill font-mono text-[11px]" data-tone="primary">
-                        {t.base_image}
-                      </span>
-                    </div>
-                    {t.description && (
-                      <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                        {t.description}
-                      </p>
-                    )}
-                    <div className="flex flex-wrap items-center gap-3 text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                      <span className="flex items-center gap-1">
-                        <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>{t.memory_mb} MB</span>
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>TTL {t.ttl_seconds}s</span>
-                      </span>
-                      {t.npm_packages?.length > 0 && (
-                        <span className="font-mono">npm: {t.npm_packages.join(', ')}</span>
+              <div className="oc-ledger divide-y" style={{ borderColor: 'var(--hair)' }}>
+                {templates.map((t) => (
+                  <div key={t.id} className="flex flex-wrap items-center justify-between gap-4 p-4 hover:bg-[var(--deep)]">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-sm font-semibold" style={{ color: 'var(--ink)' }}>
+                          {t.name}
+                        </span>
+                        <span className="oc-role-badge" data-tone="cyan">
+                          {t.base_image}
+                        </span>
+                      </div>
+                      {t.description && (
+                        <p className="text-xs" style={{ color: 'var(--muted-2)' }}>
+                          {t.description}
+                        </p>
                       )}
+                      <div className="flex flex-wrap items-center gap-3 font-mono text-xs tabular-nums" style={{ color: 'var(--muted-2)' }}>
+                        <span className="flex items-center gap-1">
+                          <Cpu className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>{t.memory_mb} MB</span>
+                        </span>
+                        <span className="flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>TTL {t.ttl_seconds}s</span>
+                        </span>
+                        {t.npm_packages?.length > 0 && (
+                          <span>npm: {t.npm_packages.join(', ')}</span>
+                        )}
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      className="btn-ghost !p-2 hover:!text-[var(--brand)]"
+                      aria-label={`Excluir template ${t.name}`}
+                      onClick={() => deleteTemplate.mutate(t.id)}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    className="btn-ghost !p-2 hover:!text-[var(--error)]"
-                    aria-label={`Excluir template ${t.name}`}
-                    onClick={() => deleteTemplate.mutate(t.id)}
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
-              ))
+                ))}
+              </div>
             )}
           </div>
         </div>
@@ -1054,17 +1034,10 @@ export default function ContainersPage() {
       {/* TAB 4: Ephemeral Runs History */}
       {tab === 'ephemeral' && (
         <div className="table-shell">
-          <div className="flex items-center justify-between border-b px-4 py-3" style={{ borderColor: 'var(--border)' }}>
-            <div>
-              <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-                Ciclo de Vida de Execuções Efêmeras
-              </h2>
-              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                Containers provisionados sob demanda e autodestruídos ao finalizar ou expirar TTL.
-              </p>
-            </div>
-            <button type="button" className="btn-ghost !px-2.5 text-xs" onClick={() => refetchContainers()}>
-              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+          <div className="oc-pane-head">
+            <span>CICLO DE VIDA DE EXECUÇÕES EFÊMERAS</span>
+            <button type="button" className="btn-ghost !min-h-7 !px-2 text-[11px]" onClick={() => refetchContainers()}>
+              <RefreshCw className="h-3 w-3" aria-hidden="true" />
               <span>Atualizar</span>
             </button>
           </div>
@@ -1084,7 +1057,7 @@ export default function ContainersPage() {
               <tbody>
                 {ephemeralRuns.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="px-4 py-12 text-center text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <td colSpan={7} className="px-4 py-12 text-center font-mono text-xs" style={{ color: 'var(--muted)' }}>
                       Nenhuma execução efêmera registrada ainda.
                     </td>
                   </tr>
@@ -1100,35 +1073,35 @@ export default function ContainersPage() {
                             : 'primary';
                     return (
                       <tr key={r.id} className="table-row">
-                        <td className="px-4 py-3">
-                          <p className="font-mono text-xs font-semibold" style={{ color: 'var(--text)' }}>
+                        <td className="px-4 py-2.5">
+                          <p className="font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
                             {r.name}
                           </p>
                           {r.container_docker_id && (
-                            <p className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                            <p className="font-mono text-[11px]" style={{ color: 'var(--muted)' }}>
                               {r.container_docker_id.slice(0, 12)}
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
+                        <td className="px-4 py-2.5 font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
                           {r.image_tag}
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs" style={{ color: 'var(--primary)' }}>
+                        <td className="px-4 py-2.5 font-mono text-xs" style={{ color: 'var(--cyan)' }}>
                           {r.execution_id ? `#${r.execution_id.slice(0, 8)}` : '—'}
                         </td>
-                        <td className="px-4 py-3">
+                        <td className="px-4 py-2.5">
                           <span className="status-pill font-mono" data-tone={tone}>
                             {r.status === 'destroyed' && <CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
                             <span>{r.status}</span>
                           </span>
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                        <td className="px-4 py-2.5 font-mono text-xs tabular-nums" style={{ color: 'var(--muted-2)' }}>
                           {formatDate(r.started_at)}
                         </td>
-                        <td className="px-4 py-3 font-mono text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                        <td className="px-4 py-2.5 font-mono text-xs tabular-nums" style={{ color: 'var(--muted-2)' }}>
                           {formatDate(r.destroyed_at)}
                         </td>
-                        <td className="px-4 py-3 text-xs" style={{ color: 'var(--text-muted)' }}>
+                        <td className="px-4 py-2.5 font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
                           {r.destroy_reason || '—'}
                         </td>
                       </tr>

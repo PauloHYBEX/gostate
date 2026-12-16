@@ -392,9 +392,24 @@ export function initSocket(server: HttpServer): SocketServer {
       const allowed = (id:string, write=false) => { const current = getDb().prepare('SELECT id,role FROM users WHERE id=? AND active=1').get(user.id) as any; return !!current && canAccessProject(current, executionProject(id), write); };
       console.log(`[Socket] Cliente conectado: ${user?.email}`);
 
-      socket.on('exec:watch', (execId: string) => {
-        if (!allowed(execId)) return;
+      const MAX_WATCHED_EXECS = 4;
+      const watchedExecs: string[] = [];
+
+      socket.on('exec:watch', (payload: string | { execId?: string; includeScript?: boolean }) => {
+        const execId = typeof payload === 'string' ? payload : payload?.execId;
+        const includeScript = typeof payload === 'string' ? true : payload?.includeScript !== false;
+        if (typeof execId !== 'string' || !execId || !allowed(execId)) return;
+
+        if (!watchedExecs.includes(execId)) {
+          while (watchedExecs.length >= MAX_WATCHED_EXECS) {
+            const evicted = watchedExecs.shift();
+            if (evicted) socket.leave(`exec:${evicted}`);
+          }
+          watchedExecs.push(execId);
+        }
         socket.join(`exec:${execId}`);
+
+        if (!includeScript) return;
         // Send current script content back to the watcher
         const db2 = getDb();
         const execution = db2.prepare('SELECT script_id, test_case_id FROM executions WHERE id = ?').get(execId) as any;
@@ -405,6 +420,14 @@ export function initSocket(server: HttpServer): SocketServer {
           const tc = db2.prepare('SELECT steps, title FROM test_cases WHERE id = ?').get(execution.test_case_id) as any;
           if (tc) socket.emit('exec:script', { execId, content: tc.steps || '[]', filename: tc.title || '', type: 'test_case' });
         }
+      });
+
+      socket.on('exec:unwatch', (payload: string | { execId?: string }) => {
+        const execId = typeof payload === 'string' ? payload : payload?.execId;
+        if (typeof execId !== 'string' || !execId) return;
+        const idx = watchedExecs.indexOf(execId);
+        if (idx >= 0) watchedExecs.splice(idx, 1);
+        socket.leave(`exec:${execId}`);
       });
 
       // Relay code patch from frontend to the agent
@@ -440,6 +463,7 @@ export function initSocket(server: HttpServer): SocketServer {
       });
 
       socket.on('disconnect', () => {
+        watchedExecs.length = 0;
         console.log(`[Socket] Cliente desconectado: ${user?.email}`);
       });
     }

@@ -1,6 +1,6 @@
-# Manual Completo de Arquitetura, Operação e Usabilidade — goState Platform (Wave 3)
+# Manual Completo de Arquitetura, Operação e Usabilidade — goState Platform (Wave 4 · Overclock ADE)
 
-**Versão Documentada:** Wave 3 (Autoria Guiada, Inspetor DOM Chromium, IA Configurável, Canvas Orange-style, Containers Efêmeros c/ Vídeo .webm, Hub Essence e Admin)  
+**Versão Documentada:** Wave 4 · Overclock ADE Cockpit (Topologias T0–T5, Obsidian #000000 & Swiss Light #fafafa, Workspace Tabs Alt+1..8, Rail Zen Ctrl+B, Multi-Watch 2×2, Torre Admin :4001, Containers Efêmeros c/ Vídeo .webm e Hub Essence)  
 **Data de Validação E2E:** 2026-12-16  
 **Ambiente Validado:** Kiri Compose (`:5173` Portal · `:4001` Admin · `:4000` API + Socket.IO)  
 
@@ -21,23 +21,23 @@
 ## Sumário dos 18 Capítulos
 
 - **Capítulo 01 — [Visão Geral, Arquitetura Modular e Perfis de Uso](#cap-01)** (`Stack Kiri Compose (:5173 · :4001 · :4000 · Agent)`)
-- **Capítulo 02 — [Acesso Seguro, Barra Pulse em Tempo Real e Busca Global (Ctrl+K)](#cap-02)** (`/login · Barra Global · Paleta Ctrl+K`)
+- **Capítulo 02 — [Acesso Seguro (T0), Workspace Tabs (Alt+1..8), Rail Zen (Ctrl+B) e Busca (Ctrl+K)](#cap-02)** (`/login · Barra 2-Strips OS · Workspace Tabs · Paleta Ctrl+K`)
 - **Capítulo 03 — [Dashboard Dinâmico e Gestão de Projetos](#cap-03)** (`/dashboard · /projects · /projects/:projectId`)
 - **Capítulo 04 — [Catálogo de Casos, Coleções (Suítes) e Planos de Teste](#cap-04)** (`/app/test-cases · /app/test-collections · /app/test-plans`)
 - **Capítulo 05 — [Modo Guiado: Criando Testes Automatizados em Português Natural](#cap-05)** (`/suites/:suiteId/testcases/:tcId/editor (Aba Modo Guiado)`)
 - **Capítulo 06 — [Rotinas Essence QA em 1 Clique: Criação Baseada em Fluxos Mapeados](#cap-06)** (`/app/test-cases · /editor (Sub-aba Rotinas Essence QA)`)
 - **Capítulo 07 — [Inspetor de Seletores Reais ao Vivo e Validador com IA Configurável](#cap-07)** (`/editor (Inspetor de Seletores + Gaveta Qualidade & IA)`)
-- **Capítulo 08 — [Fluxo Visual Espacial (Orange Data Mining) e Modo Passos & Código](#cap-08)** (`/editor (Fluxo Visual · Passos & Código) · /scripts`)
-- **Capítulo 09 — [Execuções ao Vivo, Lotes Paralelos e Parecer de Homologação Humana](#cap-09)** (`/executions · /executions/:execId`)
+- **Capítulo 08 — [Estúdio ADE (T2): Fluxo Visual Opaco (Orange-style), Passos & Código e IDE /scripts](#cap-08)** (`/editor (Fluxo Visual · Passos & Código) · /scripts`)
+- **Capítulo 09 — [Execuções ao Vivo, Multi-Watch 2×2, Lotes Paralelos e Homologação Humana](#cap-09)** (`/executions (Lista Hairline ⇄ Multi-Watch 2×2) · /executions/:execId`)
 - **Capítulo 10 — [Ambientes Efêmeros Autodestrutivos (Kiri/Docker), Stream Ao Vivo e Vídeo .webm](#cap-10)** (`/executions/:execId · /app/containers`)
 - **Capítulo 11 — [Re-execução Fiel e Alteração de Base da Automação em Tempo Real](#cap-11)** (`/executions/:execId (Modal Alterar Base & Re-executar · Aba Código & Base)`)
 - **Capítulo 12 — [Hub QA Essence (qa-playwright) e Central Unificada de Evidências](#cap-12)** (`/app/qa-hub · /app/evidence`)
 - **Capítulo 13 — [Agendamentos, Ambientes, Integrações Webhook e Relatórios Executivos](#cap-13)** (`/scheduler · /app/environments · /integrations · /reports · /agents`)
 - **Capítulo 14 — [Pipelines de Integração CI/CD, JUnit XML e Badges Dinâmicos SVG](#cap-14)** (`/app/cicd`)
 - **Capítulo 15 — [Equipe do Projeto, Perfil, Tokens Pessoais e Trilha de Auditoria](#cap-15)** (`/app/team · /account · /app/audit`)
-- **Capítulo 16 — [Console Administrativo Completo: Frota, Containers Kiri, Load Balancing e IA Configurável](#cap-16)** (`http://localhost:4001 (/dashboard · /agents · /users · /containers · /artifacts · /logs · /api-tokens)`)
-- **Capítulo 17 — [Responsividade (Desktop 1920px, Laptop 1366px e Mobile 360px), WCAG AA e Hardening](#cap-17)** (`Portal (:5173) & Admin (:4001) em 3 Viewports`)
-- **Capítulo 18 — [Benchmarks Reais de Stress/Carga (Wave 3), Referência de Endpoints e Troubleshooting](#cap-18)** (`scripts/stress-load-suite.mjs · /api/*`)
+- **Capítulo 16 — [Torre Admin (GOSTATE // TORRE _): Topbar Horizontal, Matrix Meters e IA Configurável](#cap-16)** (`http://localhost:4001 (/dashboard · /agents · /users · /containers · /artifacts · /logs · /api-tokens)`)
+- **Capítulo 17 — [Responsividade (5 Viewports: 1920px a 360px), WCAG AA e Hardening](#cap-17)** (`Portal (:5173) & Torre Admin (:4001) em 5 Viewports · Dark & Light`)
+- **Capítulo 18 — [Benchmarks de Stress/Carga, Validação Wave 4, Endpoints e Troubleshooting](#cap-18)** (`scripts/stress-load-suite.mjs · /api/* · Socket.IO exec:watch/unwatch`)
 
 ---
 
@@ -45,7 +45,7 @@
 
 - **Acervo Essence QA Sincronizado:** `68 specs` ativas, `70 rodadas`, `504 evidências`, `7 sprints`, `21 docs`, `13 componentes`
 - **Carga & Stress (0% 5xx):** Autoria/IA `36/36` (58.75 req/s) · Leitura `120/120` (234.6 req/s) · Lote Playwright `8/8` · Efêmeros c/ Vídeo `2/2` (`0` órfãos)
-- **Qualidade UI & Suítes:** `26/26` testes automatizados (`19` backend + `7` agent), `0` erros de console, `0` overflows horizontais em `1920x1080`, `1366x768` e `360x800`
+- **Qualidade UI & Suítes:** `27/27` testes automatizados (`20` backend + `7` agent), `0` erros de console, `0` overflows horizontais em `1920x1080`, `1366x768`, `1024x768`, `768x1024` e `360x800`
 
 ---
 
@@ -57,15 +57,15 @@
 
 O goState foi projetado como uma plataforma única de engenharia de qualidade que atende simultaneamente quem nunca programou um teste automatizado e equipes avançadas de SDET e DevOps. Em vez de fragmentar evidências em pastas locais, pipelines externos e planilhas manuais, o sistema unifica autoria guiada, execução paralela, streaming ao vivo de containers efêmeros e governança administrativa em uma única topologia orientada a eventos.
 
-A camada visual segue o sistema de design Cobalt (modos Escuro e Claro com contraste WCAG AA), sem uso de tons roxos/violetas, priorizando hierarquia tipográfica clara (Plus Jakarta Sans para leitura e JetBrains Mono para métricas tabulares e seletores) e zero emojis decorativos no lugar de ícones vetoriais profissionais.
+A camada visual segue o sistema de design Overclock ADE Cockpit: modos Obsidian Dark (#000000 / #050505) e Swiss Technical Light (#fafafa) com contraste WCAG AA, acentos Signal Crimson (#ef4444 / #dc2626 / #b91c1c), zero classes roxo/violeta/índigo, tipografia técnica Geist + Geist Mono e 6 topologias dedicadas (T0 Hero Auth, T1 Cockpit OS, T2 Estúdio ADE, T3 Broadcast CRT + Multi-Watch 2×2, T4 Mosaic/Ledger e T5 Torre Admin :4001).
 
 ### Mapa dos 4 Serviços Orquestrados
 
 | Serviço | Porta / Canal | Stack Tecnológica | Responsabilidade Operacional |
 | --- | --- | --- | --- |
 | Backend API & Gateway | :4000 (HTTP + WS) | Node.js 22, Express, TypeScript, SQLite (WAL + mmap), Socket.IO | Persistência relacional v26, compilador determinístico, balanceamento de carga, Engine API Kiri/Docker via /var/run/docker.sock, Hub Essence e motor de autoria/IA. |
-| Portal Principal | :5173 (Nginx SPA) | React 18, Vite, TanStack Query, Tailwind CSS, Recharts, React Flow | Workspace diário de QA: Dashboard real-time, Construtor Guiado, Rotinas Essence 1-clique, Inspetor DOM, Canvas Visual, Execução Efêmera c/ .webm e CI/CD. |
-| Console Administrativo | :4001 (Nginx SPA) | React 18, Vite, TanStack Query, Nginx Hardened | Separação administrativa para gestão de usuários, frota de agentes, builder seguro de imagens Kiri/Docker, rate limits, load balancing e provedor de IA. |
+| Portal Principal | :5173 (Nginx SPA) | React 18, Vite, TanStack Query, Tailwind CSS, Recharts, React Flow | Cockpit ADE (T0–T4): Workspace Tabs (Alt+1..8), Rail Zen (Ctrl+B), Construtor Guiado, Canvas Opaco --deep, Multi-Watch 2×2, Broadcast CRT .webm e Hub Essence. |
+| Console Administrativo (Torre) | :4001 (Nginx SPA) | React 18, Vite, TanStack Query, Nginx Hardened | Topologia T5 (GOSTATE // TORRE _) com barra superior horizontal >=1024px, matrix meters (.oc-meter), gestão de usuários, frota, builder Kiri/Docker, rate limits e IA. |
 | Agente Executor Playwright | Socket.IO + HTTP | Node.js, Playwright Chromium, Semáforo Concorrente | Execução multi-slot (AGENT_MAX_CONCURRENT) ou efêmera one-shot (AGENT_EPHEMERAL_ONCE), inspetor DOM remoto, stream JPEG 350ms e upload de vídeo .webm. |
 
 > **Por que existem dois portais separados (:5173 e :4001)?:** O Portal Principal (:5173) foca produtividade em QA e entrega contínua sem distrações de infraestrutura. Já o Console Administrativo (:4001) isola operações sensíveis (reinício de containers, criação de imagens base, chaves de API de IA e bloqueio de usuários) em uma interface dedicada acessível a administradores.
@@ -75,33 +75,36 @@ A camada visual segue o sistema de design Cobalt (modos Escuro e Claro com contr
 ---
 
 <a id="cap-02"></a>
-## Capítulo 02 — Acesso Seguro, Barra Pulse em Tempo Real e Busca Global (Ctrl+K)
+## Capítulo 02 — Acesso Seguro (T0), Workspace Tabs (Alt+1..8), Rail Zen (Ctrl+B) e Busca (Ctrl+K)
 
-> **Rota / Serviço:** `/login · Barra Global · Paleta Ctrl+K` · **Público:** Usuário Leigo, QA Funcional, SDET e Administrador  
-> **Objetivo:** Autenticar-se com segurança, compreender os indicadores permanentes do cabeçalho e saltar para qualquer recurso do sistema em menos de 2 segundos.
+> **Rota / Serviço:** `/login · Barra 2-Strips OS · Workspace Tabs · Paleta Ctrl+K` · **Público:** Usuário Leigo, QA Funcional, SDET e Administrador  
+> **Objetivo:** Autenticar-se no palco T0 com Starfield, navegar por abas persistidas (Alt+1..8), recolher o rail até o Modo Zen (Ctrl+B) e localizar qualquer recurso com Ctrl+K.
 
-Logo ao acessar o Portal goState na porta 5173, o usuário encontra uma tela de autenticação limpa com validação imediata de credenciais via JWT (JSON Web Token) e proteção contra força bruta na API (limite estrito de tentativas por janela de tempo). Uma vez autenticado, todo o workspace carrega apenas os dados da rota visível, evitando consultas pesadas ao banco SQLite durante a navegação.
+Ao acessar o Portal goState na porta 5173, a tela T0 exibe um palco dividido com Starfield animado (pausado automaticamente fora de foco ou em prefers-reduced-motion), rotador de métricas em âmbar, pílula ao vivo de /api/health e cartão terminal de autenticação com proteção estrita contra força bruta via JWT.
 
-Independentemente da tela em que você esteja, a barra superior fixa funciona como um painel de controle rápido: mostra o projeto atualmente selecionado, quantas execuções estão rodando ao vivo naquele instante, a ocupação de slots paralelos da frota de agentes, o botão de busca global (Ctrl+K / Cmd+K), o seletor instantâneo de tema Claro/Escuro e o atalho direto para o Console Administrativo (visível para perfis admin).
+Uma vez autenticado, a barra superior em 2 faixas (34px de Workspace Tabs + 40px de barra operacional) oferece até 8 abas fecháveis persistidas por usuário (Alt+1..8, mantendo /dashboard fixo e proteção contra perda de alterações via window.__gostateEditorDirty), além do seletor de projeto (?projectId=), contadores /api/pulse (AO VIVO e SLOTS), paleta Ctrl+K em <dialog> nativo, alternância de tema Obsidian/Swiss, atalho direto para a Torre Admin (:4001) e controle do Rail Lateral via Ctrl+B (188px → 52px → 0px Modo Zen mantendo Projeto e Sair sempre visíveis).
 
-### Rotina Passo a Passo: Login e Navegação Instantânea
+### Rotina Passo a Passo: Login, Workspace Tabs e Rail Zen
 
 | Passo | Onde Clicar / Atalho | Ação do Usuário | Resultado Esperado na Tela |
 | --- | --- | --- | --- |
-| 1 | Página /login | Informe e-mail (ex.: admin@gostate.dev) e senha no formulário. | Campos validados e envio protegido sem expor credenciais na URL. |
-| 2 | Botão Entrar | Clique no botão primário azul Cobalt ou pressione Enter. | Redirecionamento automático para /dashboard com sessão persistida. |
-| 3 | Barra Superior (Esquerda) | Use o seletor de Projeto para filtrar para "Essence QA" ou "Todos os projetos". | Listagens e atalhos contextuais se ajustam ao projeto ativo. |
-| 4 | Barra Superior (Centro-Dir.) | Observe os indicadores "X ao vivo" e "Y/Z slots" alimentados por /api/pulse. | Visibilidade contínua da capacidade livre antes de disparar lotes. |
-| 5 | Teclas Ctrl+K (ou botão Buscar...) | Digite qualquer termo (ex.: "2127", "pedidos" ou "containers"). | A Paleta de Comandos consulta GET /api/search e lista atalhos navegáveis por teclado. |
-| 6 | Ícone Sol/Lua na Barra Superior | Clique para alternar entre Tema Escuro (padrão operacional) e Tema Claro. | Toda a interface adapta tokens Cobalt instantaneamente preservando contraste WCAG AA. |
+| 1 | Página /login (T0) | Informe e-mail (ex.: admin@gostate.dev) e senha no cartão terminal. | Campos validados e envio protegido sem expor credenciais na URL. |
+| 2 | Botão Entrar | Clique no botão primário Signal Crimson (#dc2626) ou pressione Enter. | Redirecionamento automático para /dashboard com sessão persistida. |
+| 3 | Faixa Superior (Workspace Tabs) · Alt+1..8 | Navegue entre rotas e alterne abas pelo teclado (Alt+1..8) ou feche abas secundárias. | Abas mantêm contexto rápido entre Dashboard, QA Hub, Execuções e Estúdio ADE. |
+| 4 | Atalho Ctrl+B (Rail Lateral) | Pressione Ctrl+B para ciclar entre expandido (188px), compacto (52px) e Zen (0px). | Área útil maximizada preservando Seletor de Projeto e botão Sair na barra superior. |
+| 5 | Teclas Ctrl+K (ou botão Buscar...) | Digite qualquer termo (ex.: "2127", "pedidos" ou "containers"). | A Paleta <TechnicalDialog> consulta GET /api/search com navegação por teclado. |
+| 6 | Ícone Sol/Lua na Barra Superior | Clique para alternar entre Obsidian Dark (#000000) e Swiss Technical Light (#fafafa). | Toda a interface adapta tokens Overclock ADE preservando contraste WCAG AA. |
 
 > **Dica para usuários iniciantes com a Paleta Ctrl+K:** Não é necessário decorar em qual menu fica cada funcionalidade. Pressione Ctrl+K (ou Cmd+K no Mac), digite "IA", "Efêmero", "Pipelines" ou o código de um chamado/pedido (como "2127") e pressione Enter para navegar diretamente.
 
-![Figura 2.1 — Tela inicial de autenticação (/login) com proteção contra brute-force e identidade Cobalt.](assets/png/01-login-portal.png)
-*Figura 2.1 — Tela inicial de autenticação (/login) com proteção contra brute-force e identidade Cobalt.*
+![Figura 2.1 — Palco de autenticação T0 (/login) com Starfield animado, status da API e identidade Overclock ADE.](assets/png/01-login-portal.png)
+*Figura 2.1 — Palco de autenticação T0 (/login) com Starfield animado, status da API e identidade Overclock ADE.*
 
-![Figura 2.2 — Paleta de Comandos (Ctrl+K) filtrando specs do acervo Essence QA e rotas em tempo real via GET /api/search.](assets/png/04-command-palette-ctrlk.png)
-*Figura 2.2 — Paleta de Comandos (Ctrl+K) filtrando specs do acervo Essence QA e rotas em tempo real via GET /api/search.*
+![Figura 2.2a — Paleta Ctrl+K em <TechnicalDialog> filtrando specs via GET /api/search.](assets/png/04-command-palette-ctrlk.png)
+*Figura 2.2a — Paleta Ctrl+K em <TechnicalDialog> filtrando specs via GET /api/search.*
+
+![Figura 2.2b — Workspace Tabs (Alt+1..8) com Rail compacto/Zen via Ctrl+B.](assets/png/04b-workspace-tabs-rail-zen.png)
+*Figura 2.2b — Workspace Tabs (Alt+1..8) com Rail compacto/Zen via Ctrl+B.*
 
 ---
 
@@ -120,17 +123,17 @@ Para equipes que estão começando um novo produto, uma faixa de "Início Rápid
 | Passo | Onde Clicar / Atalho | Ação do Usuário | Resultado Esperado na Tela |
 | --- | --- | --- | --- |
 | 1 | Menu Lateral → Dashboard | Analise o cartão "Taxa de Aprovação" e o gráfico de barras de 7 dias. | Identificação imediata de quedas de qualidade ou picos de latência. |
-| 2 | Botão Tema Claro / Escuro | Alterne entre Dark Mode e Light Mode conforme preferência. | Ambos os modos mantêm contraste WCAG AA e hierarquia Cobalt limpa. |
+| 2 | Botão Tema Claro / Escuro | Alterne entre Obsidian Dark (#000000) e Swiss Technical Light (#fafafa). | Ambos os modos mantêm contraste WCAG AA, faixas hairline 1px (.oc-ribbon) e tipografia Geist Mono. |
 | 3 | Menu Lateral → Projetos | Clique em "+ Novo Projeto" e informe nome (ex.: "Portal Cliente") e descrição. | Projeto criado via POST /api/projects e disponível no seletor global. |
 | 4 | Cartão do Projeto → Abrir | Acesse /projects/:projectId para visualizar métricas, suítes e execuções recentes. | Visão consolidada do projeto com acesso direto às suas coleções e planos. |
 
 > **Isolamento de consultas por projeto:** Quando você está fora do Dashboard, os gráficos pesados de 7 dias não ficam sendo recarregados em segundo plano, reduzindo drasticamente leituras desnecessárias no banco SQLite.
 
-![Figura 3.1a — Dashboard Operacional no Tema Escuro (Cobalt Dark).](assets/png/02-dashboard-dark.png)
-*Figura 3.1a — Dashboard Operacional no Tema Escuro (Cobalt Dark).*
+![Figura 3.1a — Dashboard Operacional (T1) em Obsidian Dark (#000000).](assets/png/02-dashboard-dark.png)
+*Figura 3.1a — Dashboard Operacional (T1) em Obsidian Dark (#000000).*
 
-![Figura 3.1b — Dashboard Operacional no Tema Claro (Cobalt Light).](assets/png/03-dashboard-light.png)
-*Figura 3.1b — Dashboard Operacional no Tema Claro (Cobalt Light).*
+![Figura 3.1b — Dashboard Operacional (T1) em Swiss Technical Light (#fafafa).](assets/png/03-dashboard-light.png)
+*Figura 3.1b — Dashboard Operacional (T1) em Swiss Technical Light (#fafafa).*
 
 ![Figura 3.2a — Catálogo de Projetos (/projects) com visão resumida de suítes e saúde.](assets/png/05-projects-list.png)
 *Figura 3.2a — Catálogo de Projetos (/projects) com visão resumida de suítes e saúde.*
@@ -205,7 +208,7 @@ A cada campo preenchido (URL da página, texto que deve estar visível, rótulo 
 > **Rota / Serviço:** `/app/test-cases · /editor (Sub-aba Rotinas Essence QA)` · **Público:** Analista de QA, Usuário Leigo e Equipe Essence  
 > **Objetivo:** Gerar instantaneamente novos casos de teste completos (passos Playwright, especificação Gherkin e automation_base) a partir das rotinas já mapeadas do ecossistema Essence.
 
-Equipes de QA perdem horas recriando fluxos recorrentes (login, criação de pedidos, totalizadores do dashboard, encaminhamento de entrega, chamados financeiros e checagem responsiva). Para resolver isso, a Wave 3 integrou um catálogo vivo de Rotinas Essence QA acessado via GET /api/qa-authoring/essence-routines e materializado via POST /api/qa-authoring/from-essence-routine.
+Equipes de QA perdem horas recriando fluxos recorrentes (login, criação de pedidos, totalizadores do dashboard, encaminhamento de entrega, chamados financeiros e checagem responsiva). Para resolver isso, o goState integra um catálogo vivo de Rotinas Essence QA acessado via GET /api/qa-authoring/essence-routines e materializado via POST /api/qa-authoring/from-essence-routine.
 
 Cada rotina já traz a contagem de specs correlatas sincronizadas no QA Hub, tags de negócio, pontos de verificação (checkpoints), critérios Gherkin em português, sequência completa de passos e uma automation_base editável pronta para rodar contra a aplicação ou fixture.
 
@@ -270,14 +273,14 @@ Em seguida, a gaveta "Qualidade & IA" analisa todo o caso (POST /api/qa-authorin
 ---
 
 <a id="cap-08"></a>
-## Capítulo 08 — Fluxo Visual Espacial (Orange Data Mining) e Modo Passos & Código
+## Capítulo 08 — Estúdio ADE (T2): Fluxo Visual Opaco (Orange-style), Passos & Código e IDE /scripts
 
 > **Rota / Serviço:** `/editor (Fluxo Visual · Passos & Código) · /scripts` · **Público:** Analista de QA e Engenheiro SDET  
-> **Objetivo:** Visualizar a topologia de passos em nós conectados com alertas inline (inspirado no Orange Data Mining) e alternar livremente para edição estruturada e scripts.
+> **Objetivo:** Desenhar topologias em nós ReactFlow opacos (--deep), aproveitar auto-compactação do rail (<1536px) e operar a IDE de 3 colunas em /scripts.
 
-Inspirado na clareza espacial do Orange Data Mining, o modo "Fluxo Visual" substitui listas extensas por um grafo interativo de nós conectados da esquerda para a direita. À esquerda, uma paleta compacta categorizada (Navegação, Interação, Validação, API & Dados, Controle de Fluxo) permite arrastar ou adicionar novos blocos; cada nó no canvas exibe badges inline indicando prontidão ou alertas (como seletor ausente ou frágil); e à direita um inspetor acoplado sincroniza imediatamente os parâmetros do nó selecionado.
+Na topologia T2 (Estúdio ADE), o editor recolhe automaticamente o rail lateral para 52px em notebooks (< 1536px) maximizando o espaço de trabalho com painéis numerados ([01] Widgets | [02] Canvas | [03] Inspetor). Os nós ReactFlow utilizam fundo opaco --deep (#050505 no escuro / #f4f4f5 no claro) sobre grade hairline var(--hair), badges inline de validação e zero sobreposição visual.
 
-Já o modo "Passos & Código" e a biblioteca global "/scripts" atendem o engenheiro SDET que deseja editar sequências ordenadas, revisar Gherkin, inspecionar o código Playwright compilado ou gerenciar scripts reutilizáveis com versionamento claro.
+Já o modo "Passos & Código" e a biblioteca "/scripts" — agora estruturada como IDE 3 colunas ([01] Explorador | [02] Editor Mono | [03] Recorder & Diagnóstico) com modais nativos <TechnicalDialog> — atendem o SDET que deseja revisar Gherkin, código Playwright ou gravar scripts reutilizáveis.
 
 ### Rotina Passo a Passo: Edição no Canvas Visual e Modo Passos & Código
 
@@ -303,28 +306,32 @@ Já o modo "Passos & Código" e a biblioteca global "/scripts" atendem o engenhe
 ---
 
 <a id="cap-09"></a>
-## Capítulo 09 — Execuções ao Vivo, Lotes Paralelos e Parecer de Homologação Humana
+## Capítulo 09 — Execuções ao Vivo, Multi-Watch 2×2, Lotes Paralelos e Homologação Humana
 
-> **Rota / Serviço:** `/executions · /executions/:execId` · **Público:** QA Funcional, SDET e Homologador  
-> **Objetivo:** Disparar lotes paralelos (1x–10x), filtrar execuções com economia de consulta, analisar métricas de API em ms e registrar aprovação humana formal.
+> **Rota / Serviço:** `/executions (Lista Hairline ⇄ Multi-Watch 2×2) · /executions/:execId` · **Público:** QA Funcional, SDET e Homologador  
+> **Objetivo:** Monitorar até 4 streams simultâneos no Multi-Watch 2×2, disparar lotes paralelos (1x–10x), inspecionar o palco CRT #050505 e registrar parecer humano.
 
-A central de Execuções & Lotes Paralelos (/executions) consolida execuções individuais, lotes acionados por planos de teste e execuções efêmeras. Com um clique em "Execução em Lote (Paralela)", o usuário escolhe múltiplos casos ou suítes e define o nível de paralelismo (1x até 10x), distribuído dinamicamente pelo balanceador do backend entre os agentes disponíveis.
+A central de Execuções (/executions) introduz na Wave 4 o alternador "Lista Hairline ⇄ Multi-Watch 2×2". Ao ativar o Multi-Watch 2×2, até 4 execuções ativas ou fixadas (via botão Pin independente da comparação) transmitem quadros simultaneamente em uma grade 2×2, utilizando exec:watch ({ includeScript: false }), limite FIFO de 4 salas no gateway Socket.IO, limpeza automática via exec:unwatch ao ocultar/sair da aba e coalescing via requestAnimationFrame.
 
-Ao abrir uma execução específica (/executions/:execId), a interface apresenta: taxa de sucesso por passo, duração total, cartão de Parecer de Homologação Humana (onde o QA ou homologador registra parecer Aprovado/Reprovado/Ressalva com justificativa técnica e comentários), abas dedicadas sob demanda para Timeline de Passos, Métricas de API (latência exata em ms e status HTTP), Console Logs (carregados somente quando a aba é clicada), Evidências e Código & Base.
+Ao abrir uma execução específica (/executions/:execId), a topologia T3 apresenta o palco Broadcast CRT opaco (#050505 em proporção 58fr / 42fr) com badge ● REC .WEBM, cartão de Parecer de Homologação Humana, comparação em <TechnicalDialog>, Timeline de Passos, Métricas de API (ms), Console Logs sob demanda e Código & Base.
 
-### Rotina Passo a Passo: Disparo Paralelo e Homologação Humana
+### Rotina Passo a Passo: Multi-Watch 2×2, Disparo Paralelo e Homologação
 
 | Passo | Onde Clicar / Atalho | Ação do Usuário | Resultado Esperado na Tela |
 | --- | --- | --- | --- |
-| 1 | Menu → Execuções | Use filtros de Status, Período ou o botão "Somente Efêmeras". | Lista paginada exibe apenas os registros visíveis mantendo resposta rápida. |
-| 2 | Botão "Execução em Lote (Paralela)" | Selecione os cenários, o navegador e o fator de concorrência (ex.: 3x). | Lote criado e acompanhado em barra de progresso ao vivo via WebSocket. |
-| 3 | Clique em uma Execução | Abra /executions/:execId e alterne entre Timeline, Métricas API e Evidências. | Logs pesados são carregados apenas quando você seleciona a aba Console Logs. |
-| 4 | Painel "Parecer de Homologação Humana" | Selecione a decisão (Aprovado / Ressalva / Reprovado), descreva observações e salve. | Auditoria humana fica registrada em definitivo junto às evidências automáticas. |
+| 1 | Menu → Execuções | Use filtros de Status, "Somente Efêmeras" ou o alternador Multi-Watch 2×2. | Grade 2×2 abre até 4 canais ao vivo com cap FIFO de 4 salas no Socket.IO. |
+| 2 | Botão Pin na Lista → Multi-Watch 2×2 | Fixe execuções específicas sem afetar os itens selecionados para comparação. | Canais [01]..[04] renderizam streams ou status em tempo real com rAF coalescing. |
+| 3 | Botão "Execução em Lote (Paralela)" | Selecione os cenários, o navegador e o fator de concorrência (1x–10x). | Lote criado e acompanhado em barra de progresso ao vivo via WebSocket. |
+| 4 | Clique em uma Execução (/executions/:id) | Alterne entre Stream Ao Vivo, Vídeo Gravado (.webm), Timeline e Métricas API. | Palco CRT #050505 reproduz .webm e carrega Console Logs apenas sob demanda. |
+| 5 | Painel "Parecer de Homologação Humana" | Selecione Aprovado / Ressalva / Reprovado, registre justificativa e salve. | Auditoria humana fica gravada em definitivo junto às evidências automáticas. |
 
 > **Medição obrigatória de APIs alteradas (ms):** Na aba "Métricas API", toda requisição capturada durante o teste exibe método, endpoint, status HTTP e duração exata em milissegundos, permitindo comprovar SLAs de endpoints modificados.
 
-![Figura 9.1 — Central de Execuções & Lotes Paralelos (/executions) com resumo da página, filtros e fila ao vivo.](assets/png/17-executions-parallel-hub.png)
-*Figura 9.1 — Central de Execuções & Lotes Paralelos (/executions) com resumo da página, filtros e fila ao vivo.*
+![Figura 9.1a — Central de Execuções (/executions) no modo Lista Hairline.](assets/png/17-executions-parallel-hub.png)
+*Figura 9.1a — Central de Execuções (/executions) no modo Lista Hairline.*
+
+![Figura 9.1b — Grade Multi-Watch 2×2 para até 4 streams simultâneos (cap FIFO=4).](assets/png/17b-executions-multiwatch-2x2.png)
+*Figura 9.1b — Grade Multi-Watch 2×2 para até 4 streams simultâneos (cap FIFO=4).*
 
 ---
 
@@ -539,18 +546,18 @@ Dentro do Portal Principal, a governança operacional é dividida por escopo: em
 ---
 
 <a id="cap-16"></a>
-## Capítulo 16 — Console Administrativo Completo: Frota, Containers Kiri, Load Balancing e IA Configurável
+## Capítulo 16 — Torre Admin (GOSTATE // TORRE _): Topbar Horizontal, Matrix Meters e IA Configurável
 
 > **Rota / Serviço:** `http://localhost:4001 (/dashboard · /agents · /users · /containers · /artifacts · /logs · /api-tokens)` · **Público:** Administrador, SRE e DevOps  
-> **Objetivo:** Operar todo o ciclo de vida de infraestrutura Kiri/Docker, balanceamento entre agentes, limites de tráfego, provedores de IA e governança global pelo painel separado :4001.
+> **Objetivo:** Operar frota, containers Kiri/Docker, usuários, load balancing, rate limits e provedores de IA na topologia T5 com barra horizontal e matrix meters.
 
-O Console Administrativo (porta 4001) foi totalmente reformulado com a mesma identidade visual Cobalt, zero poluição por polling ocioso e foco absoluto em controle operacional:
+O Console Administrativo na porta 4001 adotou na Wave 4 a topologia T5 (GOSTATE // TORRE _), com identidade Overclock ADE idêntica em SHA-256 ao Portal (:5173), barra superior horizontal dedicada em telas >= 1024px (substituindo a antiga barra lateral em desktop e liberando largura total para tabelas e métricas), indicador WS ON/OFF, alternador de tema, atalho "Portal :5173" e gaveta <TechnicalDialog> abaixo de 1024px:
 
-• Dashboard Admin (/dashboard): exibe ocupação real da frota, fila paralela, saúde do banco SQLite (modo WAL), taxa de acertos do cache de consultas (Cache Hit-Rate formatado em %), telemetria dos limitadores de taxa (Rate Limits) e resumo da configuração de IA.
-• Agentes & Frota (/agents) e Usuários (/users): monitoram telemetria de CPU/RAM e slots dos agentes em tempo real via WebSocket e administram contas e permissões globais.
-• Containers, Imagens & Efêmeros (/containers): conectam-se diretamente ao Engine via /var/run/docker.sock para criar, iniciar, parar, reiniciar ou remover containers gerenciados, construir imagens customizadas com allowlist de imagens base seguras (protegidas contra injeção de shell), configurar templates efêmeros e auditar o histórico de containers autodestruídos.
-• Operações, Balanceamento & IA Configurável (/artifacts): permitem alternar entre weighted_least_loaded, round_robin e resource_aware (com circuit breaker) e configurar o motor de Validação com IA (local-heuristic, OpenAI, Gemini, Anthropic ou Ollama local) com mascaramento seguro de chave e botão "Testar Conexão" medindo latência real em ms.
-• Auditoria Global (/logs) e API Tokens (/api-tokens): complementam a governança com trilha sistêmica completa e revogação centralizada de tokens.
+• Dashboard Torre (/dashboard): exibe 4 KPIs em faixa hairline (.oc-ribbon) com matrix meters (.oc-meter de 10 segmentos), saúde do Runtime Kiri/Docker, Cache Hit-Rate (%), limitadores de taxa, QA Hub Sync e parâmetros globais.
+• Agentes (/agents) & Usuários (/users): telemetria em tempo real via WebSocket e criação rápida / reset de senha de contas via <TechnicalDialog> nativo.
+• Containers, Imagens & Efêmeros (/containers): conexão direta ao Engine via /var/run/docker.sock para gerenciar containers, construir imagens com allowlist segura, configurar templates efêmeros e auditar histórico autodestruído.
+• Operações & IA (/artifacts): alterna balanceamento (weighted_least_loaded, round_robin, resource_aware) e configura Validação por IA (local-heuristic, OpenAI, Gemini, Anthropic, Ollama) com botão "Testar Conexão".
+• Auditoria Global (/logs) e API Tokens (/api-tokens): inspeção detalhada em <TechnicalDialog>, exportação CSV e criação/revogação de chaves.
 
 ### Rotina Passo a Passo: Configurando IA e Gerenciando Containers no Admin (:4001)
 
@@ -600,12 +607,12 @@ O Console Administrativo (porta 4001) foi totalmente reformulado com a mesma ide
 ---
 
 <a id="cap-17"></a>
-## Capítulo 17 — Responsividade (Desktop 1920px, Laptop 1366px e Mobile 360px), WCAG AA e Hardening
+## Capítulo 17 — Responsividade (5 Viewports: 1920px a 360px), WCAG AA e Hardening
 
-> **Rota / Serviço:** `Portal (:5173) & Admin (:4001) em 3 Viewports` · **Público:** QA de Interface, Segurança e Usuários Móveis  
-> **Objetivo:** Comprovar ausência total de quebras visuais, sobreposições de rótulos ou overflow horizontal em celulares e desktops, aliada às proteções de segurança da aplicação.
+> **Rota / Serviço:** `Portal (:5173) & Torre Admin (:4001) em 5 Viewports · Dark & Light` · **Público:** QA de Interface, Segurança e Usuários Móveis  
+> **Objetivo:** Comprovar ausência total de quebras visuais ou overflow horizontal nos 5 viewports (1920×1080, 1366×768, 1024×768, 768×1024, 360×800) nos temas Obsidian Dark e Swiss Light.
 
-Em operações críticas, homologadores e engenheiros DevOps frequentemente conferem execuções reprovadas diretamente pelo celular ou por telas compactas de notebook. Por isso, todo o layout do Portal e do Console Admin foi auditado sistematicamente nas três resoluções de referência: Desktop Full HD (1920×1080), Notebook Padrão (1366×768) e Smartphone Compacto (360×800).
+Na Wave 4, toda a superfície do Portal (:5173) e da Torre Admin (:4001) foi auditada sistematicamente nos dois temas (Obsidian Dark #000000 e Swiss Technical Light #fafafa) em 5 resoluções de referência: Desktop Full HD (1920×1080), Notebook Padrão (1366×768), Tablet Paisagem / Topbar Torre (1024×768), Tablet Retrato (768×1024) e Smartphone Compacto (360×800).
 
 No aspecto de segurança, as respostas Nginx aplicam X-Content-Type-Options: nosniff, X-Frame-Options: SAMEORIGIN, Referrer-Policy: strict-origin-when-cross-origin e compressão gzip; o backend aplica rate limits granulares por camada (autenticação 10/15min, mutações pesadas 120/min, leituras 600/min), assinaturas HMAC/JWT para mídia de evidências e sanitização automática de variáveis sensíveis (JWT_SECRET, AGENT_TOKEN) antes de iniciar processos filhos do Playwright.
 
@@ -613,9 +620,9 @@ No aspecto de segurança, as respostas Nginx aplicam X-Content-Type-Options: nos
 
 | Critério Auditado | Escopo Coberto | Mecanismo Implementado | Status Verificado |
 | --- | --- | --- | --- |
-| Zero Overflow Horizontal | 1920x1080 · 1366x768 · 360x800 (Portal + Admin) | Menus off-canvas retráteis, tabelas com scroll controlado e grids adaptativos. | 0 overflows detectados |
-| Zero Erros em Runtime | Console do navegador + Exceções JS não tratadas | Limpeza de memória, cache TanStack Query e WebSocket único com cleanup. | 0 console errors · 0 pageerrors |
-| Paleta & Acessibilidade | Dark Mode + Light Mode em todas as telas | Paleta Cobalt AA, zero classes roxo/violeta/índigo e ícones lucide-react. | 100% conforme |
+| Zero Overflow Horizontal | 1920×1080 · 1366×768 · 1024×768 · 768×1024 · 360×800 (Dark + Light) | Rail Ctrl+B, Topbar T5 >=1024px, gavetas <TechnicalDialog> e overflow-x: clip. | 0 overflows detectados |
+| Zero Erros em Runtime | Console do navegador + Exceções JS não tratadas | Limpeza de memória, cache TanStack Query e Socket.IO com exec:unwatch. | 0 console errors · 0 pageerrors |
+| Paleta & Acessibilidade | Obsidian Dark (#000000) + Swiss Light (#fafafa) | Tokens Overclock ADE idênticos (SHA-256), WCAG AA, zero roxo/violeta/índigo. | 100% conforme |
 | Hardening de Mídia & API | Fixtures QA, Streams, Artefatos e Containers | Zero innerHTML dinâmico nas fixtures, URIs assinadas e no-new-privileges:true. | 100% conforme |
 
 > **Navegação mobile sem cortes:** Em telas de 360px, a barra lateral transforma-se em gaveta deslizante acessível pelo botão de menu no topo, mantendo acessíveis todas as rotinas do Portal e do Admin.
@@ -629,16 +636,16 @@ No aspecto de segurança, as respostas Nginx aplicam X-Content-Type-Options: nos
 ---
 
 <a id="cap-18"></a>
-## Capítulo 18 — Benchmarks Reais de Stress/Carga (Wave 3), Referência de Endpoints e Troubleshooting
+## Capítulo 18 — Benchmarks de Stress/Carga, Validação Wave 4, Endpoints e Troubleshooting
 
-> **Rota / Serviço:** `scripts/stress-load-suite.mjs · /api/*` · **Público:** Engenheiro SDET, DevOps, SRE e Arquitetura  
-> **Objetivo:** Apresentar os números reais obtidos sob carga em Kiri Compose, consolidar os contratos REST/Socket.IO e orientar diagnósticos rápidos.
+> **Rota / Serviço:** `scripts/stress-load-suite.mjs · /api/* · Socket.IO exec:watch/unwatch` · **Público:** Engenheiro SDET, DevOps, SRE e Arquitetura  
+> **Objetivo:** Apresentar os números reais obtidos sob carga em Kiri Compose, consolidar os contratos REST/Socket.IO (incluindo cap FIFO=4 do Multi-Watch) e orientar diagnósticos.
 
 Para comprovar que o goState opera com estabilidade sob pressão real, a suíte automatizada scripts/stress-load-suite.mjs executou rajadas simultâneas de autoria guiada, inspeção de seletores e validação por IA, rajadas concorrentes de leitura (QA Hub, rotinas Essence, busca global e pulse), saturação paralela Playwright em múltiplos slots e disparo simultâneo de containers efêmeros com gravação de vídeo .webm e streaming ao vivo.
 
-Todos os testes rodaram contra a stack containerizada completa em Kiri Compose com zero respostas HTTP 5xx, latência controlada e 100% de destruição limpa dos containers efêmeros após o término de cada execução.
+Na Wave 4 (Overclock ADE Cockpit), a bateria de verificação adicionou testes reais Engine.IO v4 de cap FIFO (máximo 4 salas exec:watch por socket e exec:unwatch), paridade SHA-256 de tokens entre Portal e Torre Admin, e auditoria E2E nos 5 viewports em Obsidian Dark e Swiss Light com zero erros de runtime.
 
-### Resultados Reais da Campanha de Stress, Carga e Regressão (Wave 3)
+### Resultados Reais da Campanha de Stress, Carga e Validação Wave 4
 
 | Campanha / Suíte | Volume / Carga Executada | Taxa de Aprovação / 5xx | Métricas Reais Coletadas |
 | --- | --- | --- | --- |
@@ -646,10 +653,10 @@ Todos os testes rodaram contra a stack containerizada completa em Kiri Compose c
 | Leituras Concorrentes (Portal & Hub) | 120 requisições concorrentes (essence-routines, qa-hub/summary, search, pulse) | 120/120 HTTP 2xx · 0 erros 5xx | p50: 230.49 ms · p95: 457.04 ms · 234.6 req/s |
 | Saturação Paralela Playwright | 8 execuções Web + API concorrentes (lote paralelo 3x) | 8/8 aprovadas · 0 falhas | Wall time: 12224 ms · Média/execução: 3951 ms |
 | Efêmeros Simultâneos c/ Vídeo .webm | 2 containers gostate-eph-* com video_enabled: true | 100% aprovados · 0 órfãos restantes | Wall: 6270 ms · Frames ao vivo recebidos · Auto-destruídos: true |
-| Testes Unitários & Integração | 19 testes backend + 7 testes agent (Node v22.16.0) | 26/26 aprovados (100%) | Builds TypeScript/Vite dos 4 pacotes: exit 0 |
-| Auditoria E2E em Browser Real | Portal (:5173) + Admin (:4001) + Vídeo .webm | 0 erros console · Vídeo HTTP 200 (videoWidth=800px) | 40 capturas reais + 4 GIFs animados válidos |
+| Testes Unitários & Integração (Wave 4) | 20 testes backend (incl. wave4-socket.test.cjs) + 7 testes agent (Node v22.16.0) | 27/27 aprovados (100%) | Builds TypeScript/Vite dos 4 pacotes: exit 0 |
+| Auditoria E2E em Browser Real (Wave 4) | Portal (:5173) + Torre Admin (:4001) em 5 viewports × 2 temas + Vídeo .webm | 0 erros console · 0 overflows · Vídeo HTTP 200 (videoWidth=800px) | 42 capturas reais + 16 storyboards + 4 GIFs animados válidos |
 
-> **Guia rápido de endpoints essenciais (REST + Socket.IO):** Autoria & IA: POST /api/qa-authoring/inspect-selectors, POST /api/qa-authoring/validate-case, GET|PUT /api/qa-authoring/ai-config, POST /api/qa-authoring/ai-validate, GET /api/qa-authoring/essence-routines, POST /api/qa-authoring/from-essence-routine. Execução & Efêmeros: POST /api/executions, POST /api/batches, GET /api/executions/:id (com ephemeral_name), GET /api/containers, Socket.IO exec:watch / exec:live / agent:inspect_url. CI/CD & Hub: POST /api/cicd/trigger, GET /api/cicd/batches/:id/junit.xml, GET /api/cicd/badges/:projectId.svg, POST /api/qa-hub/sync.
+> **Guia rápido de endpoints essenciais (REST + Socket.IO):** Autoria & IA: POST /api/qa-authoring/inspect-selectors, POST /api/qa-authoring/validate-case, GET|PUT /api/qa-authoring/ai-config, POST /api/qa-authoring/ai-validate, GET /api/qa-authoring/essence-routines, POST /api/qa-authoring/from-essence-routine. Execução & Efêmeros: POST /api/executions, POST /api/batches, GET /api/executions/:id (com ephemeral_name), GET /api/containers, Socket.IO exec:watch ({ execId, includeScript }) / exec:unwatch / exec:live / agent:inspect_url. CI/CD & Hub: POST /api/cicd/trigger, GET /api/cicd/batches/:id/junit.xml, GET /api/cicd/badges/:projectId.svg, POST /api/qa-hub/sync.
 
 > **Troubleshooting rápido para operadores:** Se nenhum agente aparecer online, verifique "kiri compose ps" e garanta que iniciar-kiri.ps1 está ativo. Em caso de manutenção no banco SQLite local na máquina host, utilize Node v22 LTS para compatibilidade ABI nativa com better-sqlite3.
 
@@ -669,4 +676,4 @@ Todos os testes rodaram contra a stack containerizada completa em Kiri Compose c
 4. `04-admin-ia-containers-operacao.gif` — Administração, containers Kiri e IA configurável
 ![GIF 04](assets/04-admin-ia-containers-operacao.gif)
 
-*Ativos animados verificados:* 01-criacao-guiada-seletores-ia.gif (561 KB · 5 quadros) · 02-execucao-efemera-video-ao-vivo.gif (511 KB · 5 quadros) · 03-reexecucao-base-paralela-evidencias.gif (597 KB · 5 quadros) · 04-admin-ia-containers-operacao.gif (418 KB · 4 quadros)
+*Ativos animados verificados:* 01-criacao-guiada-seletores-ia.gif (494 KB · 5 quadros) · 02-execucao-efemera-video-ao-vivo.gif (452 KB · 5 quadros) · 03-reexecucao-base-paralela-evidencias.gif (512 KB · 5 quadros) · 04-admin-ia-containers-operacao.gif (357 KB · 4 quadros)

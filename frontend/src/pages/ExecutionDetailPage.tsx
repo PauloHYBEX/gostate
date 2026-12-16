@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { executionsApi } from '../lib/api';
 import { getSharedSocket } from '../lib/socket';
 import { useToast } from '../components/Toast';
+import TechnicalDialog from '../components/TechnicalDialog';
 import { formatDate, formatDuration, statusBadgeClass, statusLabel } from '../lib/utils';
 import {
   Activity,
@@ -493,16 +494,16 @@ export default function ExecutionDetailPage() {
         </div>
       </div>
 
-      {/* KPI Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="card px-4 py-3">
-          <p className="text-xs mb-0.5 text-[var(--text-muted)]">Duração</p>
+      {/* Telemetry Ribbon */}
+      <div className="oc-ribbon">
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-wider mb-0.5 text-[var(--muted)]">Duração</p>
           <p className="text-base font-bold font-mono tabular-nums text-[var(--text)]">
             {exec.duration_ms ? formatDuration(exec.duration_ms) : '—'}
           </p>
         </div>
-        <div className="card px-4 py-3">
-          <p className="text-xs mb-1 text-[var(--text-muted)]">Pass Rate</p>
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-wider mb-1 text-[var(--muted)]">Pass Rate</p>
           <div className="flex items-center gap-2">
             <span className={`text-base font-bold font-mono tabular-nums ${passRate >= 80 ? 'text-[var(--success)]' : passRate >= 50 ? 'text-[var(--warning)]' : 'text-[var(--error)]'}`}>
               {passRate}%
@@ -512,25 +513,37 @@ export default function ExecutionDetailPage() {
             </div>
           </div>
         </div>
-        <div className="card px-4 py-3">
-          <p className="text-xs mb-0.5 text-[var(--text-muted)]">Steps</p>
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-wider mb-0.5 text-[var(--muted)]">Steps</p>
           <div className="flex items-center gap-2 font-mono text-xs tabular-nums">
             <span className="font-semibold text-[var(--success)]">{stepsPassed}✓</span>
             {stepsFailed > 0 && <span className="font-semibold text-[var(--error)]">{stepsFailed}✗</span>}
             <span className="text-[var(--text-muted)]">/ {stepsTotal}</span>
           </div>
         </div>
-        <div className="card px-4 py-3">
-          <p className="text-xs mb-0.5 text-[var(--text-muted)]">APIs & Artefatos</p>
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-wider mb-0.5 text-[var(--muted)]">APIs &amp; Artefatos</p>
           <p className="text-xs font-mono text-[var(--text)] tabular-nums">
             {apiMetrics.length} APIs · {displayArtifacts.length} arquivos
           </p>
         </div>
       </div>
 
-      {/* Live / Trace Viewer + Human Review Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-4 items-start">
-        <div className="card p-3 space-y-3">
+      {/* T3 CRT Cinema Broadcast (58fr / 42fr) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,58fr)_minmax(0,42fr)] gap-4 items-start">
+        <div className="oc-pane overflow-hidden">
+          <div className="oc-pane-head">
+            <div className="flex items-center gap-2 min-w-0">
+              <span>[01] MONITOR CRT · BROADCAST</span>
+              {(isActive || latestVideo) && (exec.video_enabled || latestVideo) && (
+                <span className="inline-flex items-center gap-1 rounded border border-red-500/40 bg-red-500/12 px-1.5 py-0.5 font-mono text-[10px] font-bold text-red-500">
+                  <span className={`w-1.5 h-1.5 rounded-full bg-red-500 ${isActive ? 'animate-pulse' : ''}`} />
+                  {isActive ? 'REC .WEBM' : 'WEBM OK'}
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="p-3 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Modo de mídia da execução">
               <button
@@ -624,7 +637,7 @@ export default function ExecutionDetailPage() {
             </div>
           </div>
 
-          <div className="execution-screen rounded-lg overflow-hidden">
+          <div className="execution-screen rounded-md overflow-hidden bg-[#050505] border border-[var(--border)]">
             {resolvedMediaTab === 'live' ? (
               liveFrame && liveFrame.execId === execId ? (
                 <img src={liveFrame.image} alt="Stream ao vivo do navegador" />
@@ -728,15 +741,20 @@ export default function ExecutionDetailPage() {
             <span>Iniciado: {exec.started_at ? formatDate(exec.started_at) : '—'}</span>
             <span>· Concluído: {exec.finished_at ? formatDate(exec.finished_at) : '—'}</span>
           </div>
+          </div>
         </div>
 
         {/* Right: Parecer de Homologação Humana + Comentários */}
         <div className="space-y-4">
-          <section aria-label="Parecer de Homologação Humana" className="card p-4 space-y-3">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-[var(--primary)]" />
-              <h2 className="text-sm font-bold text-[var(--text)]">Parecer de Homologação Humana</h2>
+          <section aria-label="Parecer de Homologação Humana" className="oc-pane overflow-hidden">
+            <div className="oc-pane-head">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-3.5 h-3.5 text-[var(--primary)]" />
+                <span>[02] PARECER DE HOMOLOGAÇÃO</span>
+              </div>
+              <span className="oc-role-badge" data-tone="crimson">QA</span>
             </div>
+            <div className="p-4 space-y-3">
 
             <label className="block text-xs font-medium text-[var(--text-muted)]">
               Decisão do QA / Homologador
@@ -772,17 +790,17 @@ export default function ExecutionDetailPage() {
               {saveReview.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
               <span>Salvar Parecer</span>
             </button>
+            </div>
           </section>
 
-          <section aria-label="Comentários da execução" className="card p-4 space-y-2.5">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                Comentários ({displayComments.length})
-              </p>
+          <section aria-label="Comentários da execução" className="oc-pane overflow-hidden">
+            <div className="oc-pane-head">
+              <span>COMENTÁRIOS ({displayComments.length})</span>
               {viewerCurrentTimeMs > 0 && (
                 <span className="text-[11px] font-mono text-teal-500">@ {formatTimeMs(viewerCurrentTimeMs)}</span>
               )}
             </div>
+            <div className="p-4 space-y-2.5">
             <textarea
               className="input min-h-[68px] text-xs w-full"
               placeholder="Adicionar comentário técnico..."
@@ -808,6 +826,7 @@ export default function ExecutionDetailPage() {
                 ))}
               </ul>
             )}
+            </div>
           </section>
         </div>
       </div>
@@ -960,21 +979,17 @@ export default function ExecutionDetailPage() {
       />
 
       {/* Side-by-side comparison modal */}
-      {showCompareModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4" onClick={() => setShowCompareModal(false)}>
-          <div className="card w-full max-w-5xl max-h-[85vh] flex flex-col overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-5 py-3 border-b border-[var(--border)]">
-              <div className="flex items-center gap-2">
-                <Columns2 className="w-4 h-4 text-[var(--primary)]" />
-                <span className="text-sm font-semibold text-[var(--text)]">Comparação com Execução Anterior</span>
-              </div>
-              <button type="button" onClick={() => setShowCompareModal(false)} className="btn-ghost p-1">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[var(--border)] overflow-y-auto p-4 gap-4">
+      <TechnicalDialog
+        open={showCompareModal}
+        onClose={() => setShowCompareModal(false)}
+        size="xl"
+        eyebrow="Comparação de Trace"
+        title="Comparação com Execução Anterior"
+        ariaLabel="Comparação com Execução Anterior"
+      >
+            <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[var(--border)] gap-4">
               <div className="space-y-2">
-                <p className="text-xs font-bold uppercase text-[var(--primary)]">Execução Atual (#{exec.id.slice(0, 8)})</p>
+                <p className="text-xs font-mono font-bold uppercase text-[var(--primary)]">Execução Atual (#{exec.id.slice(0, 8)})</p>
                 <p className="text-xs text-[var(--text-muted)]">
                   Status: {statusLabel(exec.status)} · Duração: {formatDuration(exec.duration_ms)} · Steps: {displaySteps.length}
                 </p>
@@ -985,8 +1000,8 @@ export default function ExecutionDetailPage() {
                   </div>
                 ))}
               </div>
-              <div className="space-y-2 md:pl-4">
-                <p className="text-xs font-bold uppercase text-[var(--text-muted)]">
+              <div className="space-y-2 md:pl-4 pt-3 md:pt-0">
+                <p className="text-xs font-mono font-bold uppercase text-[var(--text-muted)]">
                   {previousPeer ? `Execução Anterior (#${previousPeer.id.slice(0, 8)})` : 'Sem execução anterior'}
                 </p>
                 {previousPeer ? (
@@ -996,9 +1011,7 @@ export default function ExecutionDetailPage() {
                 )}
               </div>
             </div>
-          </div>
-        </div>
-      )}
+      </TechnicalDialog>
     </div>
   );
 }

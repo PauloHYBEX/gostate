@@ -12,8 +12,9 @@ import {
   Layers,
   Loader2,
   Search,
-  X,
 } from 'lucide-react';
+import TechnicalDialog from '../../components/TechnicalDialog';
+import { navigateWithTransition } from '../../lib/viewTransition';
 import { formatDate } from '../../lib/utils';
 import { AuthImage, downloadAuthMedia, resolveApiUrl } from '../shared/AuthImage';
 import Lightbox, { isBugEvidence, type LightboxItem } from '../shared/Lightbox';
@@ -191,32 +192,30 @@ export default function EvidenceCenterPage() {
     <div className="page-shell-wide space-y-6">
       <header className="page-header">
         <div className="min-w-0 space-y-1">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
-            Evidências & Artefatos
-          </p>
+          <span className="oc-eyebrow">Evidências &amp; Artefatos</span>
           <h1 className="text-[var(--text)]">Central de Evidências</h1>
-          <p className="text-sm text-[var(--text-muted)]">
+          <p className="text-sm prose-copy text-[var(--text-muted)]">
             Galeria unificada de screenshots, capturas de bugs, vídeos e relatórios de execuções ao vivo e do acervo QA.
           </p>
         </div>
       </header>
 
-      {/* Summary Strip */}
-      <section aria-label="Resumo de evidências" className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="card p-3.5">
-          <p className="text-[11px] uppercase font-medium text-[var(--text-muted)]">Total Filtrado</p>
+      {/* Telemetry Ribbon */}
+      <section aria-label="Resumo de evidências" className="oc-ribbon">
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Total Filtrado</p>
           <p className="text-2xl font-bold font-mono text-[var(--text)] mt-1 tabular-nums">{combinedItems.length}</p>
         </div>
-        <div className="card p-3.5">
-          <p className="text-[11px] uppercase font-medium text-[var(--text-muted)]">Screenshots</p>
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Screenshots</p>
           <p className="text-2xl font-bold font-mono text-[var(--primary)] mt-1 tabular-nums">{screenshotCount}</p>
         </div>
-        <div className="card p-3.5">
-          <p className="text-[11px] uppercase font-medium text-[var(--text-muted)]">Bugs Sinalizados</p>
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Bugs Sinalizados</p>
           <p className="text-2xl font-bold font-mono text-[var(--error)] mt-1 tabular-nums">{bugCount}</p>
         </div>
-        <div className="card p-3.5">
-          <p className="text-[11px] uppercase font-medium text-[var(--text-muted)]">Vídeos & Relatórios</p>
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Vídeos &amp; Relatórios</p>
           <p className="text-2xl font-bold font-mono text-[var(--success)] mt-1 tabular-nums">{videoCount + reportCount}</p>
         </div>
       </section>
@@ -343,7 +342,7 @@ export default function EvidenceCenterPage() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          <div className="oc-mosaic grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 rounded-md overflow-hidden">
             {pagedItems.map((item) => {
               const isImg = item.type === 'screenshot' || item.type === 'bug';
               const imgIdx = isImg ? imageItems.findIndex((x) => x.id === item.id) : -1;
@@ -351,8 +350,8 @@ export default function EvidenceCenterPage() {
               return (
                 <article
                   key={item.id}
-                  className={`cv-auto card overflow-hidden flex flex-col ${
-                    item.isBug ? 'border-rose-500/45' : ''
+                  className={`cv-auto oc-mosaic-cell overflow-hidden flex flex-col ${
+                    item.isBug ? 'ring-1 ring-inset ring-rose-500/40' : ''
                   }`}
                 >
                   {isImg ? (
@@ -425,7 +424,7 @@ export default function EvidenceCenterPage() {
                         {item.executionId && (
                           <button
                             type="button"
-                            onClick={() => navigate(`/executions/${item.executionId}`)}
+                            onClick={() => navigateWithTransition(navigate, `/executions/${item.executionId}`)}
                             className="btn-ghost p-1"
                             title="Abrir execução"
                           >
@@ -483,35 +482,28 @@ export default function EvidenceCenterPage() {
         onClose={() => setLightboxOpen(false)}
       />
 
-      {videoPreview && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label={videoPreview.label}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
-          onClick={() => setVideoPreview(null)}
-        >
-          <div className="card w-full max-w-4xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
-              <span className="text-sm font-semibold text-[var(--text)] truncate">{videoPreview.label}</span>
-              <button type="button" onClick={() => setVideoPreview(null)} className="btn-ghost p-1">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <div className="bg-black p-2">
-              <video
-                src={resolveApiUrl(videoPreview.url)}
-                controls
-                autoPlay
-                preload="none"
-                width={1280}
-                height={720}
-                className="w-full max-h-[72vh] rounded"
-              />
-            </div>
+      <TechnicalDialog
+        open={Boolean(videoPreview)}
+        onClose={() => setVideoPreview(null)}
+        size="xl"
+        eyebrow={videoPreview?.ephemeralName ? `Efêmero · ${videoPreview.ephemeralName}` : 'Evidência em Vídeo'}
+        title={videoPreview?.label || 'Vídeo .webm'}
+        ariaLabel={videoPreview?.label || 'Reproduzir vídeo'}
+      >
+        {videoPreview && (
+          <div className="bg-[#050505] rounded-md overflow-hidden border border-[var(--border)]">
+            <video
+              src={resolveApiUrl(videoPreview.url)}
+              controls
+              autoPlay
+              preload="none"
+              width={1280}
+              height={720}
+              className="w-full max-h-[72vh]"
+            />
           </div>
-        </div>
-      )}
+        )}
+      </TechnicalDialog>
     </div>
   );
 }

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { projectsApi, suitesApi, testcasesApi } from '../lib/api';
+import { navigateWithTransition } from '../lib/viewTransition';
 import EssenceRoutinesPanel from '../features/qa-authoring/EssenceRoutinesDrawer';
 
 type NamedRecord = { id: string; name: string };
@@ -107,7 +108,7 @@ export default function TestCaseCatalogPage() {
     onSuccess: (response, draft) => {
       void queryClient.invalidateQueries({ queryKey: ['testcases', draft.suiteId] });
       void queryClient.invalidateQueries({ queryKey: ['projects'] });
-      navigate(editorPath(draft.suiteId, response.data.test_case.id));
+      navigateWithTransition(navigate, editorPath(draft.suiteId, response.data.test_case.id));
     },
   });
 
@@ -294,7 +295,7 @@ export default function TestCaseCatalogPage() {
                 onGenerated={(res) => {
                   void queryClient.invalidateQueries({ queryKey: ['testcases', suite.id] });
                   if (res.test_case?.id) {
-                    navigate(editorPath(suite.id, res.test_case.id));
+                    navigateWithTransition(navigate, editorPath(suite.id, res.test_case.id));
                   } else {
                     setShowRoutines(false);
                   }
@@ -379,11 +380,11 @@ export default function TestCaseCatalogPage() {
         </div>
       ) : (
         <section aria-label="Lista de casos da coleção" className="space-y-2.5">
-          <ul aria-label="Casos da coleção" className="space-y-2">
+          <ul aria-label="Casos da coleção" className="oc-ledger divide-y divide-[var(--border)]">
             {visibleCases.map((testCase) => (
               <li
                 key={testCase.id}
-                className="cv-auto card px-4 py-3.5 transition-colors duration-150 motion-reduce:transition-none hover:border-[var(--primary)]/50"
+                className="cv-auto px-4 py-3.5 transition-colors duration-150 motion-reduce:transition-none hover:bg-[var(--deep)]"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0 space-y-1">

@@ -148,30 +148,30 @@ function findPlaywrightChromiumPath() {
 }
 
 const HEADER_TEMPLATE = `
-<div style="width:100%;font-family:'Segoe UI',Arial,sans-serif;font-size:8.5px;color:#334155;padding:3mm 14mm 2mm 14mm;border-bottom:1.5px solid #1d4ed8;display:flex;align-items:center;justify-content:space-between;-webkit-print-color-adjust:exact;box-sizing:border-box;">
+<div style="width:100%;font-family:'Segoe UI',Arial,sans-serif;font-size:8.5px;color:#3f3f46;padding:3mm 14mm 2mm 14mm;border-bottom:1.5px solid #dc2626;display:flex;align-items:center;justify-content:space-between;-webkit-print-color-adjust:exact;box-sizing:border-box;">
   <div style="display:flex;align-items:center;gap:6px;">
-    <span style="display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;border-radius:3px;background:#1d4ed8;-webkit-print-color-adjust:exact;">
+    <span style="display:inline-flex;align-items:center;justify-content:center;width:13px;height:13px;border-radius:3px;background:#000000;border:1px solid #dc2626;-webkit-print-color-adjust:exact;">
       <svg width="8" height="8" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <rect x="8" y="8" width="48" height="48" rx="10" stroke="#ffffff" stroke-width="8"/>
+        <rect x="8" y="8" width="48" height="48" rx="10" stroke="#ef4444" stroke-width="8"/>
         <rect x="20" y="21" width="24" height="7" rx="3" fill="#ffffff"/>
-        <rect x="20" y="34" width="16" height="7" rx="3" fill="#dbeafe"/>
+        <rect x="20" y="34" width="16" height="7" rx="3" fill="#fca5a5"/>
       </svg>
     </span>
-    <strong style="color:#0f172a;font-size:9px;">goState Platform</strong>
-    <span style="color:#94a3b8;">|</span>
-    <span style="color:#475569;">Manual Completo de Arquitetura, Operação e Rotinas de Usabilidade</span>
+    <strong style="color:#09090b;font-size:9px;">goState Platform</strong>
+    <span style="color:#a1a1aa;">|</span>
+    <span style="color:#3f3f46;">Manual Completo de Arquitetura, Operação e Rotinas de Usabilidade</span>
   </div>
   <div style="display:flex;align-items:center;gap:7px;">
-    <span style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;padding:1px 6px;border-radius:3px;font-weight:700;font-size:7.2px;-webkit-print-color-adjust:exact;">WAVE 3 · OFICIAL</span>
-    <span style="font-family:Consolas,monospace;color:#64748b;font-size:7.6px;">Portal :5173 · Admin :4001 · API :4000</span>
+    <span style="background:#000000;color:#ffffff;border:1px solid #dc2626;padding:1px 6px;border-radius:3px;font-weight:700;font-size:7.2px;-webkit-print-color-adjust:exact;">WAVE 4 · OVERCLOCK ADE</span>
+    <span style="font-family:Consolas,monospace;color:#52525b;font-size:7.6px;">Portal :5173 · Torre :4001 · API :4000</span>
   </div>
 </div>`;
 
 const FOOTER_TEMPLATE = `
-<div style="width:100%;font-family:'Segoe UI',Arial,sans-serif;font-size:8px;color:#64748b;padding:2mm 14mm 0 14mm;border-top:1px solid #cbd5e1;display:flex;align-items:center;justify-content:space-between;-webkit-print-color-adjust:exact;box-sizing:border-box;">
-  <span>goState QA &amp; Observability · Paleta Cobalt WCAG AA</span>
+<div style="width:100%;font-family:'Segoe UI',Arial,sans-serif;font-size:8px;color:#52525b;padding:2mm 14mm 0 14mm;border-top:1px solid #e4e4e7;display:flex;align-items:center;justify-content:space-between;-webkit-print-color-adjust:exact;box-sizing:border-box;">
+  <span>goState Overclock ADE · Obsidian #000000 &amp; Signal Crimson WCAG AA</span>
   <span>Validado E2E em Kiri Compose + Playwright Chromium</span>
-  <span style="font-weight:600;color:#1e293b;">Página <span class="pageNumber"></span> de <span class="totalPages"></span></span>
+  <span style="font-weight:600;color:#09090b;">Página <span class="pageNumber"></span> de <span class="totalPages"></span></span>
 </div>`;
 
 async function renderPdfFromHtml(browser, stress, uiChecks, gifStats) {
@@ -321,13 +321,23 @@ async function main() {
     await capturePng(page, '03-dashboard-light.png');
     await setTheme(page, 'dark');
 
-    // Cap 2: Command Palette (Ctrl+K)
+    // Cap 2: Command Palette (Ctrl+K) + Workspace Tabs & Rail Compacto (Ctrl+B)
     await page.click('button[aria-label="Abrir busca rápida (Ctrl+K)"]');
     await page.waitForTimeout(300);
     await page.keyboard.type('2127');
     await page.waitForTimeout(650);
     await capturePng(page, '04-command-palette-ctrlk.png');
     await page.keyboard.press('Escape');
+    await page.waitForTimeout(250);
+
+    await page.goto(`${FRONTEND_URL}/projects`, { waitUntil: 'networkidle' });
+    await page.waitForTimeout(400);
+    await page.keyboard.press('Control+b');
+    await page.waitForTimeout(300);
+    await capturePng(page, '04b-workspace-tabs-rail-zen.png');
+    await page.keyboard.press('Control+b');
+    await page.waitForTimeout(200);
+    await page.keyboard.press('Control+b');
     await page.waitForTimeout(250);
 
     // Cap 3 & Cap 4: Projetos, Catálogo, Coleções, Planos
@@ -468,10 +478,22 @@ async function main() {
     await page.waitForTimeout(500);
     await capturePng(page, '16-scripts-library.png');
 
-    // Cap 9 & 10: Execuções, Vídeo Efêmero & Containers
+    // Cap 9 & 10: Execuções, Multi-Watch 2x2, Vídeo Efêmero & Containers
     await page.goto(`${FRONTEND_URL}/executions`, { waitUntil: 'networkidle' });
     await page.waitForTimeout(700);
     await capturePng(page, '17-executions-parallel-hub.png');
+
+    const mwBtn = page.locator('button:has-text("Multi-Watch 2×2")').first();
+    if (await mwBtn.count()) {
+      await mwBtn.click();
+      await page.waitForTimeout(550);
+      await capturePng(page, '17b-executions-multiwatch-2x2.png');
+      const listBtn = page.locator('button:has-text("Lista Hairline")').first();
+      if (await listBtn.count()) {
+        await listBtn.click();
+        await page.waitForTimeout(300);
+      }
+    }
 
     let ephExecId = stress?.ephemeralVideoBurst?.runs?.[0]?.execId;
     if (!ephExecId) {
@@ -646,10 +668,12 @@ async function main() {
     await page.waitForTimeout(550);
     await capturePng(page, '32-portal-audit-trail.png');
 
-    // Responsividade Portal (1920x1080, 1366x768, 360x800)
+    // Responsividade Portal (1920x1080, 1366x768, 1024x768, 768x1024, 360x800)
     for (const vp of [
       { width: 1920, height: 1080 },
       { width: 1366, height: 768 },
+      { width: 1024, height: 768 },
+      { width: 768, height: 1024 },
       { width: 360, height: 800 },
     ]) {
       await page.setViewportSize(vp);
@@ -733,10 +757,12 @@ async function main() {
     await adminPage.waitForTimeout(550);
     await capturePng(adminPage, '38-admin-audit-tokens.png');
 
-    // Responsividade Admin
+    // Responsividade Admin (5 Viewports)
     for (const vp of [
       { width: 1920, height: 1080 },
       { width: 1366, height: 768 },
+      { width: 1024, height: 768 },
+      { width: 768, height: 1024 },
       { width: 360, height: 800 },
     ]) {
       await adminPage.setViewportSize(vp);

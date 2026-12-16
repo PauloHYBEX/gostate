@@ -194,11 +194,9 @@ export default function EphemeralContainersPage() {
     <div className="page-shell-wide space-y-6">
       <header className="page-header">
         <div className="min-w-0 space-y-1">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
-            Infraestrutura & Isolamento · Kiri / Docker Engine
-          </p>
-          <h1 className="text-[var(--text)]">Containers & Efêmeros</h1>
-          <p className="text-sm text-[var(--text-muted)]">
+          <span className="oc-eyebrow">Infraestrutura &amp; Isolamento · Kiri / Docker Engine</span>
+          <h1 className="text-[var(--text)]">Containers &amp; Efêmeros</h1>
+          <p className="text-sm prose-copy text-[var(--text-muted)]">
             Gerencie containers isolados, construa imagens personalizadas e acompanhe execuções em containers auto-destrutivos.
           </p>
         </div>
@@ -208,10 +206,10 @@ export default function EphemeralContainersPage() {
         </button>
       </header>
 
-      {/* Runtime Status Strip */}
-      <section aria-label="Status do runtime de containers" className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="card p-3.5">
-          <p className="text-[11px] uppercase font-medium text-[var(--text-muted)]">Docker / Kiri Engine</p>
+      {/* Runtime Telemetry Ribbon */}
+      <section aria-label="Status do runtime de containers" className="oc-ribbon">
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Docker / Kiri Engine</p>
           <div className="mt-1 flex items-center gap-2">
             {runtimeQuery.isPending ? (
               <Loader2 className="w-4 h-4 animate-spin text-[var(--primary)]" />
@@ -220,7 +218,7 @@ export default function EphemeralContainersPage() {
             ) : (
               <AlertTriangle className="w-4 h-4 text-[var(--warning)]" />
             )}
-            <span className="text-sm font-bold text-[var(--text)]">
+            <span className="font-mono text-sm font-bold text-[var(--text)]">
               {runtime?.available ? 'Conectado' : 'Indisponível'}
             </span>
           </div>
@@ -229,20 +227,20 @@ export default function EphemeralContainersPage() {
           </p>
         </div>
 
-        <div className="card p-3.5">
-          <p className="text-[11px] uppercase font-medium text-[var(--text-muted)]">Containers Gerenciados</p>
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Containers Gerenciados</p>
           <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--primary)]">
             {runtime?.managedCount ?? containers.length}
           </p>
         </div>
 
-        <div className="card p-3.5">
-          <p className="text-[11px] uppercase font-medium text-[var(--text-muted)]">Imagens Locais</p>
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Imagens Locais</p>
           <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--text)]">{images.length}</p>
         </div>
 
-        <div className="card p-3.5">
-          <p className="text-[11px] uppercase font-medium text-[var(--text-muted)]">Efêmeros Ativos / Histórico</p>
+        <div>
+          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Efêmeros Ativos / Histórico</p>
           <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--success)]">
             {runtime?.activeEphemeralCount ?? 0} <span className="text-sm font-normal text-[var(--text-muted)]">/ {ephemeralRuns.length}</span>
           </p>

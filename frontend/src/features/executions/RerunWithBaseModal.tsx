@@ -14,6 +14,7 @@ import {
   X,
 } from 'lucide-react';
 import { useToast } from '../../components/Toast';
+import TechnicalDialog from '../../components/TechnicalDialog';
 import { api } from '../../lib/api';
 import { execEngineApi, type AutomationBaseConfig } from './api';
 
@@ -207,36 +208,41 @@ export default function RerunWithBaseModal({
     },
   });
 
-  if (!open) return null;
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-3 sm:p-4"
-      onClick={onClose}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Alterar base da automação e re-executar"
-        className="card w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-5 py-3.5">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <Sliders className="w-4 h-4 text-[var(--primary)] shrink-0" />
-              <h2 className="text-base font-bold text-[var(--text)] truncate">
-                Alterar Base da Automação & Re-executar
-              </h2>
-            </div>
-            {modalTitle && <p className="text-xs text-[var(--text-muted)] truncate mt-0.5">{modalTitle}</p>}
-          </div>
-          <button type="button" onClick={onClose} className="btn-ghost p-1.5" aria-label="Fechar">
-            <X className="w-4 h-4" />
+    <TechnicalDialog
+      open={open}
+      onClose={onClose}
+      size="xl"
+      eyebrow={modalTitle ? `Variação · ${modalTitle}` : 'Variação & Execução'}
+      title="Alterar Base da Automação & Re-executar"
+      ariaLabel="Alterar base da automação e re-executar"
+      footer={
+        <>
+          <button type="button" className="btn-secondary text-xs" onClick={onClose}>
+            Cancelar
           </button>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          <button
+            type="button"
+            disabled={runMutation.isPending}
+            onClick={() => runMutation.mutate(false)}
+            className="btn-secondary text-xs border-[var(--primary)]/50 text-[var(--primary)]"
+          >
+            {runMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+            <span>Executar Variação (Resultado Alternativo)</span>
+          </button>
+          <button
+            type="button"
+            disabled={runMutation.isPending}
+            onClick={() => runMutation.mutate(true)}
+            className="btn-primary text-xs"
+          >
+            {runMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+            <span>Salvar na Base do Caso &amp; Re-executar</span>
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-5">
           {baseQuery.isPending ? (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-[var(--text-muted)]">
               <Loader2 className="w-5 h-5 animate-spin text-[var(--primary)]" />
@@ -506,32 +512,7 @@ export default function RerunWithBaseModal({
               </div>
             </>
           )}
-        </div>
-
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--border)] px-5 py-3.5 bg-[var(--surface-2)]/40">
-          <button type="button" className="btn-secondary text-xs" onClick={onClose}>
-            Cancelar
-          </button>
-          <button
-            type="button"
-            disabled={runMutation.isPending}
-            onClick={() => runMutation.mutate(false)}
-            className="btn-secondary text-xs border-[var(--primary)]/50 text-[var(--primary)]"
-          >
-            {runMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-            <span>Executar Variação (Resultado Alternativo)</span>
-          </button>
-          <button
-            type="button"
-            disabled={runMutation.isPending}
-            onClick={() => runMutation.mutate(true)}
-            className="btn-primary text-xs"
-          >
-            {runMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-            <span>Salvar na Base do Caso & Re-executar</span>
-          </button>
-        </div>
       </div>
-    </div>
+    </TechnicalDialog>
   );
 }

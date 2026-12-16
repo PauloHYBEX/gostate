@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import {
   BrowserRouter,
   Routes,
@@ -6,6 +6,7 @@ import {
   Navigate,
   NavLink,
   useNavigate,
+  useLocation,
 } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -17,16 +18,17 @@ import {
   KeyRound,
   LogOut,
   Menu,
-  ChevronRight,
-  X,
   Sun,
   Moon,
   ExternalLink,
+  Wifi,
 } from 'lucide-react';
 import { MAIN_PORTAL_URL, AdminUser } from './api';
-import { disconnectSharedAdminSocket } from './lib/socket';
+import { disconnectSharedAdminSocket, useSocketConnected } from './lib/socket';
+import { navigateWithTransition } from './lib/viewTransition';
 import { useTheme } from './theme';
 import GoStateLogo from './components/GoStateLogo';
+import TechnicalDialog from './components/TechnicalDialog';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
 import AgentsPage from './pages/AgentsPage';
@@ -53,295 +55,264 @@ function RequireAdmin({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function cn(...classes: Array<string | undefined | false | null>) {
-  return classes.filter(Boolean).join(' ');
-}
-
 const NAV_ITEMS = [
   { to: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-  { to: '/agents', icon: Bot, label: 'Agentes & Frota' },
-  { to: '/containers', icon: Box, label: 'Containers & Efêmeros' },
+  { to: '/agents', icon: Bot, label: 'Agentes' },
+  { to: '/containers', icon: Box, label: 'Containers' },
   { to: '/users', icon: Users, label: 'Usuários' },
-  { to: '/artifacts', icon: Sliders, label: 'Operações & Config' },
+  { to: '/artifacts', icon: Sliders, label: 'Operações & IA' },
   { to: '/logs', icon: ScrollText, label: 'Auditoria' },
   { to: '/api-tokens', icon: KeyRound, label: 'API Tokens' },
 ];
 
-function Layout({ children }: { children: React.ReactNode }) {
+function TowerLayout({ children }: { children: React.ReactNode }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const user = getUser();
   const { theme, toggleTheme } = useTheme();
-  const [desktopCollapsed, setDesktopCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const openMenuBtnRef = useRef<HTMLButtonElement>(null);
-  const closeMenuBtnRef = useRef<HTMLButtonElement>(null);
-
-  const collapsed = desktopCollapsed && !mobileOpen;
-
-  useEffect(() => {
-    if (!mobileOpen) return;
-    closeMenuBtnRef.current?.focus();
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setMobileOpen(false);
-        openMenuBtnRef.current?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [mobileOpen]);
+  const socketConnected = useSocketConnected();
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const handleLogout = () => {
     disconnectSharedAdminSocket();
     localStorage.removeItem('admin_token');
     localStorage.removeItem('admin_user');
+    setDrawerOpen(false);
     navigate('/');
   };
 
+  const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, to: string) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    setDrawerOpen(false);
+    if (location.pathname !== to) {
+      navigateWithTransition(navigate, to);
+    }
+  };
+
+  const themeAriaLabel =
+    theme === 'dark' ? 'Alternar tema para modo claro' : 'Alternar tema para modo escuro';
+
   return (
     <div
-      className="flex h-dvh overflow-hidden"
-      style={{ background: 'var(--bg)', color: 'var(--text)' }}
+      className="flex min-h-dvh flex-col"
+      style={{ background: 'var(--bg)', color: 'var(--ink)' }}
     >
-      {/* Mobile backdrop */}
-      {mobileOpen && (
-        <div
-          aria-hidden="true"
-          className="fixed inset-0 z-20 bg-slate-950/60 md:hidden"
-          onClick={() => setMobileOpen(false)}
-        />
-      )}
-
-      {/* Sidebar */}
-      <aside
-        id="admin-primary-nav"
-        aria-label="Navegação administrativa"
-        className={cn(
-          'fixed inset-y-0 left-0 z-30 flex h-full flex-shrink-0 flex-col border-r transition-all duration-200 ease-out motion-reduce:transition-none md:relative',
-          mobileOpen ? 'flex' : 'hidden md:flex',
-          collapsed ? 'w-14' : 'w-60'
-        )}
-        style={{ background: 'var(--surface-1)', borderColor: 'var(--border)' }}
+      {/* T5 Hardware Topbar (Desktop >= 1024px horizontal tabs, Mobile/Tablet < 1024px compact + dialog drawer) */}
+      <header
+        className="sticky top-0 z-30 border-b backdrop-blur-md"
+        style={{ background: 'var(--nav-bg)', borderColor: 'var(--hair)' }}
       >
-        {/* Brand bar */}
-        <div
-          className={cn(
-            'flex h-14 flex-shrink-0 items-center border-b px-3',
-            collapsed ? 'justify-center' : 'gap-2.5'
-          )}
-          style={{ borderColor: 'var(--border)' }}
-        >
-          {!collapsed && <GoStateLogo size={28} className="shrink-0" />}
-          {!collapsed && (
-            <div className="min-w-0 flex-1">
-              <span className="block truncate text-[15px] tracking-tight" style={{ color: 'var(--text)' }}>
-                go<span className="font-bold">State</span>
-              </span>
-              <span
-                className="block text-[10px] font-semibold uppercase tracking-wider leading-none"
-                style={{ color: 'var(--primary)' }}
-              >
-                Admin
-              </span>
-            </div>
-          )}
-
-          <button
-            ref={closeMenuBtnRef}
-            type="button"
-            aria-label="Fechar menu"
-            onClick={() => {
-              setMobileOpen(false);
-              openMenuBtnRef.current?.focus();
-            }}
-            className="btn-ghost !p-1.5 md:hidden"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
-
-          <button
-            type="button"
-            aria-label={collapsed ? 'Expandir barra lateral' : 'Recolher barra lateral'}
-            aria-expanded={!collapsed}
-            onClick={() => setDesktopCollapsed((v) => !v)}
-            className="hidden md:inline-flex items-center justify-center rounded-md p-1.5 transition-colors hover:bg-[var(--surface-3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
-            style={{ color: 'var(--text-muted)' }}
-          >
-            {collapsed ? (
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            ) : (
+        {/* Strip 1: Tower identity + live status + global actions */}
+        <div className="mx-auto flex h-11 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <button
+              type="button"
+              aria-label="Abrir navegação da torre"
+              aria-expanded={drawerOpen}
+              onClick={() => setDrawerOpen(true)}
+              className="btn-ghost !p-1.5 lg:hidden"
+            >
               <Menu className="h-4 w-4" aria-hidden="true" />
-            )}
-          </button>
+            </button>
+
+            <NavLink
+              to="/dashboard"
+              onClick={(e) => handleNavClick(e, '/dashboard')}
+              className="flex min-w-0 items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] rounded"
+            >
+              <GoStateLogo size={22} className="shrink-0" />
+              <span className="truncate font-mono text-xs font-semibold tracking-wider" style={{ color: 'var(--ink)' }}>
+                GOSTATE <span style={{ color: 'var(--brand)' }}>//</span> TORRE{' '}
+                <span className="inline-block animate-pulse" style={{ color: 'var(--brand)' }}>
+                  _
+                </span>
+              </span>
+            </NavLink>
+
+            <span className="oc-role-badge hidden sm:inline-flex" data-tone="rose">
+              OPS
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <span
+              className="status-pill hidden sm:inline-flex"
+              data-tone={socketConnected ? 'success' : 'warning'}
+              title={socketConnected ? 'WebSocket em tempo real conectado' : 'WebSocket desconectado'}
+            >
+              <Wifi className="h-3 w-3" aria-hidden="true" />
+              <span>{socketConnected ? 'WS ON' : 'WS OFF'}</span>
+            </span>
+
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={themeAriaLabel}
+              title={themeAriaLabel}
+              className="btn-secondary !min-h-7 !px-2 text-[11px]"
+            >
+              {theme === 'dark' ? (
+                <Sun className="h-3.5 w-3.5" style={{ color: 'var(--amber)' }} aria-hidden="true" />
+              ) : (
+                <Moon className="h-3.5 w-3.5" style={{ color: 'var(--brand)' }} aria-hidden="true" />
+              )}
+              <span className="hidden md:inline">{theme === 'dark' ? 'Claro' : 'Escuro'}</span>
+            </button>
+
+            <a
+              href={MAIN_PORTAL_URL}
+              aria-label="Abrir Portal Principal"
+              className="btn-secondary !min-h-7 !px-2 text-[11px]"
+            >
+              <span className="hidden sm:inline">Portal :5173</span>
+              <ExternalLink className="h-3.5 w-3.5" style={{ color: 'var(--brand)' }} aria-hidden="true" />
+            </a>
+
+            <div
+              className="hidden items-center gap-2 rounded-[4px] border px-2 py-1 font-mono text-[11px] lg:flex"
+              style={{ borderColor: 'var(--hair)', background: 'var(--deep)', color: 'var(--muted-2)' }}
+            >
+              <span className="max-w-[140px] truncate" style={{ color: 'var(--ink)' }}>
+                {user?.name || user?.email || 'Admin'}
+              </span>
+              <button
+                type="button"
+                onClick={handleLogout}
+                aria-label="Sair do painel administrativo"
+                title="Sair"
+                className="rounded p-0.5 transition-colors hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
+              >
+                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
         </div>
 
-        {/* Navigation links */}
-        <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-3">
-          {!collapsed && (
-            <p className="eyebrow px-2.5 pb-1">
-              Administração
-            </p>
-          )}
+        {/* Strip 2: Horizontal route tabs (Desktop >= 1024px) */}
+        <nav
+          aria-label="Módulos administrativos"
+          className="hidden border-t lg:block"
+          style={{ borderColor: 'var(--hair)', background: 'var(--deep)' }}
+        >
+          <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto px-6">
+            {NAV_ITEMS.map((item) => {
+              const Icon = item.icon;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  onClick={(e) => handleNavClick(e, item.to)}
+                  className={({ isActive }) =>
+                    `relative inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 font-mono text-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] ${
+                      isActive ? 'font-semibold' : 'border-transparent hover:text-[var(--ink)]'
+                    }`
+                  }
+                  style={({ isActive }) =>
+                    isActive
+                      ? {
+                          borderBottomColor: 'var(--brand)',
+                          color: 'var(--ink)',
+                          background: 'var(--pane-solid)',
+                        }
+                      : { color: 'var(--muted-2)' }
+                  }
+                >
+                  {({ isActive }) => (
+                    <>
+                      <Icon
+                        className="h-3.5 w-3.5 shrink-0"
+                        style={{ color: isActive ? 'var(--brand)' : 'currentColor' }}
+                        aria-hidden="true"
+                      />
+                      <span>{item.label}</span>
+                    </>
+                  )}
+                </NavLink>
+              );
+            })}
+          </div>
+        </nav>
+      </header>
+
+      {/* Mobile / Tablet Navigation Dialog Drawer (< 1024px) */}
+      <TechnicalDialog
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        eyebrow="Torre de Controle"
+        title="GOSTATE // TORRE _"
+        size="sm"
+        footer={
+          <div className="flex w-full items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
+                {user?.name || 'Administrador'}
+              </p>
+              <p className="truncate font-mono text-[11px]" style={{ color: 'var(--muted)' }}>
+                {user?.email}
+              </p>
+            </div>
+            <button type="button" className="btn-danger !min-h-8 text-xs" onClick={handleLogout}>
+              <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Sair</span>
+            </button>
+          </div>
+        }
+      >
+        <nav aria-label="Navegação móvel" className="space-y-1 p-3">
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             return (
               <NavLink
                 key={item.to}
                 to={item.to}
-                aria-label={item.label}
-                title={collapsed ? item.label : undefined}
-                onClick={() => setMobileOpen(false)}
-                className={({ isActive }) =>
-                  cn(
-                    'flex items-center gap-2.5 rounded-lg py-2 text-[13px] transition-colors duration-150 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]',
-                    collapsed ? 'justify-center px-0' : 'px-3',
-                    !isActive && 'hover:bg-[var(--surface-3)] hover:text-[var(--text)]'
-                  )
-                }
+                onClick={(e) => handleNavClick(e, item.to)}
+                className="flex items-center gap-3 rounded-[6px] border px-3 py-2.5 font-mono text-xs font-medium transition-colors"
                 style={({ isActive }) =>
                   isActive
                     ? {
+                        borderColor: 'var(--brand)',
                         background: 'var(--sidebar-active-bg)',
-                        color: 'var(--sidebar-active-text)',
+                        color: 'var(--ink)',
                         fontWeight: 600,
                       }
-                    : { color: 'var(--text-muted)' }
+                    : {
+                        borderColor: 'transparent',
+                        color: 'var(--muted-2)',
+                      }
                 }
               >
                 {({ isActive }) => (
                   <>
                     <Icon
                       className="h-4 w-4 shrink-0"
-                      style={{ color: isActive ? 'var(--primary)' : 'currentColor' }}
+                      style={{ color: isActive ? 'var(--brand)' : 'currentColor' }}
                       aria-hidden="true"
                     />
-                    {!collapsed && <span className="truncate">{item.label}</span>}
+                    <span>{item.label}</span>
                   </>
                 )}
               </NavLink>
             );
           })}
-        </nav>
 
-        {/* Footer: Portal link, User card, Theme toggle, Logout */}
-        <div className="space-y-1.5 border-t p-2.5" style={{ borderColor: 'var(--border)' }}>
-          <a
-            href={MAIN_PORTAL_URL}
-            title={collapsed ? 'Ir para Portal Principal' : undefined}
-            aria-label="Ir para Portal Principal"
-            className={cn(
-              'flex items-center gap-2.5 rounded-lg py-2 text-[13px] font-medium transition-colors hover:bg-[var(--surface-3)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]',
-              collapsed ? 'mx-auto h-10 w-10 justify-center px-0' : 'w-full px-3'
-            )}
-            style={{ color: 'var(--primary)' }}
-          >
-            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {!collapsed && <span className="truncate">Portal Principal</span>}
-          </a>
-
-          {!collapsed && (
-            <div className="rounded-lg px-2.5 py-2" style={{ background: 'var(--surface-2)' }}>
-              <p className="truncate text-xs font-semibold" style={{ color: 'var(--text)' }}>
-                {user?.name || 'Administrador'}
-              </p>
-              <p className="mt-0.5 truncate font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                {user?.email}
-              </p>
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={toggleTheme}
-            title={theme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
-            aria-label={theme === 'dark' ? 'Alternar para tema claro' : 'Alternar para tema escuro'}
-            className={cn(
-              'flex items-center gap-2.5 rounded-lg py-2 text-[13px] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]',
-              collapsed ? 'mx-auto h-10 w-10 justify-center px-0' : 'w-full px-3'
-            )}
-            style={{ color: 'var(--text-muted)' }}
-          >
-            {theme === 'dark' ? (
-              <Sun className="h-4 w-4 shrink-0" style={{ color: 'var(--warning)' }} aria-hidden="true" />
-            ) : (
-              <Moon className="h-4 w-4 shrink-0" style={{ color: 'var(--primary)' }} aria-hidden="true" />
-            )}
-            {!collapsed && <span>{theme === 'dark' ? 'Tema Claro' : 'Tema Escuro'}</span>}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Sair"
-            aria-label="Sair do painel administrativo"
-            className={cn(
-              'flex items-center gap-2.5 rounded-lg py-2 text-[13px] transition-colors hover:bg-[var(--surface-3)] hover:text-[var(--error)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--error)]',
-              collapsed ? 'mx-auto h-10 w-10 justify-center px-0' : 'w-full px-3'
-            )}
-            style={{ color: 'var(--text-muted)' }}
-          >
-            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {!collapsed && <span>Sair</span>}
-          </button>
-        </div>
-      </aside>
-
-      {/* Main Content */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Mobile Top Bar */}
-        <header
-          className="flex h-14 shrink-0 items-center justify-between gap-3 border-b px-3 md:hidden"
-          style={{ background: 'var(--surface-1)', borderColor: 'var(--border)' }}
-        >
-          <div className="flex min-w-0 items-center gap-2.5">
-            <button
-              ref={openMenuBtnRef}
-              type="button"
-              aria-label="Abrir menu"
-              aria-controls="admin-primary-nav"
-              aria-expanded={mobileOpen}
-              onClick={() => setMobileOpen(true)}
-              className="btn-ghost !p-2"
-            >
-              <Menu className="h-5 w-5" aria-hidden="true" />
-            </button>
-            <GoStateLogo size={26} className="shrink-0" />
-            <span className="truncate text-sm font-semibold" style={{ color: 'var(--text)' }}>
-              goState <span style={{ color: 'var(--primary)' }}>Admin</span>
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Tema Claro' : 'Tema Escuro'}
-              className="btn-ghost !p-2"
-            >
-              {theme === 'dark' ? (
-                <Sun className="h-4 w-4" style={{ color: 'var(--warning)' }} aria-hidden="true" />
-              ) : (
-                <Moon className="h-4 w-4" style={{ color: 'var(--primary)' }} aria-hidden="true" />
-              )}
-            </button>
+          <div className="border-t pt-2 mt-2" style={{ borderColor: 'var(--hair)' }}>
             <a
               href={MAIN_PORTAL_URL}
-              aria-label="Ir para Portal Principal"
-              className="btn-ghost !p-2"
-              style={{ color: 'var(--primary)' }}
+              className="flex items-center justify-between rounded-[6px] border px-3 py-2.5 font-mono text-xs font-semibold"
+              style={{ borderColor: 'var(--hair)', background: 'var(--deep)', color: 'var(--brand)' }}
             >
-              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              <span>Abrir Portal Principal (:5173)</span>
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
             </a>
           </div>
-        </header>
+        </nav>
+      </TechnicalDialog>
 
-        <main
-          className="min-w-0 flex-1 overflow-y-auto page-transition"
-          style={{ background: 'var(--bg)' }}
-        >
-          {children}
-        </main>
-      </div>
+      {/* Main Content */}
+      <main className="app-main min-w-0 flex-1">
+        {children}
+      </main>
     </div>
   );
 }
@@ -372,9 +343,9 @@ export default function App() {
           path="/dashboard"
           element={
             <RequireAdmin>
-              <Layout>
+              <TowerLayout>
                 <DashboardPage />
-              </Layout>
+              </TowerLayout>
             </RequireAdmin>
           }
         />
@@ -382,9 +353,9 @@ export default function App() {
           path="/agents"
           element={
             <RequireAdmin>
-              <Layout>
+              <TowerLayout>
                 <AgentsPage />
-              </Layout>
+              </TowerLayout>
             </RequireAdmin>
           }
         />
@@ -392,9 +363,9 @@ export default function App() {
           path="/containers"
           element={
             <RequireAdmin>
-              <Layout>
+              <TowerLayout>
                 <ContainersPage />
-              </Layout>
+              </TowerLayout>
             </RequireAdmin>
           }
         />
@@ -402,9 +373,9 @@ export default function App() {
           path="/users"
           element={
             <RequireAdmin>
-              <Layout>
+              <TowerLayout>
                 <UsersPage />
-              </Layout>
+              </TowerLayout>
             </RequireAdmin>
           }
         />
@@ -412,9 +383,9 @@ export default function App() {
           path="/artifacts"
           element={
             <RequireAdmin>
-              <Layout>
+              <TowerLayout>
                 <ArtifactsPage />
-              </Layout>
+              </TowerLayout>
             </RequireAdmin>
           }
         />
@@ -423,9 +394,9 @@ export default function App() {
           path="/logs"
           element={
             <RequireAdmin>
-              <Layout>
+              <TowerLayout>
                 <LogsPage />
-              </Layout>
+              </TowerLayout>
             </RequireAdmin>
           }
         />
@@ -433,9 +404,9 @@ export default function App() {
           path="/api-tokens"
           element={
             <RequireAdmin>
-              <Layout>
+              <TowerLayout>
                 <ApiTokensPage />
-              </Layout>
+              </TowerLayout>
             </RequireAdmin>
           }
         />

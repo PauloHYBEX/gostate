@@ -30,14 +30,21 @@ import {
   Download,
   Filter,
   Layers,
+  LayoutGrid,
+  List,
+  Pin,
+  PinOff,
   Sliders,
   Zap,
   ChevronDown,
   ChevronUp,
 } from 'lucide-react';
 import { useToast } from '../components/Toast';
+import TechnicalDialog from '../components/TechnicalDialog';
+import { navigateWithTransition } from '../lib/viewTransition';
 import EphemeralExecutions from '../features/ephemeral-environments/EphemeralExecutions';
 import { execEngineApi, type BatchRecord } from '../features/executions/api';
+import MultiWatchGrid from '../features/executions/MultiWatchGrid';
 import RerunWithBaseModal from '../features/executions/RerunWithBaseModal';
 
 const STATUS_FILTERS = [
@@ -115,6 +122,16 @@ export default function ExecutionsPage() {
   const [expandedBatchId, setExpandedBatchId] = useState<string | null>(null);
   const [showEphemeral, setShowEphemeral] = useState(false);
   const [rerunTarget, setRerunTarget] = useState<{ executionId?: string; testCaseId?: string | null; title?: string } | null>(null);
+  const [viewMode, setViewMode] = useState<'list' | 'multiwatch'>('list');
+  const [pinnedIds, setPinnedIds] = useState<string[]>([]);
+
+  const togglePin = (id: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
+    setPinnedIds((prev) => {
+      if (prev.includes(id)) return prev.filter((item) => item !== id);
+      return [...prev, id].slice(-4);
+    });
+  };
 
   const toggleCompare = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -296,21 +313,55 @@ export default function ExecutionsPage() {
     <div className="page-shell-wide">
       {/* Header */}
       <div className="page-header">
-        <div className="min-w-0">
-          <h1 className="text-[var(--text)]">Execuções & Lotes Paralelos</h1>
-          <p className="text-sm mt-1 text-[var(--text-muted)]">
-            Dispare suítes ou planos em paralelo (1x–10x) e acompanhe execuções ao vivo.
+        <div className="min-w-0 space-y-1">
+          <span className="oc-eyebrow">Monitoramento &amp; Execução</span>
+          <h1 className="text-[var(--text)]">Execuções &amp; Lotes Paralelos</h1>
+          <p className="text-sm prose-copy text-[var(--text-muted)]">
+            Dispare suítes em paralelo (1x–10x), acompanhe até 4 streams simultâneos no Multi-Watch 2×2 ou audite o histórico.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowBatchModal(true)}
-          className="btn-primary shrink-0 w-full sm:w-auto"
-        >
-          <Zap className="w-4 h-4" />
-          <span>Execução em Lote (Paralela)</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+          <div className="inline-flex rounded-md border border-[var(--border)] bg-[var(--deep)] p-0.5" role="group" aria-label="Modo de visualização">
+            <button
+              type="button"
+              onClick={() => setViewMode('list')}
+              aria-pressed={viewMode === 'list'}
+              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 font-mono text-xs font-semibold transition-colors cursor-pointer ${
+                viewMode === 'list' ? 'bg-[var(--action)] text-white' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              <List className="w-3.5 h-3.5" /> Lista Hairline
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode('multiwatch')}
+              aria-pressed={viewMode === 'multiwatch'}
+              className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1.5 font-mono text-xs font-semibold transition-colors cursor-pointer ${
+                viewMode === 'multiwatch' ? 'bg-[var(--action)] text-white' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" /> Multi-Watch 2×2
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowBatchModal(true)}
+            className="btn-primary shrink-0 w-full sm:w-auto"
+          >
+            <Zap className="w-4 h-4" />
+            <span>Execução em Lote (Paralela)</span>
+          </button>
+        </div>
       </div>
+
+      {viewMode === 'multiwatch' && (
+        <MultiWatchGrid
+          executions={pageExecutions}
+          pinnedIds={pinnedIds}
+          onTogglePin={(id) => togglePin(id)}
+          onOpenExecution={(id) => navigateWithTransition(navigate, `/executions/${id}`)}
+        />
+      )}
 
       <div className="flex flex-wrap items-center gap-3">
         <label htmlFor="execution-project" className="text-sm font-semibold text-[var(--text)]">
@@ -470,7 +521,7 @@ export default function ExecutionsPage() {
         </div>
       </header>
 
-      {/* Summary cards */}
+      {/* Telemetry Ribbon */}
       {total > 0 &&
         (() => {
           const allTotal: number = total;
@@ -479,9 +530,9 @@ export default function ExecutionsPage() {
           const failedCount2 = pageExecutions.filter((e) => e.status === 'failed').length;
           const pr = pageExecutions.length > 0 ? Math.round((passedCount / pageExecutions.length) * 100) : 0;
           return (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 flex-shrink-0">
-              <div className="card px-4 py-3">
-                <p className="text-xs mb-1 text-[var(--text-muted)]">Aprovação nesta página</p>
+            <div className="oc-ribbon flex-shrink-0">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-wider mb-1 text-[var(--muted)]">Aprovação (Página)</p>
                 <div className="flex items-center gap-2">
                   <span className={`text-lg font-bold font-mono tabular-nums ${pr >= 80 ? 'text-[var(--success)]' : pr >= 50 ? 'text-[var(--warning)]' : 'text-[var(--error)]'}`}>
                     {pr}%
@@ -491,16 +542,16 @@ export default function ExecutionsPage() {
                   </div>
                 </div>
               </div>
-              <div className="card px-4 py-3">
-                <p className="text-xs mb-0.5 text-[var(--text-muted)]">Passaram nesta página</p>
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-wider mb-0.5 text-[var(--muted)]">Passaram</p>
                 <p className="text-lg font-bold font-mono tabular-nums text-[var(--success)]">{passedCount}</p>
               </div>
-              <div className="card px-4 py-3">
-                <p className="text-xs mb-0.5 text-[var(--text-muted)]">Falharam nesta página</p>
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-wider mb-0.5 text-[var(--muted)]">Falharam</p>
                 <p className="text-lg font-bold font-mono tabular-nums text-[var(--error)]">{failedCount2}</p>
               </div>
-              <div className="card px-4 py-3">
-                <p className="text-xs mb-0.5 text-[var(--text-muted)]">Total filtrado</p>
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-wider mb-0.5 text-[var(--muted)]">Total Filtrado</p>
                 <p className={`text-lg font-bold font-mono tabular-nums ${runningCount > 0 ? 'text-[var(--primary)]' : 'text-[var(--text)]'}`}>
                   {allTotal}
                 </p>
@@ -580,7 +631,7 @@ export default function ExecutionsPage() {
           )}
         </div>
       ) : (
-        <div className="card overflow-hidden flex-shrink-0">
+        <div className="oc-ledger flex-shrink-0">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[780px] text-sm">
               <thead>
@@ -602,7 +653,7 @@ export default function ExecutionsPage() {
                     className={`cv-auto border-b border-[var(--border)] transition-colors cursor-pointer group hover:bg-[var(--surface-2)] ${
                       compareSet.has(exec.id) ? 'ring-1 ring-inset ring-sky-500/40 bg-sky-500/5' : ''
                     }`}
-                    onClick={() => navigate(`/executions/${exec.id}`)}
+                    onClick={() => navigateWithTransition(navigate, `/executions/${exec.id}`)}
                   >
                     <td className="px-4 py-3">
                       <StatusDot status={exec.status} />
@@ -641,6 +692,22 @@ export default function ExecutionsPage() {
                     <td className="px-4 py-3 text-xs text-[var(--text-muted)]">{formatDate(exec.created_at)}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          className={`p-1.5 rounded transition-all ${
+                            pinnedIds.includes(exec.id)
+                              ? 'text-[var(--primary)] bg-[var(--primary)]/15'
+                              : 'opacity-70 sm:opacity-0 group-hover:opacity-100 hover:bg-[var(--primary)]/10 hover:text-[var(--primary)] text-[var(--text-muted)]'
+                          }`}
+                          onClick={(e) => {
+                            togglePin(exec.id, e);
+                            if (viewMode !== 'multiwatch') setViewMode('multiwatch');
+                          }}
+                          title={pinnedIds.includes(exec.id) ? 'Desafixar do Multi-Watch' : 'Fixar no Multi-Watch 2×2'}
+                          aria-label={pinnedIds.includes(exec.id) ? 'Desafixar do Multi-Watch' : 'Fixar no Multi-Watch 2×2'}
+                        >
+                          {pinnedIds.includes(exec.id) ? <PinOff className="w-3.5 h-3.5" /> : <Pin className="w-3.5 h-3.5" />}
+                        </button>
                         <button
                           type="button"
                           className={`p-1.5 rounded transition-all ${
@@ -870,24 +937,30 @@ function LaunchBatchModal({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 backdrop-blur-sm p-4" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Lançar lote paralelo"
-        className="card w-full max-w-lg p-5 space-y-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
-          <div>
-            <h2 className="text-base font-bold text-[var(--text)]">Execução em Lote (Paralela)</h2>
-            <p className="text-xs text-[var(--text-muted)]">Execute uma suíte ou plano inteiro simultaneamente.</p>
-          </div>
-          <button type="button" onClick={onClose} className="btn-ghost p-1">
-            <X className="w-4 h-4" />
+    <TechnicalDialog
+      open
+      onClose={onClose}
+      size="md"
+      eyebrow="Orquestração Paralela"
+      title="Execução em Lote (Paralela)"
+      ariaLabel="Lançar lote paralelo"
+      footer={
+        <>
+          <button type="button" className="btn-secondary flex-1" onClick={onClose}>
+            Cancelar
           </button>
-        </div>
-
+          <button
+            type="button"
+            disabled={!projectId || !targetId || launchMutation.isPending}
+            onClick={() => launchMutation.mutate()}
+            className="btn-primary flex-1"
+          >
+            {launchMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
+            <span>Disparar {maxParallel}x</span>
+          </button>
+        </>
+      }
+    >
         <div className="space-y-3">
           <label className="block text-xs font-medium text-[var(--text-muted)]">
             Projeto
@@ -1000,23 +1073,7 @@ function LaunchBatchModal({
             </label>
           </div>
         </div>
-
-        <div className="flex gap-2 pt-2 border-t border-[var(--border)]">
-          <button type="button" className="btn-secondary flex-1" onClick={onClose}>
-            Cancelar
-          </button>
-          <button
-            type="button"
-            disabled={!projectId || !targetId || launchMutation.isPending}
-            onClick={() => launchMutation.mutate()}
-            className="btn-primary flex-1"
-          >
-            {launchMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4" />}
-            <span>Disparar {maxParallel}x</span>
-          </button>
-        </div>
-      </div>
-    </div>
+    </TechnicalDialog>
   );
 }
 
@@ -1084,30 +1141,25 @@ function CompareModal({ ids, allExecs, onClose }: { ids: string[]; allExecs: any
   if (!execA || !execB) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/70 backdrop-blur-sm p-4" onClick={onClose}>
-      <div className="card flex flex-col w-full max-w-6xl rounded-xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-5 py-3 border-b border-[var(--border)] flex-shrink-0">
-          <div className="flex items-center gap-2">
-            <Columns2 className="w-4 h-4 text-[var(--primary)]" />
-            <span className="text-sm font-semibold text-[var(--text)]">Comparação de Execuções</span>
-          </div>
-          <button type="button" className="btn-ghost p-1.5" onClick={onClose}>
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 flex-1 overflow-auto divide-y md:divide-y-0 md:divide-x divide-[var(--border)]">
+    <TechnicalDialog
+      open
+      onClose={onClose}
+      size="full"
+      eyebrow="Comparação Lado a Lado"
+      title="Comparação de Execuções"
+      ariaLabel="Comparação de Execuções"
+    >
+        <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[var(--border)]">
           {[execA, execB].map((exec, idx) => (
-            <div key={exec.id} className="p-4 space-y-3 overflow-y-auto">
+            <div key={exec.id} className="p-2 sm:p-3 space-y-3">
               <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-muted)]">
-                <span className="rounded px-1.5 py-0.5 bg-[var(--surface-3)]">{idx === 0 ? 'A' : 'B'}</span>
+                <span className="oc-role-badge" data-tone={idx === 0 ? 'crimson' : 'cyan'}>{idx === 0 ? 'A' : 'B'}</span>
                 <span className="truncate">{exec.tc_title || exec.script_filename || `#${exec.id.slice(0, 8)}`}</span>
               </div>
               <ComparePanel exec={exec} />
             </div>
           ))}
         </div>
-      </div>
-    </div>
+    </TechnicalDialog>
   );
 }

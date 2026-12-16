@@ -110,8 +110,8 @@ export default function VisualFlowCanvas({
     <div className="flex flex-col sm:flex-row flex-1 min-w-0 overflow-hidden relative rounded-xl border border-[var(--border)] bg-[var(--surface-1)]">
       {/* Compact Orange-style Categorized Palette */}
       <div className="w-full sm:w-52 lg:w-56 max-h-48 sm:max-h-none border-b sm:border-b-0 sm:border-r border-[var(--border)] bg-[var(--surface-1)] flex flex-col flex-shrink-0">
-        <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--border)] flex-shrink-0">
-          <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--text-muted)]">Widgets do Fluxo</span>
+        <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--border)] flex-shrink-0 bg-[var(--deep)]">
+          <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--text-muted)]">[01] Widgets</span>
           <span className="font-mono text-[10px] text-[var(--text-muted)]">{nodes.length} nós</span>
         </div>
         <div className="flex-1 overflow-y-auto p-2.5 space-y-3">
@@ -212,9 +212,10 @@ export default function VisualFlowCanvas({
       </div>
 
       {/* ReactFlow Graph with compact live status bar */}
-      <div className="flex-1 flex flex-col min-w-0 bg-[var(--surface-2)]">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] bg-[var(--surface-1)]/85 text-[11px]">
+      <div className="flex-1 flex flex-col min-w-0 bg-[var(--deep)]">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border)] bg-[var(--deep)] text-[11px]">
           <div className="flex items-center gap-3 text-[var(--text-muted)] font-mono">
+            <span className="font-bold">[02] CANVAS</span>
             <span>{nodes.length} blocos</span>
             <span>{edges.length} conexões</span>
           </div>
@@ -228,7 +229,7 @@ export default function VisualFlowCanvas({
             </span>
           )}
         </div>
-        <div ref={flowContainer} className="flex-1 min-h-[25rem] min-w-0 sm:h-[62dvh]">
+        <div ref={flowContainer} className="flex-1 min-h-[26rem] min-w-0 sm:h-[62dvh]">
         <ReactFlow
           onInit={(instance) => {
             flowInstance.current = instance;
@@ -252,7 +253,7 @@ export default function VisualFlowCanvas({
           onPaneClick={() => setSelectedNodeId(null)}
           fitView
         >
-          <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="var(--border)" />
+          <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="var(--hair)" />
           <Controls />
         </ReactFlow>
         </div>
@@ -260,9 +261,9 @@ export default function VisualFlowCanvas({
 
       {/* Right Property Inspector */}
       {selectedNode && (
-        <div className="absolute inset-0 z-20 sm:relative sm:inset-auto w-full sm:w-80 border-l border-[var(--border)] bg-[var(--surface-1)] flex flex-col flex-shrink-0">
-          <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)] flex-shrink-0">
-            <span className="text-xs font-bold uppercase tracking-wider text-[var(--text)]">Inspetor de Propriedades</span>
+        <div className="absolute inset-0 z-20 sm:relative sm:inset-auto w-full sm:w-80 border-l border-[var(--border)] bg-[var(--deep)] flex flex-col flex-shrink-0">
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-[var(--border)] flex-shrink-0">
+            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[var(--text)]">[03] Inspetor</span>
             <button type="button" onClick={() => setSelectedNodeId(null)} className="btn-ghost p-1" aria-label="Fechar inspetor">
               <X className="w-4 h-4" />
             </button>

@@ -1,4 +1,5 @@
-import { Loader2, Play, X } from 'lucide-react';
+import { Loader2, Play } from 'lucide-react';
+import TechnicalDialog from '../../components/TechnicalDialog';
 
 const BROWSER_OPTIONS = [
   { id: 'chromium', label: 'Chromium' },
@@ -31,8 +32,6 @@ export default function RunConfigModal({
   onConfirm: () => void;
   isPending: boolean;
 }) {
-  if (!open) return null;
-
   const toggleBrowser = (id: string) => {
     const exists = values.browsers.includes(id);
     if (exists && values.browsers.length === 1) return;
@@ -41,20 +40,26 @@ export default function RunConfigModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Configurar execução"
-        className="card rounded-xl w-full max-w-md p-5 shadow-xl space-y-4"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center justify-between border-b border-[var(--border)] pb-3">
-          <h2 className="text-base font-bold text-[var(--text)]">Iniciar Execução</h2>
-          <button type="button" onClick={onClose} className="btn-ghost p-1" aria-label="Fechar modal">
-            <X className="w-4 h-4" />
+    <TechnicalDialog
+      open={open}
+      onClose={onClose}
+      size="sm"
+      eyebrow="Parâmetros de Execução"
+      title="Iniciar Execução"
+      ariaLabel="Configurar execução"
+      footer={
+        <>
+          <button type="button" className="btn-secondary flex-1" onClick={onClose}>
+            Cancelar
           </button>
-        </div>
+          <button type="button" className="btn-primary flex-1" disabled={isPending} onClick={onConfirm}>
+            {isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+            <span>Disparar</span>
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-4">
 
         <label className="block text-xs font-medium text-[var(--text-muted)]">
           Ambiente de teste
@@ -131,17 +136,7 @@ export default function RunConfigModal({
             Gravar Vídeo da Execução
           </label>
         </div>
-
-        <div className="flex gap-2 pt-2 border-t border-[var(--border)]">
-          <button type="button" className="btn-secondary flex-1" onClick={onClose}>
-            Cancelar
-          </button>
-          <button type="button" className="btn-primary flex-1" disabled={isPending} onClick={onConfirm}>
-            {isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-            <span>Disparar</span>
-          </button>
-        </div>
       </div>
-    </div>
+    </TechnicalDialog>
   );
 }

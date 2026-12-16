@@ -20,6 +20,7 @@ import {
 import { useToast } from '../../components/Toast';
 import { API_BASE } from '../../lib/api';
 import { getSharedSocket, useThrottledQueryInvalidation } from '../../lib/socket';
+import { navigateWithTransition } from '../../lib/viewTransition';
 import { formatDate } from '../../lib/utils';
 import CodeViewer from '../shared/CodeViewer';
 import { cicdApi, type CicdBatch } from './api';
@@ -385,11 +386,9 @@ export default function CicdPipelinesPage() {
     <div className="page-shell-wide space-y-6">
       <header className="page-header">
         <div className="min-w-0 space-y-1">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
-            Automação Contínua · Pipelines
-          </p>
-          <h1 className="text-[var(--text)]">Integrações CI/CD & JUnit</h1>
-          <p className="text-sm text-[var(--text-muted)]">
+          <span className="oc-eyebrow">Automação Contínua · Pipelines</span>
+          <h1 className="text-[var(--text)]">Integrações CI/CD &amp; JUnit</h1>
+          <p className="text-sm prose-copy text-[var(--text-muted)]">
             Configure o pipeline da sua equipe em segundos, gere badges SVG de status e acompanhe lotes disparados por CI/CD.
           </p>
         </div>
@@ -405,7 +404,12 @@ export default function CicdPipelinesPage() {
 
       {/* Step-by-Step Configurator */}
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] gap-5 items-start">
-        <section aria-label="Configurador CI/CD" className="card p-4 sm:p-5 space-y-5">
+        <section aria-label="Configurador CI/CD" className="oc-pane overflow-hidden">
+          <div className="oc-pane-head">
+            <span>[01] CONFIGURADOR CI/CD</span>
+            <span className="oc-role-badge" data-tone="amber">YAML / JUNIT</span>
+          </div>
+          <div className="p-4 sm:p-5 space-y-5">
           {/* Step 1: Platform */}
           <div className="space-y-2.5">
             <span className="text-xs font-bold uppercase tracking-wider text-[var(--primary)]">
@@ -598,6 +602,7 @@ export default function CicdPipelinesPage() {
               </button>
             </div>
           </div>
+          </div>
         </section>
 
         {/* Right: Generated Pipeline + JUnit + SVG Badge */}
@@ -609,8 +614,8 @@ export default function CicdPipelinesPage() {
             maxHeight="380px"
           />
 
-          <div className="card p-4 space-y-3">
-            <h2 className="text-sm font-semibold text-[var(--text)]">Endpoints & Badge de Status</h2>
+          <div className="oc-pane p-4 space-y-3">
+            <h2 className="text-sm font-mono font-semibold text-[var(--text)]">Endpoints &amp; Badge de Status</h2>
             <div className="space-y-2 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface-2)] px-3 py-2">
                 <div className="min-w-0">
@@ -642,14 +647,15 @@ export default function CicdPipelinesPage() {
       </div>
 
       {/* Live CI Execution Batches Table */}
-      <section aria-label="Lotes CI/CD executados" className="card overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-[var(--border)]">
+      <section aria-label="Lotes CI/CD executados" className="oc-ledger">
+        <div className="oc-pane-head">
           <div className="flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-[var(--primary)]" />
-            <h2 className="text-sm font-semibold text-[var(--text)]">
-              Lotes Executados via CI/CD ({batches.length})
+            <Terminal className="w-3.5 h-3.5 text-[var(--primary)]" />
+            <h2>
+              [02] LOTES EXECUTADOS VIA CI/CD ({batches.length})
             </h2>
           </div>
+          <span className="oc-role-badge" data-tone="cyan">SWISS LEDGER</span>
         </div>
 
         {batchesQuery.isPending ? (
@@ -743,7 +749,7 @@ export default function CicdPipelinesPage() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => navigate(`/executions?projectId=${encodeURIComponent(b.project_id)}`)}
+                            onClick={() => navigateWithTransition(navigate, `/executions?projectId=${encodeURIComponent(b.project_id)}`)}
                             className="btn-ghost p-1.5"
                             title="Ver execuções"
                           >

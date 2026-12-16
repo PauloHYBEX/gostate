@@ -7,10 +7,7 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
-  Clock3,
-  Cpu,
   FolderPlus,
-  Gauge,
   Layers,
   ListChecks,
   PlayCircle,
@@ -203,7 +200,7 @@ export default function DashboardPage() {
           }
         }
       } catch {
-        /* ignore malformed json */
+        /* ignore */
       }
     }
     if (latencies.length > 0) {
@@ -255,127 +252,121 @@ export default function DashboardPage() {
 
   return (
     <article className="page-shell-wide page-transition" aria-labelledby="dashboard-title">
-      {/* Header */}
+      {/* Editorial Header */}
       <header className="page-header">
         <div className="min-w-0">
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex flex-wrap items-center gap-2.5 mb-1.5">
+            <span className="oc-eyebrow">Cockpit Operacional</span>
             <span
-              className="text-[11px] font-semibold uppercase tracking-wider"
-              style={{ color: 'var(--text-muted)' }}
-            >
-              Centro de Comando QA
-            </span>
-            <span
-              className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium border"
-              style={{
-                borderColor: 'var(--border)',
-                background: 'var(--surface-2)',
-                color: liveConnected ? 'var(--success)' : 'var(--text-muted)',
-              }}
+              className="oc-role-badge"
+              data-tone={liveConnected ? 'emerald' : 'neutral'}
             >
               <Radio className="w-3 h-3" aria-hidden="true" />
-              {liveConnected ? 'Tempo real ativo' : 'Sincronizado'}
+              {liveConnected ? 'WS TEMPO REAL' : 'SINCRONIZADO'}
             </span>
           </div>
-          <h1 id="dashboard-title">Dashboard Operacional</h1>
-          <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
-            Acompanhe execuções paralelas, saúde da API, evidências e cobertura de testes.
+          <h1 id="dashboard-title">Dashboard</h1>
+          <p className="prose-copy mt-1 text-sm" style={{ color: 'var(--muted-2)' }}>
+            Telemetria de execuções paralelas, saúde da API, cobertura QA e início rápido.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <Link className="btn-secondary" to="/app/qa-hub">
-            <BookOpen size={16} aria-hidden="true" />
+            <BookOpen size={15} aria-hidden="true" />
             <span>QA Hub</span>
           </Link>
           <Link className="btn-primary" to={`/executions${projectQuerySuffix}`}>
-            <PlayCircle size={16} aria-hidden="true" />
+            <PlayCircle size={15} aria-hidden="true" />
             <span>Execuções</span>
           </Link>
         </div>
       </header>
 
       {/* Guided 3-Step Quickstart Bar */}
-      <section
-        aria-label="Início rápido guiado"
-        className="card p-4 sm:p-5"
-        style={{ background: 'var(--surface-1)' }}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4" style={{ color: 'var(--primary)' }} aria-hidden="true" />
-            <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-              Início rápido em 3 passos
-            </h2>
-          </div>
-          <span className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            Fluxo guiado sem necessidade de código
+      <section aria-label="Início rápido guiado" className="oc-pane overflow-hidden">
+        <div className="oc-pane-head">
+          <span className="inline-flex items-center gap-2">
+            <Sparkles className="w-3.5 h-3.5" style={{ color: 'var(--amber)' }} aria-hidden="true" />
+            <span>INÍCIO RÁPIDO EM 3 PASSOS</span>
+          </span>
+          <span className="oc-role-badge" data-tone="amber">
+            FLUXO SEM CÓDIGO
           </span>
         </div>
 
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--hair)]">
           <Link
             to="/projects"
-            className="flex items-start gap-3 rounded-xl border p-3 transition-colors hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
-            style={{ borderColor: 'var(--border)' }}
+            className="flex items-start gap-3 p-3.5 transition-colors hover:bg-[var(--deep)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
           >
             <span
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums shrink-0"
-              style={{ background: 'var(--primary-dim)', color: 'var(--primary)' }}
+              className="w-6 h-6 rounded-[4px] flex items-center justify-center font-mono text-xs font-bold tabular-nums shrink-0 border"
+              style={{
+                borderColor: 'color-mix(in srgb, var(--amber) 40%, var(--hair))',
+                color: 'var(--amber)',
+                background: 'color-mix(in srgb, var(--amber) 10%, var(--pane-solid))',
+              }}
             >
-              1
+              01
             </span>
             <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5 text-sm font-semibold">
-                <FolderPlus className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--primary)' }} aria-hidden="true" />
+              <span className="flex items-center gap-1.5 font-mono text-xs font-semibold">
+                <FolderPlus className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--brand)' }} aria-hidden="true" />
                 Selecione ou crie um projeto
               </span>
-              <span className="block text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                Organize suítes, ambientes e acessos da equipe.
+              <span className="prose-copy block text-xs mt-1" style={{ color: 'var(--muted-2)' }}>
+                Organize suítes, ambientes e permissões por produto.
               </span>
             </span>
           </Link>
 
           <Link
             to={`/app/test-cases${projectQuerySuffix}`}
-            className="flex items-start gap-3 rounded-xl border p-3 transition-colors hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
-            style={{ borderColor: 'var(--border)' }}
+            className="flex items-start gap-3 p-3.5 transition-colors hover:bg-[var(--deep)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
           >
             <span
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums shrink-0"
-              style={{ background: 'var(--primary-dim)', color: 'var(--primary)' }}
+              className="w-6 h-6 rounded-[4px] flex items-center justify-center font-mono text-xs font-bold tabular-nums shrink-0 border"
+              style={{
+                borderColor: 'color-mix(in srgb, var(--cyan) 40%, var(--hair))',
+                color: 'var(--cyan)',
+                background: 'color-mix(in srgb, var(--cyan) 10%, var(--pane-solid))',
+              }}
             >
-              2
+              02
             </span>
             <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5 text-sm font-semibold">
-                <ListChecks className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--primary)' }} aria-hidden="true" />
+              <span className="flex items-center gap-1.5 font-mono text-xs font-semibold">
+                <ListChecks className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--cyan)' }} aria-hidden="true" />
                 Monte um caso guiado ou importe specs
               </span>
-              <span className="block text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                Use templates sem código ou o acervo do QA Hub.
+              <span className="prose-copy block text-xs mt-1" style={{ color: 'var(--muted-2)' }}>
+                Use rotinas Essence QA ou o inspetor de seletores ao vivo.
               </span>
             </span>
           </Link>
 
           <Link
             to={`/executions${projectQuerySuffix}`}
-            className="flex items-start gap-3 rounded-xl border p-3 transition-colors hover:bg-[var(--surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)]"
-            style={{ borderColor: 'var(--border)' }}
+            className="flex items-start gap-3 p-3.5 transition-colors hover:bg-[var(--deep)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
           >
             <span
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-xs font-bold tabular-nums shrink-0"
-              style={{ background: 'var(--primary-dim)', color: 'var(--primary)' }}
+              className="w-6 h-6 rounded-[4px] flex items-center justify-center font-mono text-xs font-bold tabular-nums shrink-0 border"
+              style={{
+                borderColor: 'color-mix(in srgb, var(--emerald) 40%, var(--hair))',
+                color: 'var(--emerald)',
+                background: 'color-mix(in srgb, var(--emerald) 10%, var(--pane-solid))',
+              }}
             >
-              3
+              03
             </span>
             <span className="min-w-0 flex-1">
-              <span className="flex items-center gap-1.5 text-sm font-semibold">
-                <PlayCircle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--primary)' }} aria-hidden="true" />
-                Dispare em paralelo e revise evidências
+              <span className="flex items-center gap-1.5 font-mono text-xs font-semibold">
+                <PlayCircle className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--emerald)' }} aria-hidden="true" />
+                Dispare em paralelo e revise vídeos
               </span>
-              <span className="block text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                Acompanhe logs, latência (ms) e screenshots ao vivo.
+              <span className="prose-copy block text-xs mt-1" style={{ color: 'var(--muted-2)' }}>
+                Multi-Watch 2×2, latência (ms) e gravações .webm.
               </span>
             </span>
           </Link>
@@ -386,250 +377,132 @@ export default function DashboardPage() {
       {(activeRuns.length > 0 || (totals?.active ?? 0) > 0) && (
         <section
           aria-label="Execuções ativas em tempo real"
-          className="rounded-xl border p-4 flex flex-wrap items-center justify-between gap-3"
+          className="oc-pane px-4 py-3 flex flex-wrap items-center justify-between gap-3"
           style={{
-            background: 'var(--primary-dim)',
-            borderColor: 'color-mix(in srgb, var(--primary) 45%, var(--border))',
+            borderColor: 'color-mix(in srgb, var(--cyan) 48%, var(--hair))',
+            background: 'color-mix(in srgb, var(--cyan) 7%, var(--pane-solid))',
           }}
         >
           <div className="flex items-center gap-3 min-w-0">
-            <span
-              className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
-              style={{ background: 'var(--surface-1)', color: 'var(--primary)' }}
-            >
-              <Activity className="w-5 h-5 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
-            </span>
+            <Activity
+              className="w-4 h-4 shrink-0 animate-pulse motion-reduce:animate-none"
+              style={{ color: 'var(--cyan)' }}
+              aria-hidden="true"
+            />
             <div className="min-w-0">
-              <p className="text-sm font-semibold tabular-nums" style={{ color: 'var(--text)' }}>
+              <p className="font-mono text-xs font-semibold tabular-nums" style={{ color: 'var(--ink)' }}>
                 {totals?.active ?? activeRuns.length}{' '}
                 {(totals?.active ?? activeRuns.length) === 1
-                  ? 'execução ativa neste momento'
-                  : 'execuções ativas neste momento'}
+                  ? 'EXECUÇÃO ATIVA AGORA'
+                  : 'EXECUÇÕES ATIVAS AGORA'}
               </p>
-              <p className="text-xs truncate" style={{ color: 'var(--text-muted)' }}>
+              <p className="text-xs truncate mt-0.5" style={{ color: 'var(--muted-2)' }}>
                 {lastLiveEvent?.name
-                  ? `Último passo ao vivo: ${lastLiveEvent.name}`
+                  ? `Último passo: ${lastLiveEvent.name}`
                   : activeRuns[0]?.title
-                    ? `Em andamento: ${activeRuns[0].title} (${activeRuns[0].projectName})`
-                    : 'Acompanhe o trace e stream de tela em tempo real.'}
+                    ? `${activeRuns[0].title} (${activeRuns[0].projectName})`
+                    : 'Stream e telemetria disponíveis no trace viewer.'}
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            {activeRuns[0] && (
-              <Link
-                to={
-                  activeRuns[0].kind === 'ephemeral'
-                    ? ephemeralRunPath(activeRuns[0].projectId, activeRuns[0].id)
-                    : `/executions/${activeRuns[0].id}`
-                }
-                className="btn-primary text-xs"
-              >
-                <span>Ver ao vivo</span>
-                <ArrowRight size={14} aria-hidden="true" />
-              </Link>
-            )}
-          </div>
+          {activeRuns[0] && (
+            <Link
+              to={
+                activeRuns[0].kind === 'ephemeral'
+                  ? ephemeralRunPath(activeRuns[0].projectId, activeRuns[0].id)
+                  : `/executions/${activeRuns[0].id}`
+              }
+              className="btn-primary text-xs"
+            >
+              <span>Ver ao vivo</span>
+              <ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          )}
         </section>
       )}
 
       {dashboardQuery.isPending && (
-        <div role="status" className="card p-6 text-sm" style={{ color: 'var(--text-muted)' }}>
-          Carregando indicadores do dashboard...
+        <div role="status" className="oc-pane p-5 font-mono text-xs" style={{ color: 'var(--muted)' }}>
+          CARREGANDO TELEMETRIA DO DASHBOARD...
         </div>
       )}
 
       {dashboardQuery.isError && (
-        <div
-          role="alert"
-          className="card p-5 flex items-center gap-3 text-sm"
-          style={{ color: 'var(--error)' }}
-        >
-          <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden="true" />
+        <div role="alert" className="oc-pane p-5 flex items-center gap-3 text-xs font-mono" style={{ color: 'var(--brand)' }}>
+          <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Não foi possível carregar os dados do dashboard.</span>
         </div>
       )}
 
       {data && totals && (
         <>
-          {/* KPI Grid */}
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <section className="card p-4 sm:p-5 flex items-start gap-3">
-              <span className="section-icon">
-                <CheckCircle2 size={20} style={{ color: 'var(--success)' }} aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                  Taxa de aprovação
-                </h2>
-                <p className="mt-1 text-2xl sm:text-3xl font-bold tabular-nums">{passRate}%</p>
-                <p className="text-xs mt-1 tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                  {totals.passed} aprovadas · {totals.failed} falhas
-                </p>
-              </div>
-            </section>
+          {/* 1px Hairline Telemetry Ribbon (4 KPIs) */}
+          <section aria-label="Indicadores principais" className="oc-ribbon">
+            <div>
+              <p className="oc-eyebrow">Taxa de Aprovação</p>
+              <p className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums mt-2" style={{ color: 'var(--emerald)' }}>
+                {passRate}%
+              </p>
+              <p className="font-mono text-[11px] tabular-nums mt-1" style={{ color: 'var(--muted)' }}>
+                {totals.passed} passed · {totals.failed} failed
+              </p>
+            </div>
 
-            <section className="card p-4 sm:p-5 flex items-start gap-3">
-              <span className="section-icon">
-                <Gauge size={20} style={{ color: 'var(--primary)' }} aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                  Latência / Duração média
-                </h2>
-                <p className="mt-1 text-2xl sm:text-3xl font-bold font-mono tabular-nums">
-                  {avgApiLatencyMs > 0 ? `${avgApiLatencyMs}ms` : '—'}
-                </p>
-                <p className="text-xs mt-1 tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                  Média observada nos testes recentes
-                </p>
-              </div>
-            </section>
+            <div>
+              <p className="oc-eyebrow">Latência Média</p>
+              <p className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums mt-2" style={{ color: 'var(--cyan)' }}>
+                {avgApiLatencyMs > 0 ? `${avgApiLatencyMs}ms` : '—'}
+              </p>
+              <p className="font-mono text-[11px] tabular-nums mt-1" style={{ color: 'var(--muted)' }}>
+                Endpoints & passos recentes
+              </p>
+            </div>
 
-            <section className="card p-4 sm:p-5 flex items-start gap-3">
-              <span className="section-icon">
-                <Clock3 size={20} style={{ color: 'var(--warning)' }} aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                  Execuções registradas
-                </h2>
-                <p className="mt-1 text-2xl sm:text-3xl font-bold tabular-nums">{totals.total}</p>
-                <p className="text-xs mt-1 tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                  {totals.active} ativas · {totalCases} casos ({totalDrafts} rascunhos)
-                </p>
-              </div>
-            </section>
+            <div>
+              <p className="oc-eyebrow">Execuções & Casos</p>
+              <p className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums mt-2" style={{ color: 'var(--ink)' }}>
+                {totals.total}
+              </p>
+              <p className="font-mono text-[11px] tabular-nums mt-1" style={{ color: 'var(--muted)' }}>
+                {totals.active} ativas · {totalCases} casos ({totalDrafts} rasc.)
+              </p>
+            </div>
 
-            <section className="card p-4 sm:p-5 flex items-start gap-3">
-              <span className="section-icon">
-                <Cpu size={20} style={{ color: onlineAgents.length > 0 ? 'var(--success)' : 'var(--text-muted)' }} aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="text-xs font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                  Capacidade da frota
-                </h2>
-                <p className="mt-1 text-2xl sm:text-3xl font-bold font-mono tabular-nums">
-                  {usedSlots}/{totalSlots}
-                </p>
-                <p className="text-xs mt-1 tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                  {onlineAgents.length} de {agentsList.length} agentes online
-                </p>
-              </div>
-            </section>
-          </div>
+            <div>
+              <p className="oc-eyebrow">Capacidade da Frota</p>
+              <p className="font-mono text-2xl sm:text-3xl font-semibold tabular-nums mt-2" style={{ color: 'var(--ink)' }}>
+                {usedSlots}/{totalSlots}
+              </p>
+              <p className="font-mono text-[11px] tabular-nums mt-1" style={{ color: 'var(--muted)' }}>
+                {onlineAgents.length} de {agentsList.length} agentes online
+              </p>
+            </div>
+          </section>
 
-          {/* Main 2-Column Analytical Grid */}
-          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-            {/* Left Column: Trend Chart + Recent Activity */}
+          {/* Asymmetric Split: 46fr (Activity + QA Hub) | 54fr (Trend + Flakiness + Outcomes) */}
+          <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,46fr)_minmax(0,54fr)]">
+            {/* Left Column (46fr): Recent Activity + QA Hub Summary */}
             <div className="space-y-4 min-w-0">
-              <section className="card p-4 sm:p-5" aria-labelledby="trend-title">
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                  <div>
-                    <h2 id="trend-title" className="text-sm sm:text-base font-semibold flex items-center gap-2">
-                      <TrendingUp className="w-4 h-4" style={{ color: 'var(--primary)' }} aria-hidden="true" />
-                      Tendência de execuções (últimos 7 dias)
-                    </h2>
-                    <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                      Comparativo diário entre rodadas aprovadas e falhas
-                    </p>
-                  </div>
-                  <Link
-                    to="/reports"
-                    className="text-xs font-semibold inline-flex items-center gap-1 hover:underline"
-                    style={{ color: 'var(--primary)' }}
-                  >
-                    Relatórios completos
-                    <ArrowRight size={13} aria-hidden="true" />
-                  </Link>
-                </div>
-
-                {trendData.length === 0 ? (
-                  <div
-                    className="h-52 rounded-lg border border-dashed flex items-center justify-center text-sm"
-                    style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-                  >
-                    Sem histórico suficiente nos últimos 7 dias para exibir gráfico.
-                  </div>
-                ) : (
-                  <div className="h-56 w-full min-w-0">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={trendData} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
-                        <defs>
-                          <linearGradient id="gostatePassedGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#14b8a6" stopOpacity={0.35} />
-                            <stop offset="95%" stopColor="#14b8a6" stopOpacity={0.02} />
-                          </linearGradient>
-                          <linearGradient id="gostateFailedGrad" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#e11d48" stopOpacity={0.3} />
-                            <stop offset="95%" stopColor="#e11d48" stopOpacity={0.02} />
-                          </linearGradient>
-                        </defs>
-                        <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                        <XAxis
-                          dataKey="day"
-                          tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-                          axisLine={{ stroke: 'var(--border)' }}
-                          tickLine={false}
-                        />
-                        <YAxis
-                          allowDecimals={false}
-                          tick={{ fill: 'var(--text-muted)', fontSize: 11 }}
-                          axisLine={false}
-                          tickLine={false}
-                        />
-                        <Tooltip
-                          contentStyle={{
-                            backgroundColor: 'var(--surface-1)',
-                            borderColor: 'var(--border)',
-                            borderRadius: '10px',
-                            color: 'var(--text)',
-                            fontSize: '12px',
-                          }}
-                        />
-                        <Area
-                          type="monotone"
-                          dataKey="Aprovadas"
-                          stroke="#14b8a6"
-                          strokeWidth={2}
-                          fill="url(#gostatePassedGrad)"
-                        />
-                        <Area
-                          type="monotone"
-                          dataKey="Falhas"
-                          stroke="#e11d48"
-                          strokeWidth={2}
-                          fill="url(#gostateFailedGrad)"
-                        />
-                      </AreaChart>
-                    </ResponsiveContainer>
-                  </div>
-                )}
-              </section>
-
-              {/* Recent Activity */}
-              <section className="card overflow-hidden cv-auto" aria-labelledby="activity-title">
-                <header className="section-header border-b border-border">
-                  <h2 id="activity-title" className="text-sm sm:text-base font-semibold">
-                    Atividade recente
-                  </h2>
+              <section className="oc-pane overflow-hidden cv-auto" aria-labelledby="activity-title">
+                <header className="oc-pane-head">
+                  <span id="activity-title">[01] ATIVIDADE RECENTE</span>
                   <Link
                     to={`/executions${projectQuerySuffix}`}
-                    className="text-xs font-semibold inline-flex items-center gap-1 hover:underline"
-                    style={{ color: 'var(--primary)' }}
+                    className="inline-flex items-center gap-1 text-[11px] hover:underline"
+                    style={{ color: 'var(--brand)' }}
                   >
-                    Ver todas
-                    <ArrowRight size={13} aria-hidden="true" />
+                    VER TODAS
+                    <ArrowRight size={12} aria-hidden="true" />
                   </Link>
                 </header>
 
                 {filteredActivity.length === 0 ? (
-                  <p className="p-5 text-sm" style={{ color: 'var(--text-muted)' }}>
+                  <p className="p-5 text-sm" style={{ color: 'var(--muted-2)' }}>
                     As primeiras rodadas aparecerão aqui assim que forem executadas.
                   </p>
                 ) : (
-                  <ul className="divide-y divide-border">
+                  <ul className="divide-y divide-[var(--hair)]">
                     {filteredActivity.map((run) => (
                       <li key={run.kind + run.id}>
                         <Link
@@ -641,8 +514,10 @@ export default function DashboardPage() {
                           }
                         >
                           <span className="min-w-0 flex-1">
-                            <span className="block break-words font-medium text-sm">{run.title}</span>
-                            <span className="block text-xs mt-0.5 tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                            <span className="block break-words font-mono font-medium text-xs sm:text-sm" style={{ color: 'var(--ink)' }}>
+                              {run.title}
+                            </span>
+                            <span className="block font-mono text-[11px] mt-0.5 tabular-nums" style={{ color: 'var(--muted)' }}>
                               {run.projectName} · {formatDate(run.createdAt)}
                             </span>
                           </span>
@@ -653,168 +528,239 @@ export default function DashboardPage() {
                                 ? 'Bloqueada'
                                 : statusLabel(run.status)}
                           </span>
-                          <ArrowRight size={15} className="shrink-0 text-primary" aria-hidden="true" />
+                          <ArrowRight size={14} className="shrink-0" style={{ color: 'var(--muted)' }} aria-hidden="true" />
                         </Link>
                       </li>
                     ))}
                   </ul>
                 )}
               </section>
+
+              <section className="oc-pane overflow-hidden" aria-labelledby="qa-hub-card-title">
+                <header className="oc-pane-head">
+                  <span id="qa-hub-card-title">[02] ACERVO ESSENCE QA HUB</span>
+                  <span className="oc-role-badge" data-tone="amber">
+                    {qaSprintsCount || 0} SPRINTS
+                  </span>
+                </header>
+
+                <div className="p-4 space-y-3">
+                  <div className="grid grid-cols-3 border border-[var(--hair)] rounded-[4px] divide-x divide-[var(--hair)] text-center">
+                    <div className="p-2.5">
+                      <p className="font-mono text-lg font-bold tabular-nums">{qaSpecsCount || '—'}</p>
+                      <p className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+                        Specs
+                      </p>
+                    </div>
+                    <div className="p-2.5">
+                      <p className="font-mono text-lg font-bold tabular-nums">{qaRunsCount || '—'}</p>
+                      <p className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+                        Rodadas
+                      </p>
+                    </div>
+                    <div className="p-2.5">
+                      <p className="font-mono text-lg font-bold tabular-nums">{qaEvidencesCount || '—'}</p>
+                      <p className="font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+                        Evidências
+                      </p>
+                    </div>
+                  </div>
+
+                  <p className="prose-copy text-xs" style={{ color: 'var(--muted-2)' }}>
+                    Explore specs Playwright importadas, resultados de homologação, métricas de API e galeria de screenshots.
+                  </p>
+
+                  <div className="flex flex-wrap gap-2">
+                    <Link to="/app/qa-hub" className="btn-primary text-xs flex-1">
+                      <Layers size={14} aria-hidden="true" />
+                      <span>Abrir QA Hub</span>
+                    </Link>
+                    <Link to="/app/evidence" className="btn-secondary text-xs">
+                      <span>Evidências</span>
+                    </Link>
+                  </div>
+                </div>
+              </section>
             </div>
 
-            {/* Right Column */}
+            {/* Right Column (54fr): Trend Chart + Flakiness + Distribution */}
             <div className="space-y-4 min-w-0">
-              <section className="card p-4 sm:p-5 space-y-3" aria-labelledby="qa-hub-card-title">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <span
-                      className="text-[11px] font-semibold uppercase tracking-wider"
-                      style={{ color: 'var(--primary)' }}
+              <section className="oc-pane overflow-hidden" aria-labelledby="trend-title">
+                <header className="oc-pane-head">
+                  <span id="trend-title" className="inline-flex items-center gap-2">
+                    <TrendingUp className="w-3.5 h-3.5" style={{ color: 'var(--brand)' }} aria-hidden="true" />
+                    [03] TENDÊNCIA DE EXECUÇÕES (7 DIAS)
+                  </span>
+                  <Link
+                    to="/reports"
+                    className="inline-flex items-center gap-1 text-[11px] hover:underline"
+                    style={{ color: 'var(--brand)' }}
+                  >
+                    RELATÓRIOS
+                    <ArrowRight size={12} aria-hidden="true" />
+                  </Link>
+                </header>
+
+                <div className="p-4">
+                  {trendData.length === 0 ? (
+                    <div
+                      className="h-52 rounded-[4px] border border-dashed flex items-center justify-center font-mono text-xs"
+                      style={{ borderColor: 'var(--hair)', color: 'var(--muted)' }}
                     >
-                      Acervo Essence QA
+                      Sem histórico suficiente nos últimos 7 dias.
+                    </div>
+                  ) : (
+                    <div className="h-56 w-full min-w-0">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={trendData} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                          <defs>
+                            <linearGradient id="ocPassedGrad" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor="#22c55e" stopOpacity={0.3} />
+                              <stop offset="95%" stopColor="#22c55e" stopOpacity={0.02} />
+                            </linearGradient>
+                            <linearGradient id="ocFailedGrad" x1="0" y1="0" x2="0" y2="1">
+                              <stop offset="5%" stopColor="#ef4444" stopOpacity={0.32} />
+                              <stop offset="95%" stopColor="#ef4444" stopOpacity={0.02} />
+                            </linearGradient>
+                          </defs>
+                          <CartesianGrid strokeDasharray="3 3" stroke="var(--hair)" vertical={false} />
+                          <XAxis
+                            dataKey="day"
+                            tick={{ fill: 'var(--muted)', fontSize: 11 }}
+                            axisLine={{ stroke: 'var(--hair)' }}
+                            tickLine={false}
+                          />
+                          <YAxis
+                            allowDecimals={false}
+                            tick={{ fill: 'var(--muted)', fontSize: 11 }}
+                            axisLine={false}
+                            tickLine={false}
+                          />
+                          <Tooltip
+                            contentStyle={{
+                              backgroundColor: 'var(--pane-solid)',
+                              borderColor: 'var(--hair)',
+                              borderRadius: '6px',
+                              color: 'var(--ink)',
+                              fontSize: '12px',
+                              fontFamily: 'var(--font-mono)',
+                            }}
+                          />
+                          <Area
+                            type="monotone"
+                            dataKey="Aprovadas"
+                            stroke="#22c55e"
+                            strokeWidth={2}
+                            fill="url(#ocPassedGrad)"
+                          />
+                          <Area
+                            type="monotone"
+                            dataKey="Falhas"
+                            stroke="#ef4444"
+                            strokeWidth={2}
+                            fill="url(#ocFailedGrad)"
+                          />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <section className="oc-pane overflow-hidden cv-auto" aria-labelledby="flaky-title">
+                  <header className="oc-pane-head">
+                    <span id="flaky-title" className="inline-flex items-center gap-1.5">
+                      <AlertTriangle className="w-3.5 h-3.5" style={{ color: 'var(--amber)' }} aria-hidden="true" />
+                      INSTABILIDADE
                     </span>
-                    <h2 id="qa-hub-card-title" className="text-base font-semibold mt-0.5">
-                      QA Hub & Sprints
-                    </h2>
-                  </div>
-                  <span className="section-icon h-9 w-9">
-                    <BookOpen size={18} aria-hidden="true" />
-                  </span>
-                </div>
+                    <span className="font-mono text-[10px] tabular-nums" style={{ color: 'var(--muted)' }}>
+                      30D
+                    </span>
+                  </header>
 
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div
-                    className="rounded-lg p-2.5 border"
-                    style={{ background: 'var(--surface-2)', borderColor: 'var(--border)' }}
-                  >
-                    <p className="text-lg font-bold tabular-nums">{qaSpecsCount || '—'}</p>
-                    <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Specs</p>
+                  <div className="p-3.5">
+                    {flakyTests.length === 0 ? (
+                      <div
+                        className="flex items-center gap-2 text-xs font-mono"
+                        style={{ color: 'var(--muted-2)' }}
+                      >
+                        <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--emerald)' }} aria-hidden="true" />
+                        <span>Nenhuma alternância instável detectada.</span>
+                      </div>
+                    ) : (
+                      <ul className="divide-y divide-[var(--hair)]">
+                        {flakyTests.map((tc) => (
+                          <li key={tc.id} className="py-2 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-mono text-xs font-medium truncate">{tc.title}</p>
+                              <p className="font-mono text-[10px] tabular-nums" style={{ color: 'var(--muted)' }}>
+                                {tc.total} runs
+                              </p>
+                            </div>
+                            <span className="oc-role-badge tabular-nums" data-tone="amber">
+                              {Math.round(tc.score * 100)}%
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
-                  <div
-                    className="rounded-lg p-2.5 border"
-                    style={{ background: 'var(--surface-2)', borderColor: 'var(--border)' }}
-                  >
-                    <p className="text-lg font-bold tabular-nums">{qaRunsCount || '—'}</p>
-                    <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Rodadas</p>
-                  </div>
-                  <div
-                    className="rounded-lg p-2.5 border"
-                    style={{ background: 'var(--surface-2)', borderColor: 'var(--border)' }}
-                  >
-                    <p className="text-lg font-bold tabular-nums">{qaEvidencesCount || '—'}</p>
-                    <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>Evidências</p>
-                  </div>
-                </div>
+                </section>
 
-                <p className="text-xs leading-relaxed" style={{ color: 'var(--text-muted)' }}>
-                  {qaSprintsCount > 0
-                    ? `${qaSprintsCount} sprints sincronizadas com relatórios de homologação, métricas de API e galeria de screenshots.`
-                    : 'Explore todas as specs Playwright, resultados históricos e evidências visuais em um único lugar.'}
-                </p>
+                <section className="oc-pane overflow-hidden cv-auto" aria-labelledby="outcomes-title">
+                  <header className="oc-pane-head">
+                    <span id="outcomes-title">DISTRIBUIÇÃO</span>
+                    <span className="font-mono text-[10px] tabular-nums" style={{ color: 'var(--muted)' }}>
+                      TOTAL {totals.total}
+                    </span>
+                  </header>
 
-                <div className="flex flex-wrap gap-2 pt-1">
-                  <Link to="/app/qa-hub" className="btn-primary text-xs flex-1">
-                    <Layers size={14} aria-hidden="true" />
-                    <span>Abrir QA Hub</span>
-                  </Link>
-                  <Link to="/app/evidence" className="btn-secondary text-xs">
-                    <span>Evidências</span>
-                  </Link>
-                </div>
-              </section>
-
-              <section className="card p-4 sm:p-5 space-y-3 cv-auto" aria-labelledby="flaky-title">
-                <div className="flex items-center justify-between gap-2">
-                  <h2 id="flaky-title" className="text-sm sm:text-base font-semibold flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4" style={{ color: 'var(--warning)' }} aria-hidden="true" />
-                    Instabilidade (Flakiness)
-                  </h2>
-                  <span className="text-[11px] font-mono tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                    30 dias
-                  </span>
-                </div>
-
-                {flakyTests.length === 0 ? (
-                  <div
-                    className="rounded-lg p-3 text-xs border flex items-center gap-2"
-                    style={{ background: 'var(--surface-2)', borderColor: 'var(--border)', color: 'var(--text-muted)' }}
-                  >
-                    <CheckCircle2 className="w-4 h-4 shrink-0" style={{ color: 'var(--success)' }} aria-hidden="true" />
-                    <span>Nenhum caso com alternância instável detectado.</span>
-                  </div>
-                ) : (
-                  <ul className="divide-y divide-border">
-                    {flakyTests.map((tc) => (
-                      <li key={tc.id} className="py-2.5 flex items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-xs font-medium truncate">{tc.title}</p>
-                          <p className="text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                            {tc.total} execuções avaliadas
-                          </p>
-                        </div>
-                        <span
-                          className="text-xs font-mono font-semibold tabular-nums px-2 py-0.5 rounded-full shrink-0"
-                          style={{
-                            background: 'color-mix(in srgb, var(--warning) 15%, var(--surface-1))',
-                            color: 'var(--warning)',
-                          }}
-                        >
-                          {Math.round(tc.score * 100)}%
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-
-              <section className="card p-4 sm:p-5 cv-auto" aria-labelledby="outcomes-title">
-                <h2 id="outcomes-title" className="text-sm sm:text-base font-semibold mb-2">
-                  Distribuição de resultados
-                </h2>
-                <dl className="divide-y divide-border text-sm">
-                  <div className="flex justify-between gap-3 py-2">
-                    <dt className="flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
-                      <CheckCircle2 className="w-3.5 h-3.5" style={{ color: 'var(--success)' }} aria-hidden="true" />
-                      Aprovadas
-                    </dt>
-                    <dd className="font-semibold tabular-nums" style={{ color: 'var(--success)' }}>
-                      {totals.passed}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-3 py-2">
-                    <dt className="flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
-                      <XCircle className="w-3.5 h-3.5" style={{ color: 'var(--error)' }} aria-hidden="true" />
-                      Com falha
-                    </dt>
-                    <dd className="font-semibold tabular-nums" style={{ color: 'var(--error)' }}>
-                      {totals.failed}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-3 py-2">
-                    <dt className="flex items-center gap-1.5" style={{ color: 'var(--text-muted)' }}>
-                      <AlertTriangle className="w-3.5 h-3.5" style={{ color: 'var(--warning)' }} aria-hidden="true" />
-                      Bloqueadas
-                    </dt>
-                    <dd className="font-semibold tabular-nums" style={{ color: 'var(--warning)' }}>
-                      {totals.blocked}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between gap-3 py-2">
-                    <dt style={{ color: 'var(--text-muted)' }}>Canceladas</dt>
-                    <dd className="font-semibold tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                      {totals.cancelled}
-                    </dd>
-                  </div>
-                  {stats?.executions?.avg_duration_ms ? (
+                  <dl className="divide-y divide-[var(--hair)] px-3.5 py-1 font-mono text-xs">
                     <div className="flex justify-between gap-3 py-2">
-                      <dt style={{ color: 'var(--text-muted)' }}>Duração média</dt>
-                      <dd className="font-mono font-semibold tabular-nums">
-                        {formatDuration(stats.executions.avg_duration_ms)}
+                      <dt className="flex items-center gap-1.5" style={{ color: 'var(--muted-2)' }}>
+                        <CheckCircle2 className="w-3.5 h-3.5" style={{ color: 'var(--emerald)' }} aria-hidden="true" />
+                        Aprovadas
+                      </dt>
+                      <dd className="font-semibold tabular-nums" style={{ color: 'var(--emerald)' }}>
+                        {totals.passed}
                       </dd>
                     </div>
-                  ) : null}
-                </dl>
-              </section>
+                    <div className="flex justify-between gap-3 py-2">
+                      <dt className="flex items-center gap-1.5" style={{ color: 'var(--muted-2)' }}>
+                        <XCircle className="w-3.5 h-3.5" style={{ color: 'var(--brand)' }} aria-hidden="true" />
+                        Com falha
+                      </dt>
+                      <dd className="font-semibold tabular-nums" style={{ color: 'var(--brand)' }}>
+                        {totals.failed}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3 py-2">
+                      <dt className="flex items-center gap-1.5" style={{ color: 'var(--muted-2)' }}>
+                        <AlertTriangle className="w-3.5 h-3.5" style={{ color: 'var(--amber)' }} aria-hidden="true" />
+                        Bloqueadas
+                      </dt>
+                      <dd className="font-semibold tabular-nums" style={{ color: 'var(--amber)' }}>
+                        {totals.blocked}
+                      </dd>
+                    </div>
+                    <div className="flex justify-between gap-3 py-2">
+                      <dt style={{ color: 'var(--muted-2)' }}>Canceladas</dt>
+                      <dd className="font-semibold tabular-nums" style={{ color: 'var(--muted)' }}>
+                        {totals.cancelled}
+                      </dd>
+                    </div>
+                    {stats?.executions?.avg_duration_ms ? (
+                      <div className="flex justify-between gap-3 py-2">
+                        <dt style={{ color: 'var(--muted-2)' }}>Duração média</dt>
+                        <dd className="font-semibold tabular-nums">
+                          {formatDuration(stats.executions.avg_duration_ms)}
+                        </dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                </section>
+              </div>
             </div>
           </div>
         </>

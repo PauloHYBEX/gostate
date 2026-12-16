@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -12,10 +12,11 @@ import {
   Plus,
   Search,
   Trash2,
-  X,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { projectsApi } from '../lib/api';
+import { navigateWithTransition } from '../lib/viewTransition';
+import TechnicalDialog from '../components/TechnicalDialog';
 
 interface ProjectItem {
   id: string;
@@ -52,18 +53,6 @@ export default function ProjectsPage() {
         (p.description || '').toLowerCase().includes(q)
     );
   }, [projects, search]);
-
-  useEffect(() => {
-    if (!modal && !deleteTarget) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setModal(null);
-        setDeleteTarget(null);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [modal, deleteTarget]);
 
   const openCreate = () => {
     setName('');
@@ -116,15 +105,13 @@ export default function ProjectsPage() {
   const errMsg = ((create.error || update.error) as any)?.response?.data?.error;
 
   return (
-    <div className="page-shell page-transition">
+    <div className="page-shell-wide page-transition">
       <header className="page-header">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-            Organização
-          </p>
-          <h1 className="mt-0.5">Projetos</h1>
-          <p className="mt-1 text-sm" style={{ color: 'var(--text-muted)' }}>
-            Gerencie portfólios de testes, ambientes, suítes e equipes por produto.
+          <span className="oc-eyebrow mb-1.5">Portfólio</span>
+          <h1>Projetos</h1>
+          <p className="prose-copy mt-1 text-sm" style={{ color: 'var(--muted-2)' }}>
+            Gerencie suítes de testes, ambientes, rotinas e acessos por aplicação.
           </p>
         </div>
 
@@ -136,13 +123,12 @@ export default function ProjectsPage() {
         )}
       </header>
 
-      {/* Search bar */}
       {projects.length > 0 && (
         <div className="surface-bar flex flex-wrap items-center justify-between gap-3">
           <div className="relative flex-1 min-w-[200px] max-w-md">
             <Search
               className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-              style={{ color: 'var(--text-muted)' }}
+              style={{ color: 'var(--muted)' }}
               aria-hidden="true"
             />
             <input
@@ -154,29 +140,29 @@ export default function ProjectsPage() {
               className="input pl-9"
             />
           </div>
-          <span className="text-xs font-medium tabular-nums" style={{ color: 'var(--text-muted)' }}>
-            {filtered.length} de {projects.length} {projects.length === 1 ? 'projeto' : 'projetos'}
+          <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--muted)' }}>
+            {filtered.length} / {projects.length} PROJETOS
           </span>
         </div>
       )}
 
       {isLoading ? (
-        <div className="card p-10 flex items-center justify-center gap-2 text-sm" style={{ color: 'var(--text-muted)' }}>
-          <Loader2 className="w-5 h-5 animate-spin motion-reduce:animate-none" style={{ color: 'var(--primary)' }} aria-hidden="true" />
-          <span>Carregando projetos...</span>
+        <div className="oc-pane p-10 flex items-center justify-center gap-2 font-mono text-xs" style={{ color: 'var(--muted)' }}>
+          <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" style={{ color: 'var(--brand)' }} aria-hidden="true" />
+          <span>CARREGANDO PROJETOS...</span>
         </div>
       ) : isError ? (
-        <div role="alert" className="card p-6 flex items-center gap-2.5 text-sm" style={{ color: 'var(--error)' }}>
-          <AlertTriangle className="w-5 h-5 shrink-0" aria-hidden="true" />
+        <div role="alert" className="oc-pane p-6 flex items-center gap-2.5 font-mono text-xs" style={{ color: 'var(--brand)' }}>
+          <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Não foi possível carregar os projetos.</span>
         </div>
       ) : projects.length === 0 ? (
-        <div className="card p-12 text-center space-y-3">
-          <FolderOpen className="w-10 h-10 mx-auto" style={{ color: 'var(--text-muted)' }} aria-hidden="true" />
-          <p className="font-semibold" style={{ color: 'var(--text)' }}>
+        <div className="oc-pane p-12 text-center space-y-3">
+          <FolderOpen className="w-9 h-9 mx-auto" style={{ color: 'var(--muted)' }} aria-hidden="true" />
+          <p className="font-mono text-sm font-semibold" style={{ color: 'var(--ink)' }}>
             Nenhum projeto cadastrado
           </p>
-          <p className="text-sm max-w-md mx-auto" style={{ color: 'var(--text-muted)' }}>
+          <p className="prose-copy text-xs max-w-md mx-auto" style={{ color: 'var(--muted-2)' }}>
             Crie seu primeiro projeto para organizar casos de teste, planos de regressão e execuções paralelas.
           </p>
           {canEdit && (
@@ -187,30 +173,33 @@ export default function ProjectsPage() {
           )}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="card p-8 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+        <div className="oc-pane p-8 text-center font-mono text-xs" style={{ color: 'var(--muted)' }}>
           Nenhum projeto corresponde a "{search}".
         </div>
       ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {filtered.map((project) => (
+        <div className="oc-mosaic grid-cols-1 md:grid-cols-2 rounded-[6px] overflow-hidden border border-[var(--hair)] cv-auto">
+          {filtered.map((project, idx) => (
             <article
               key={project.id}
-              className="card p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors hover:border-[var(--primary)]"
+              className="oc-mosaic-cell p-4 sm:p-5 flex flex-col justify-between gap-4"
             >
               <div className="flex items-start justify-between gap-3">
                 <button
                   type="button"
-                  onClick={() => navigate(`/projects/${project.id}`)}
-                  className="flex items-start gap-3 min-w-0 flex-1 text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--primary)] rounded-lg"
+                  onClick={() => navigateWithTransition(navigate, `/projects/${project.id}`)}
+                  className="flex items-start gap-3 min-w-0 flex-1 text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] rounded-[4px]"
                 >
                   <span className="section-icon mt-0.5">
-                    <FolderKanban className="w-5 h-5" aria-hidden="true" />
+                    <FolderKanban className="w-4 h-4" aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block font-semibold text-base break-words" style={{ color: 'var(--text)' }}>
+                    <span className="block font-mono text-[10px] uppercase tracking-wider mb-0.5" style={{ color: 'var(--muted)' }}>
+                      PRJ-{String(idx + 1).padStart(2, '0')}
+                    </span>
+                    <span className="block font-mono font-semibold text-sm sm:text-base break-words" style={{ color: 'var(--ink)' }}>
                       {project.name}
                     </span>
-                    <span className="block text-xs mt-1 line-clamp-2" style={{ color: 'var(--text-muted)' }}>
+                    <span className="prose-copy block text-xs mt-1 line-clamp-2" style={{ color: 'var(--muted-2)' }}>
                       {project.description || 'Sem descrição definida.'}
                     </span>
                   </span>
@@ -225,16 +214,16 @@ export default function ProjectsPage() {
                       onClick={() => openEdit(project)}
                       title="Editar projeto"
                     >
-                      <Pencil size={15} aria-hidden="true" />
+                      <Pencil size={14} aria-hidden="true" />
                     </button>
                     <button
                       type="button"
-                      className="btn-ghost p-1.5 hover:text-[var(--error)]"
+                      className="btn-ghost p-1.5 hover:text-[var(--brand)]"
                       aria-label={`Excluir ${project.name}`}
                       onClick={() => setDeleteTarget(project)}
                       title="Excluir projeto"
                     >
-                      <Trash2 size={15} aria-hidden="true" />
+                      <Trash2 size={14} aria-hidden="true" />
                     </button>
                   </div>
                 )}
@@ -242,31 +231,31 @@ export default function ProjectsPage() {
 
               <div
                 className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t text-xs"
-                style={{ borderColor: 'var(--border)' }}
+                style={{ borderColor: 'var(--hair)' }}
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <Link
                     to={`/app/test-cases?projectId=${encodeURIComponent(project.id)}`}
-                    className="btn-secondary min-h-8 px-2.5 py-1 text-xs"
+                    className="btn-secondary min-h-8 px-2.5 py-1 text-[11px]"
                   >
                     Casos de Teste
                   </Link>
                   <Link
                     to={`/executions?projectId=${encodeURIComponent(project.id)}`}
-                    className="btn-secondary min-h-8 px-2.5 py-1 text-xs"
+                    className="btn-secondary min-h-8 px-2.5 py-1 text-[11px]"
                   >
-                    <PlayCircle size={13} aria-hidden="true" />
+                    <PlayCircle size={12} aria-hidden="true" />
                     Execuções
                   </Link>
                 </div>
 
                 <Link
                   to={`/projects/${project.id}`}
-                  className="inline-flex items-center gap-1 font-semibold hover:underline"
-                  style={{ color: 'var(--primary)' }}
+                  className="inline-flex items-center gap-1 font-mono text-xs font-semibold hover:underline"
+                  style={{ color: 'var(--brand)' }}
                 >
-                  <span>Abrir</span>
-                  <ChevronRight size={14} aria-hidden="true" />
+                  <span>ABRIR</span>
+                  <ChevronRight size={13} aria-hidden="true" />
                 </Link>
               </div>
             </article>
@@ -274,152 +263,112 @@ export default function ProjectsPage() {
         </div>
       )}
 
-      {/* Create / Edit Modal */}
-      {modal && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label={modal.mode === 'create' ? 'Novo Projeto' : 'Editar Projeto'}
-          onClick={() => setModal(null)}
-        >
-          <div
-            className="card p-6 w-full max-w-md space-y-4"
-            style={{ background: 'var(--surface-1)' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold" style={{ color: 'var(--text)' }}>
-                {modal.mode === 'create' ? 'Novo Projeto' : 'Editar Projeto'}
-              </h2>
-              <button
-                type="button"
-                onClick={() => setModal(null)}
-                aria-label="Fechar modal"
-                className="btn-ghost p-1.5"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            </div>
-
-            <div className="space-y-3">
-              <div>
-                <label
-                  htmlFor="project-modal-name"
-                  className="block text-xs font-semibold mb-1.5"
-                  style={{ color: 'var(--text)' }}
-                >
-                  Nome do projeto
-                </label>
-                <input
-                  id="project-modal-name"
-                  className="input"
-                  placeholder="Ex: Portal Essence B2B"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  autoFocus
-                  onKeyDown={(e) => e.key === 'Enter' && name.trim() && handleSubmit()}
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="project-modal-desc"
-                  className="block text-xs font-semibold mb-1.5"
-                  style={{ color: 'var(--text)' }}
-                >
-                  Descrição (opcional)
-                </label>
-                <textarea
-                  id="project-modal-desc"
-                  className="input resize-none"
-                  rows={3}
-                  placeholder="Escopo funcional ou aplicação alvo"
-                  value={desc}
-                  onChange={(e) => setDesc(e.target.value)}
-                />
-              </div>
-            </div>
-
-            {isMutationError && (
-              <p role="alert" className="text-xs font-medium" style={{ color: 'var(--error)' }}>
-                {errMsg || 'Erro ao salvar o projeto.'}
-              </p>
-            )}
-
-            <div className="flex gap-2 justify-end pt-1">
-              <button type="button" className="btn-secondary" onClick={() => setModal(null)}>
-                Cancelar
-              </button>
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={!name.trim() || isPending}
-                onClick={handleSubmit}
-              >
-                {isPending && <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
-                <span>{modal.mode === 'create' ? 'Criar Projeto' : 'Salvar Alterações'}</span>
-              </button>
-            </div>
+      {/* Create / Edit Dialog */}
+      <TechnicalDialog
+        open={Boolean(modal)}
+        onClose={() => setModal(null)}
+        eyebrow="Portfólio"
+        title={modal?.mode === 'create' ? 'Novo Projeto' : 'Editar Projeto'}
+        size="sm"
+        footer={
+          <>
+            <button type="button" className="btn-secondary" onClick={() => setModal(null)}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={!name.trim() || isPending}
+              onClick={handleSubmit}
+            >
+              {isPending && <Loader2 className="w-3.5 h-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+              <span>{modal?.mode === 'create' ? 'Criar Projeto' : 'Salvar Alterações'}</span>
+            </button>
+          </>
+        }
+      >
+        <div className="p-5 space-y-3.5">
+          <div>
+            <label
+              htmlFor="project-modal-name"
+              className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1.5"
+              style={{ color: 'var(--ink)' }}
+            >
+              Nome do projeto
+            </label>
+            <input
+              id="project-modal-name"
+              className="input"
+              placeholder="Ex: Portal Essence B2B"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              autoFocus
+              onKeyDown={(e) => e.key === 'Enter' && name.trim() && handleSubmit()}
+            />
           </div>
+          <div>
+            <label
+              htmlFor="project-modal-desc"
+              className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1.5"
+              style={{ color: 'var(--ink)' }}
+            >
+              Descrição (opcional)
+            </label>
+            <textarea
+              id="project-modal-desc"
+              className="input resize-none"
+              rows={3}
+              placeholder="Escopo funcional ou aplicação alvo"
+              value={desc}
+              onChange={(e) => setDesc(e.target.value)}
+            />
+          </div>
+          {isMutationError && (
+            <p role="alert" className="font-mono text-xs font-medium" style={{ color: 'var(--brand)' }}>
+              {errMsg || 'Erro ao salvar o projeto.'}
+            </p>
+          )}
         </div>
-      )}
+      </TechnicalDialog>
 
-      {/* Confirm Delete Modal */}
-      {deleteTarget && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Confirmar exclusão de projeto"
-          onClick={() => setDeleteTarget(null)}
-        >
-          <div
-            className="card p-6 w-full max-w-md space-y-4"
-            style={{ background: 'var(--surface-1)' }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start gap-3">
-              <span
-                className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
-                style={{
-                  background: 'color-mix(in srgb, var(--error) 14%, var(--surface-1))',
-                  color: 'var(--error)',
-                }}
-              >
-                <AlertTriangle className="w-5 h-5" aria-hidden="true" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="text-base font-semibold">Excluir projeto?</h2>
-                <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-                  Tem certeza que deseja excluir <strong style={{ color: 'var(--text)' }}>{deleteTarget.name}</strong>? Esta ação removerá suítes e casos vinculados.
-                </p>
-              </div>
-            </div>
-
+      {/* Confirm Delete Dialog */}
+      <TechnicalDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        eyebrow="Ação Destrutiva"
+        title="Excluir projeto"
+        size="sm"
+        footer={
+          <>
+            <button type="button" className="btn-secondary" onClick={() => setDeleteTarget(null)}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={remove.isPending}
+              onClick={() => deleteTarget && remove.mutate(deleteTarget.id)}
+              className="btn-primary"
+            >
+              {remove.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
+              <span>Confirmar Exclusão</span>
+            </button>
+          </>
+        }
+      >
+        <div className="p-5 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" style={{ color: 'var(--brand)' }} aria-hidden="true" />
+          <div className="min-w-0 space-y-2">
+            <p className="prose-copy text-sm" style={{ color: 'var(--muted-2)' }}>
+              Tem certeza que deseja excluir <strong style={{ color: 'var(--ink)' }}>{deleteTarget?.name}</strong>? Esta ação removerá suítes e casos vinculados.
+            </p>
             {remove.isError && (
-              <p role="alert" className="text-xs font-medium" style={{ color: 'var(--error)' }}>
+              <p role="alert" className="font-mono text-xs font-medium" style={{ color: 'var(--brand)' }}>
                 Não foi possível excluir o projeto.
               </p>
             )}
-
-            <div className="flex justify-end gap-2">
-              <button type="button" className="btn-secondary" onClick={() => setDeleteTarget(null)}>
-                Cancelar
-              </button>
-              <button
-                type="button"
-                disabled={remove.isPending}
-                onClick={() => remove.mutate(deleteTarget.id)}
-                className="inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm font-semibold text-white cursor-pointer disabled:opacity-50"
-                style={{ background: '#b91c1c' }}
-              >
-                {remove.isPending && <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />}
-                <span>Excluir Projeto</span>
-              </button>
-            </div>
           </div>
         </div>
-      )}
+      </TechnicalDialog>
     </div>
   );
 }

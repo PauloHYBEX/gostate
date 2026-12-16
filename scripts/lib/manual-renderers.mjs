@@ -31,9 +31,9 @@ function renderMarkdown(chapters, stress, uiChecks, gifStats, generatedDate) {
   const humanGifs = formatGifStatsHuman(gifStats);
 
   const lines = [
-    '# Manual Completo de Arquitetura, Operação e Usabilidade — goState Platform (Wave 3)',
+    '# Manual Completo de Arquitetura, Operação e Usabilidade — goState Platform (Wave 4 · Overclock ADE)',
     '',
-    `**Versão Documentada:** Wave 3 (Autoria Guiada, Inspetor DOM Chromium, IA Configurável, Canvas Orange-style, Containers Efêmeros c/ Vídeo .webm, Hub Essence e Admin)  `,
+    `**Versão Documentada:** Wave 4 · Overclock ADE Cockpit (Topologias T0–T5, Obsidian #000000 & Swiss Light #fafafa, Workspace Tabs Alt+1..8, Rail Zen Ctrl+B, Multi-Watch 2×2, Torre Admin :4001, Containers Efêmeros c/ Vídeo .webm e Hub Essence)  `,
     `**Data de Validação E2E:** ${generatedDate}  `,
     `**Ambiente Validado:** Kiri Compose (\`:5173\` Portal · \`:4001\` Admin · \`:4000\` API + Socket.IO)  `,
     '',
@@ -61,7 +61,7 @@ function renderMarkdown(chapters, stress, uiChecks, gifStats, generatedDate) {
     '',
     `- **Acervo Essence QA Sincronizado:** \`68 specs\` ativas, \`70 rodadas\`, \`504 evidências\`, \`7 sprints\`, \`21 docs\`, \`13 componentes\``,
     `- **Carga & Stress (0% 5xx):** Autoria/IA \`${ab.status2xx || 36}/${ab.total || 36}\` (${ab.rps || 0} req/s) · Leitura \`${rb.status2xx || 120}/${rb.total || 120}\` (${rb.rps || 0} req/s) · Lote Playwright \`${pb.passed || 8}/${pb.total || 8}\` · Efêmeros c/ Vídeo \`${eb.simultaneousCount || 2}/${eb.simultaneousCount || 2}\` (\`0\` órfãos)`,
-    `- **Qualidade UI & Suítes:** \`26/26\` testes automatizados (\`19\` backend + \`7\` agent), \`${uiChecks.consoleErrorsCount}\` erros de console, \`${uiChecks.overflowCount}\` overflows horizontais em \`1920x1080\`, \`1366x768\` e \`360x800\``,
+    `- **Qualidade UI & Suítes:** \`27/27\` testes automatizados (\`20\` backend + \`7\` agent), \`${uiChecks.consoleErrorsCount}\` erros de console, \`${uiChecks.overflowCount}\` overflows horizontais em \`1920x1080\`, \`1366x768\`, \`1024x768\`, \`768x1024\` e \`360x800\``,
     '',
   ];
 
@@ -264,7 +264,7 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <title>goState — Documentação Completa & Manual de Usabilidade (Wave 3)</title>
+  <title>goState — Documentação Completa & Manual de Usabilidade (Wave 4 · Overclock ADE)</title>
   <style>
     @page {
       size: A4;
@@ -276,13 +276,13 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
       padding: 0;
       background: #ffffff;
       color: #0f172a;
-      font-family: "Plus Jakarta Sans", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+      font-family: "Geist", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
       font-size: 9.8pt;
       line-height: 1.54;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
-    a { color: #1d4ed8; text-decoration: none; }
+    a { color: #b91c1c; text-decoration: none; }
 
     /* Capa Editorial (Página 1 emoldurada sob cabeçalho e rodapé institucionais) */
     .cover {
@@ -290,8 +290,8 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
       height: 246mm;
       padding: 16mm 15mm 14mm 15mm;
       border-radius: 14px;
-      border: 1px solid rgba(59,130,246,0.35);
-      background: linear-gradient(155deg, #090e1a 0%, #101b36 48%, #1e3a8a 100%);
+      border: 1px solid rgba(239,68,68,0.48);
+      background: linear-gradient(155deg, #000000 0%, #050505 56%, #2b0909 100%);
       color: #f8fafc;
       display: flex;
       flex-direction: column;
@@ -327,18 +327,18 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
       width: 38px;
       height: 38px;
       border-radius: 10px;
-      background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+      background: linear-gradient(135deg, #ef4444, #dc2626);
       display: flex;
       align-items: center;
       justify-content: center;
       border: 1px solid rgba(255,255,255,0.28);
     }
     .cover-brand-name { font-size: 16pt; font-weight: 700; letter-spacing: -0.02em; color: #ffffff; }
-    .cover-brand-sub { font-size: 8.5pt; color: #93c5fd; text-transform: uppercase; letter-spacing: 0.12em; }
+    .cover-brand-sub { font-size: 8.5pt; color: #fca5a5; text-transform: uppercase; letter-spacing: 0.12em; }
     .cover-badge {
-      background: rgba(37,99,235,0.28);
-      border: 1px solid rgba(147,197,253,0.45);
-      color: #dbeafe;
+      background: rgba(220,38,38,0.28);
+      border: 1px solid rgba(252,165,165,0.5);
+      color: #fee2e2;
       font-size: 8pt;
       font-weight: 700;
       letter-spacing: 0.08em;
@@ -356,7 +356,7 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.14em;
-      color: #93c5fd;
+      color: #fca5a5;
       margin-bottom: 12px;
     }
     .cover-hero h1 {
@@ -369,7 +369,7 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
     .cover-hero p {
       font-size: 11pt;
       line-height: 1.6;
-      color: #cbd5e1;
+      color: #d4d4d8;
       max-width: 165mm;
       margin: 0;
     }
@@ -380,19 +380,19 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
       margin-top: 22px;
     }
     .cover-kpi {
-      background: rgba(15, 23, 42, 0.58);
-      border: 1px solid rgba(147, 197, 253, 0.28);
+      background: rgba(5, 5, 5, 0.85);
+      border: 1px solid rgba(239, 68, 68, 0.35);
       border-radius: 10px;
       padding: 12px 12px;
     }
     .cover-kpi .val { font-size: 15.5pt; font-weight: 700; color: #ffffff; }
-    .cover-kpi .lbl { font-size: 8pt; color: #bfdbfe; margin-top: 3px; line-height: 1.3; }
+    .cover-kpi .lbl { font-size: 8pt; color: #fecaca; margin-top: 3px; line-height: 1.3; }
 
     .cover-meta-box {
       position: relative;
       z-index: 2;
-      background: rgba(15, 23, 42, 0.62);
-      border: 1px solid rgba(148,163,184,0.28);
+      background: rgba(5, 5, 5, 0.82);
+      border: 1px solid rgba(239, 68, 68, 0.28);
       border-radius: 10px;
       padding: 14px 16px;
     }
@@ -407,10 +407,10 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
       font-size: 7.4pt;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      color: #93c5fd;
+      color: #fca5a5;
       margin-bottom: 2px;
     }
-    .cover-meta-item .v { color: #f1f5f9; font-weight: 600; }
+    .cover-meta-item .v { color: #fafafa; font-weight: 600; }
     .cover-footer {
       border-top: 1px solid rgba(148,163,184,0.25);
       padding-top: 10px;
@@ -430,8 +430,8 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
     .section-title {
       font-size: 14.5pt;
       font-weight: 700;
-      color: #1e3a8a;
-      border-bottom: 2px solid #dbeafe;
+      color: #09090b;
+      border-bottom: 2px solid #dc2626;
       padding-bottom: 5px;
       margin: 0 0 10px 0;
       page-break-after: avoid;
@@ -443,12 +443,12 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
       width: 34px;
       text-align: center;
       font-weight: 700;
-      color: #1d4ed8;
-      background: #eff6ff !important;
+      color: #b91c1c;
+      background: #fef2f2 !important;
     }
     .toc-sub {
       font-size: 8pt;
-      color: #475569;
+      color: #3f3f46;
       margin-top: 2px;
       line-height: 1.35;
     }
@@ -466,9 +466,9 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
       display: flex;
       align-items: stretch;
       gap: 12px;
-      background: linear-gradient(90deg, #f8fafc 0%, #eff6ff 100%);
-      border: 1px solid #bfdbfe;
-      border-left: 5px solid #1d4ed8;
+      background: linear-gradient(90deg, #fafafa 0%, #fef2f2 100%);
+      border: 1px solid #fecaca;
+      border-left: 5px solid #dc2626;
       border-radius: 8px;
       padding: 11px 14px;
       margin-bottom: 10px;
@@ -482,7 +482,8 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
       min-width: 42px;
       padding: 0 8px;
       border-radius: 6px;
-      background: #1d4ed8;
+      background: #000000;
+      border: 1px solid #dc2626;
       color: #ffffff;
       font-size: 15pt;
       font-weight: 700;
@@ -493,7 +494,7 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.08em;
-      color: #1d4ed8;
+      color: #b91c1c;
       margin-bottom: 2px;
     }
     .ch-eyebrow span { color: #475569; font-weight: 600; text-transform: none; letter-spacing: 0; }
@@ -530,13 +531,13 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
       page-break-after: avoid;
     }
     code {
-      font-family: "JetBrains Mono", Consolas, "Courier New", monospace;
+      font-family: "Geist Mono", "JetBrains Mono", Consolas, "Courier New", monospace;
       font-size: 8.3pt;
-      background: #eff6ff;
-      color: #1e3a8a;
+      background: #f4f4f5;
+      color: #991b1b;
       padding: 1px 5px;
       border-radius: 4px;
-      border: 1px solid #dbeafe;
+      border: 1px solid #fecaca;
     }
 
     /* Tabelas */
@@ -550,36 +551,36 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
     thead { display: table-header-group; }
     tr { page-break-inside: avoid; }
     th {
-      background: #0f172a;
+      background: #000000;
       color: #ffffff;
       text-align: left;
       padding: 6px 8px;
       font-weight: 600;
       font-size: 8.3pt;
-      border: 1px solid #0f172a;
+      border: 1px solid #1f2937;
     }
     td {
-      border: 1px solid #cbd5e1;
+      border: 1px solid #e4e4e7;
       padding: 6px 8px;
       vertical-align: top;
-      color: #1e293b;
+      color: #09090b;
     }
-    tbody tr:nth-child(even) td { background: #f8fafc; }
+    tbody tr:nth-child(even) td { background: #fafafa; }
     .step-col { width: 40px; text-align: center; }
     .step-num {
       display: inline-block;
       min-width: 22px;
       padding: 1px 6px;
       border-radius: 999px;
-      background: #1d4ed8;
+      background: #dc2626;
       color: #ffffff;
       font-weight: 700;
       font-size: 8pt;
     }
     .mono-col {
-      font-family: "JetBrains Mono", Consolas, monospace;
+      font-family: "Geist Mono", "JetBrains Mono", Consolas, monospace;
       font-size: 8.1pt;
-      color: #1e3a8a;
+      color: #991b1b;
       font-weight: 600;
       width: 24%;
     }
@@ -592,28 +593,28 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
       page-break-inside: avoid;
       font-size: 8.9pt;
     }
-    .callout.info { background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid #1d4ed8; }
+    .callout.info { background: #fafafa; border: 1px solid #e4e4e7; border-left: 4px solid #dc2626; }
     .callout.tip { background: #ecfdf5; border: 1px solid #a7f3d0; border-left: 4px solid #059669; }
     .callout.warn { background: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #d97706; }
-    .callout-head { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; color: #0f172a; }
+    .callout-head { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; color: #09090b; }
     .callout-badge {
       font-size: 7pt;
       font-weight: 700;
       letter-spacing: 0.06em;
       padding: 1px 6px;
       border-radius: 4px;
-      background: #0f172a;
+      background: #000000;
       color: #ffffff;
     }
-    .callout p { margin: 2px 0; color: #1e293b; }
+    .callout p { margin: 2px 0; color: #18181b; }
 
     /* Figuras e Storyboards */
     .figure {
       margin: 10px 0 13px 0;
-      border: 1px solid #cbd5e1;
+      border: 1px solid #d4d4d8;
       border-radius: 8px;
       overflow: hidden;
-      background: #0f172a;
+      background: #000000;
       page-break-inside: avoid;
     }
     .figure img {
@@ -622,7 +623,7 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
       height: auto;
       max-height: 112mm;
       object-fit: contain;
-      background: #0b1220;
+      background: #000000;
     }
     .figure.compact img {
       max-height: 66mm;
@@ -646,9 +647,9 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
 
     .storyboard-box {
       margin: 10px 0 14px 0;
-      border: 1px solid #bfdbfe;
+      border: 1px solid #e4e4e7;
       border-radius: 8px;
-      background: #f8fafc;
+      background: #fafafa;
       padding: 9px 10px;
       page-break-inside: avoid;
     }
@@ -658,10 +659,11 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
       gap: 8px;
       margin-bottom: 8px;
       font-size: 8.9pt;
-      color: #0f172a;
+      color: #09090b;
     }
     .sb-pill {
-      background: #1d4ed8;
+      background: #000000;
+      border: 1px solid #dc2626;
       color: #ffffff;
       font-size: 7pt;
       font-weight: 700;
@@ -683,7 +685,7 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
       position: relative;
     }
     .sb-step {
-      background: #1e3a8a;
+      background: #000000;
       color: #ffffff;
       font-size: 7.4pt;
       font-weight: 700;
@@ -726,8 +728,8 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
           <svg width="22" height="22" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
             <rect x="10" y="10" width="44" height="44" rx="12" stroke="#ffffff" stroke-width="5"/>
             <rect x="20" y="21" width="24" height="6" rx="3" fill="#ffffff"/>
-            <rect x="20" y="30" width="18" height="6" rx="3" fill="#dbeafe"/>
-            <rect x="20" y="39" width="12" height="6" rx="3" fill="#93c5fd"/>
+            <rect x="20" y="30" width="18" height="6" rx="3" fill="#fca5a5"/>
+            <rect x="20" y="39" width="12" height="6" rx="3" fill="#fecaca"/>
           </svg>
         </div>
         <div>
@@ -735,7 +737,7 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
           <div class="cover-brand-sub">QA Automation · Live Video · Ephemeral Engine</div>
         </div>
       </div>
-      <div class="cover-badge">Documentação Oficial · Wave 3</div>
+      <div class="cover-badge">Documentação Oficial · Wave 4 · Overclock ADE</div>
     </div>
 
     <div class="cover-hero">
@@ -757,9 +759,9 @@ function renderHtml(chapters, stress, uiChecks, gifStats, generatedDate) {
       <div class="cover-meta-grid">
         <div class="cover-meta-item"><span class="k">Escopo Validado</span><span class="v">Portal :5173 · Admin :4001 · API :4000 · Agent</span></div>
         <div class="cover-meta-item"><span class="k">Orquestração</span><span class="v">Kiri Compose + Docker Engine API + Playwright</span></div>
-        <div class="cover-meta-item"><span class="k">Design System</span><span class="v">Cobalt Dark &amp; Light · Contraste WCAG AA</span></div>
-        <div class="cover-meta-item"><span class="k">Suíte Automatizada</span><span class="v">26/26 testes aprovados (19 Backend + 7 Agent)</span></div>
-        <div class="cover-meta-item"><span class="k">Auditoria Visual</span><span class="v">40 Capturas Reais + 4 GIFs / Storyboards</span></div>
+        <div class="cover-meta-item"><span class="k">Design System</span><span class="v">Overclock ADE (Obsidian #000000 &amp; Swiss Light #fafafa) · WCAG AA</span></div>
+        <div class="cover-meta-item"><span class="k">Suíte Automatizada</span><span class="v">27/27 testes aprovados (20 Backend + 7 Agent)</span></div>
+        <div class="cover-meta-item"><span class="k">Auditoria Visual</span><span class="v">42 Capturas Reais + 4 GIFs / 16 Storyboards</span></div>
         <div class="cover-meta-item"><span class="k">Data da Compilação</span><span class="v">${escapeHtml(generatedDate)}</span></div>
       </div>
     </div>

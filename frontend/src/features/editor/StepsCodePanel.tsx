@@ -138,10 +138,11 @@ export default function StepsCodePanel({
       )}
 
       <div className={`grid gap-4 ${showCodePreview ? 'grid-cols-1 xl:grid-cols-[220px_minmax(0,1fr)_minmax(0,1fr)]' : 'grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)]'}`}>
-        {/* Step Catalog */}
-        <div className="card flex flex-col max-h-60 md:max-h-[600px] overflow-hidden">
-          <div className="px-4 py-3 border-b border-[var(--border)] flex-shrink-0">
-            <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)]">Adicionar Passo</span>
+        {/* [01] Step Catalog */}
+        <div className="oc-pane flex flex-col max-h-60 md:max-h-[600px] overflow-hidden">
+          <div className="oc-pane-head flex-shrink-0">
+            <span>[01] PASSOS</span>
+            <span className="oc-role-badge" data-tone="amber">CATÁLOGO</span>
           </div>
           <div className="flex-1 overflow-y-auto p-3 space-y-4">
             {STEP_CATALOG.map((group) => (
@@ -173,8 +174,12 @@ export default function StepsCodePanel({
           </div>
         </div>
 
-        {/* Step List */}
+        {/* [02] Step List */}
         <div className="space-y-2 min-w-0">
+          <div className="oc-pane-head rounded-md border border-[var(--border)]">
+            <span>[02] FLUXO DO CASO ({steps.length})</span>
+            <span className="oc-role-badge" data-tone="cyan">ORQUESTRAÇÃO</span>
+          </div>
           {steps.length === 0 ? (
             <div className="card flex flex-col items-center justify-center py-14 px-4 text-center">
               <div className="w-12 h-12 rounded-2xl bg-[var(--primary)]/10 flex items-center justify-center mb-3">

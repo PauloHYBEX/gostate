@@ -5,10 +5,16 @@ import { Plus, Trash2, Save, Eye, EyeOff, Loader2, Layers, X } from 'lucide-reac
 import { useToast } from '../components/Toast';
 import EphemeralProfileCard from '../features/ephemeral-environments/EphemeralProfileCard';
 
-interface EnvVar { key: string; value: string; secret: boolean; }
+interface EnvVar {
+  key: string;
+  value: string;
+  secret: boolean;
+}
 
 function VarRow({
-  v, onChange, onRemove,
+  v,
+  onChange,
+  onRemove,
 }: {
   v: EnvVar;
   onChange: (updated: EnvVar) => void;
@@ -22,7 +28,7 @@ function VarRow({
         placeholder="CHAVE"
         aria-label="Chave da variável"
         value={v.key}
-        onChange={e => onChange({ ...v, key: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '') })}
+        onChange={(e) => onChange({ ...v, key: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '') })}
       />
       <input
         className="input flex-1 min-w-[120px] text-xs font-mono py-1.5"
@@ -30,28 +36,28 @@ function VarRow({
         aria-label="Valor da variável"
         type={v.secret && !showVal ? 'password' : 'text'}
         value={v.value}
-        onChange={e => onChange({ ...v, value: e.target.value })}
+        onChange={(e) => onChange({ ...v, value: e.target.value })}
       />
       <button
-        className="p-1.5 rounded transition-colors"
-        style={{ color: 'var(--text-muted)' }}
-        onClick={() => setShowVal(s => !s)}
+        type="button"
+        className="btn-ghost p-1.5"
+        onClick={() => setShowVal((s) => !s)}
         title={showVal ? 'Ocultar' : 'Mostrar'}
       >
         {showVal ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
       </button>
-      <label className="flex items-center gap-1 cursor-pointer flex-shrink-0" title="Marcar como secret (mascarado)">
+      <label className="flex items-center gap-1.5 cursor-pointer flex-shrink-0" title="Marcar como secret (mascarado)">
         <input
           type="checkbox"
-          className="rounded"
+          className="accent-[#dc2626]"
           checked={v.secret}
-          onChange={e => onChange({ ...v, secret: e.target.checked })}
+          onChange={(e) => onChange({ ...v, secret: e.target.checked })}
         />
-        <span className="text-xs" style={{ color: 'var(--text-muted)' }}>secret</span>
+        <span className="font-mono text-xs" style={{ color: 'var(--muted)' }}>secret</span>
       </label>
       <button
-        className="p-1.5 rounded hover:bg-red-500/10 hover:text-red-400 transition-colors flex-shrink-0"
-        style={{ color: 'var(--text-muted)' }}
+        type="button"
+        className="btn-ghost p-1.5 hover:text-[var(--brand)] flex-shrink-0"
         onClick={onRemove}
         title="Remover variável"
       >
@@ -69,34 +75,54 @@ function EnvCard({ env, projectId }: { env: any; projectId: string }) {
 
   const update = useMutation({
     mutationFn: () => environmentsApi.update(projectId, env.id, { name: env.name, variables: vars }),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['environments', projectId] }); setDirty(false); toast.success('Ambiente salvo'); },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['environments', projectId] });
+      setDirty(false);
+      toast.success('Ambiente salvo');
+    },
     onError: () => toast.error('Erro ao salvar ambiente'),
   });
 
   const remove = useMutation({
     mutationFn: () => environmentsApi.remove(projectId, env.id),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['environments', projectId] }); toast.success('Ambiente removido'); },
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['environments', projectId] });
+      toast.success('Ambiente removido');
+    },
     onError: () => toast.error('Erro ao remover ambiente'),
   });
 
-  const addVar = () => { setVars(v => [...v, { key: '', value: '', secret: false }]); setDirty(true); };
-  const changeVar = (i: number, updated: EnvVar) => { setVars(v => v.map((x, idx) => idx === i ? updated : x)); setDirty(true); };
-  const removeVar = (i: number) => { setVars(v => v.filter((_, idx) => idx !== i)); setDirty(true); };
+  const addVar = () => {
+    setVars((v) => [...v, { key: '', value: '', secret: false }]);
+    setDirty(true);
+  };
+  const changeVar = (i: number, updated: EnvVar) => {
+    setVars((v) => v.map((x, idx) => (idx === i ? updated : x)));
+    setDirty(true);
+  };
+  const removeVar = (i: number) => {
+    setVars((v) => v.filter((_, idx) => idx !== i));
+    setDirty(true);
+  };
 
   return (
-    <div className="card p-4 space-y-3">
-      <div className="flex items-center justify-between">
+    <div className="oc-pane overflow-hidden">
+      <div className="oc-pane-head">
         <div className="flex items-center gap-2">
-          <span className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{env.name}</span>
-          <span className="text-xs px-1.5 py-0.5 rounded" style={{ background: 'var(--surface-3)', color: 'var(--text-muted)' }}>
+          <span className="font-mono text-xs sm:text-sm font-semibold">{env.name}</span>
+          <span className="oc-role-badge">
             {vars.length} var{vars.length !== 1 ? 's' : ''}
           </span>
-          {dirty && <span className="text-xs text-amber-400">● não salvo</span>}
+          {dirty && (
+            <span className="oc-role-badge" data-tone="amber">
+              não salvo
+            </span>
+          )}
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1.5">
           <button
-            className="flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg transition-colors"
-            style={{ background: 'var(--action)', color: '#fff' }}
+            type="button"
+            className="btn-primary min-h-8 px-2.5 py-1 text-xs"
             disabled={update.isPending || !dirty}
             onClick={() => update.mutate()}
           >
@@ -104,9 +130,11 @@ function EnvCard({ env, projectId }: { env: any; projectId: string }) {
             Salvar
           </button>
           <button
-            className="p-1.5 rounded hover:bg-red-500/10 hover:text-red-400 transition-colors"
-            style={{ color: 'var(--text-muted)' }}
-            onClick={() => { if (confirm(`Remover ambiente "${env.name}"?`)) remove.mutate(); }}
+            type="button"
+            className="btn-ghost p-1.5 hover:text-[var(--brand)]"
+            onClick={() => {
+              if (confirm(`Remover ambiente "${env.name}"?`)) remove.mutate();
+            }}
             title="Remover ambiente"
           >
             <X className="w-3.5 h-3.5" />
@@ -114,33 +142,31 @@ function EnvCard({ env, projectId }: { env: any; projectId: string }) {
         </div>
       </div>
 
-      {/* Variable rows */}
-      <div className="space-y-2">
-        <div className="hidden sm:grid grid-cols-[1fr_1fr_28px_80px_28px] gap-2 px-0.5">
-          <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>Chave</span>
-          <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>Valor</span>
+      <div className="p-4 space-y-2.5">
+        <div className="hidden sm:grid grid-cols-[1fr_1fr_28px_80px_28px] gap-2 px-0.5 font-mono text-[10px] uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+          <span>Chave</span>
+          <span>Valor</span>
           <span />
           <span />
           <span />
         </div>
         {vars.length === 0 ? (
-          <p className="text-xs py-2 text-center" style={{ color: 'var(--text-muted)' }}>
+          <p className="font-mono text-xs py-2 text-center" style={{ color: 'var(--muted)' }}>
             Nenhuma variável. Clique em "+ Variável" para adicionar.
           </p>
         ) : (
-          vars.map((v, i) => (
-            <VarRow key={i} v={v} onChange={u => changeVar(i, u)} onRemove={() => removeVar(i)} />
-          ))
+          vars.map((v, i) => <VarRow key={i} v={v} onChange={(u) => changeVar(i, u)} onRemove={() => removeVar(i)} />)
         )}
-      </div>
 
-      <button
-        className="flex items-center gap-1.5 text-xs transition-colors"
-        style={{ color: 'var(--primary)' }}
-        onClick={addVar}
-      >
-        <Plus className="w-3 h-3" /> Variável
-      </button>
+        <button
+          type="button"
+          className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold pt-1 cursor-pointer hover:underline"
+          style={{ color: 'var(--cyan)' }}
+          onClick={addVar}
+        >
+          <Plus className="w-3.5 h-3.5" /> Variável
+        </button>
+      </div>
     </div>
   );
 }
@@ -170,20 +196,16 @@ export default function EnvironmentsPage({ projectId }: { projectId: string }) {
   });
 
   return (
-    <div className="page-shell">
+    <div className="page-shell-wide page-transition">
       <header className="page-header">
         <div className="space-y-1 min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            Planejamento · Configuração
-          </p>
-          <h1 className="text-xl sm:text-2xl font-semibold tracking-tight text-[var(--text)]">
-            Ambientes
-          </h1>
-          <p className="text-sm text-[var(--text-muted)] leading-relaxed">
+          <span className="oc-eyebrow">Análise & DevOps · Configuração</span>
+          <h1>Ambientes</h1>
+          <p className="prose-copy text-sm" style={{ color: 'var(--muted-2)' }}>
             Gerencie variáveis e segredos por contexto de execução (dev, staging, produção).
           </p>
         </div>
-        <button type="button" className="btn-primary w-full sm:w-auto shrink-0" onClick={() => setShowForm(v => !v)}>
+        <button type="button" className="btn-primary w-full sm:w-auto shrink-0" onClick={() => setShowForm((v) => !v)}>
           <Plus className="w-4 h-4" aria-hidden="true" /> Novo Ambiente
         </button>
       </header>
@@ -191,44 +213,58 @@ export default function EnvironmentsPage({ projectId }: { projectId: string }) {
       <EphemeralProfileCard projectId={projectId} />
 
       {showForm && (
-        <div className="card p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <div className="oc-pane p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
           <input
             className="input flex-1 text-sm"
             placeholder="Nome do ambiente (ex: Produção, Staging, Dev)"
             value={newName}
             autoFocus
-            onChange={e => setNewName(e.target.value)}
-            onKeyDown={e => { if (e.key === 'Enter' && newName.trim()) create.mutate(); }}
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && newName.trim()) create.mutate();
+            }}
           />
           <button
-            className="btn-primary flex items-center gap-1.5 text-sm"
+            type="button"
+            className="btn-primary text-xs"
             disabled={!newName.trim() || create.isPending}
             onClick={() => create.mutate()}
           >
             {create.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
             Criar
           </button>
-          <button className="btn-ghost text-sm" onClick={() => { setShowForm(false); setNewName(''); }}>Cancelar</button>
+          <button
+            type="button"
+            className="btn-secondary text-xs"
+            onClick={() => {
+              setShowForm(false);
+              setNewName('');
+            }}
+          >
+            Cancelar
+          </button>
         </div>
       )}
 
-      {isError ? <p role="alert">Não foi possível consultar este módulo para o projeto selecionado.</p> : isLoading ? (
-        <div className="space-y-3">
-          {[...Array(2)].map((_, i) => (
-            <div key={i} className="card p-4 h-24 animate-pulse" style={{ background: 'var(--surface-2)' }} />
-          ))}
+      {isError ? (
+        <p role="alert" className="oc-pane p-4 font-mono text-xs" style={{ color: 'var(--brand)' }}>
+          Não foi possível consultar este módulo para o projeto selecionado.
+        </p>
+      ) : isLoading ? (
+        <div className="oc-pane p-10 flex justify-center">
+          <Loader2 className="w-5 h-5 animate-spin" style={{ color: 'var(--brand)' }} />
         </div>
       ) : envs.length === 0 ? (
-        <div className="card p-12 text-center">
-          <Layers className="w-10 h-10 mx-auto mb-3" style={{ color: 'var(--text-muted)' }} />
-          <p className="font-medium" style={{ color: 'var(--text)' }}>Nenhum ambiente criado</p>
-          <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>
-            Crie ambientes para separar variáveis de dev, staging e produção
+        <div className="oc-pane p-12 text-center space-y-2">
+          <Layers className="w-9 h-9 mx-auto" style={{ color: 'var(--muted)' }} />
+          <p className="font-mono text-sm font-semibold">Nenhum ambiente criado</p>
+          <p className="prose-copy text-xs" style={{ color: 'var(--muted-2)' }}>
+            Crie ambientes para separar variáveis de dev, staging e produção.
           </p>
         </div>
       ) : (
-        <div className="space-y-3">
-          {envs.map(env => (
+        <div className="space-y-3 cv-auto">
+          {envs.map((env) => (
             <EnvCard key={env.id} env={env} projectId={projectId!} />
           ))}
         </div>
