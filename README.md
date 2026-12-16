@@ -54,11 +54,12 @@ Para deploy em VPS ou escala de agentes, consulte os manifests em [`deploy/`](de
 
 ---
 
-## Documentação Completa, GIFs e PDF
+## Documentação Completa, Rotinas de Usabilidade, GIFs e PDF
 
+- **PDF Consolidado (44 páginas · 18 capítulos):** [docs/goState-Documentacao-Completa.pdf](docs/goState-Documentacao-Completa.pdf) — cabeçalho e rodapé institucionais, mapa de perfis (usuário leigo, QA, SDET, DevOps e Admin), todas as rotinas passo a passo de usabilidade, 40 capturas reais do ambiente em execução e 4 storyboards passo a passo.
 - **Manual Completo (Markdown):** [docs/manual-completo/MANUAL-COMPLETO-GOSTATE.md](docs/manual-completo/MANUAL-COMPLETO-GOSTATE.md)
 - **Manual Completo (HTML):** [docs/manual-completo/MANUAL-COMPLETO-GOSTATE.html](docs/manual-completo/MANUAL-COMPLETO-GOSTATE.html)
-- **PDF Consolidado:** [docs/goState-Documentacao-Completa.pdf](docs/goState-Documentacao-Completa.pdf)
+- **Ativos Visuais:** 40 capturas PNG em [`docs/manual-completo/assets/png/`](docs/manual-completo/assets/png/), 16 quadros de storyboard e 4 GIFs animados reais em [`docs/manual-completo/assets/`](docs/manual-completo/assets/).
 - **Relatório de Stress & Carga (Wave 3):** [docs/validation/STRESS-LOAD-REPORT.md](docs/validation/STRESS-LOAD-REPORT.md)
 - **Design System:** [design-system/gostate/MASTER.md](design-system/gostate/MASTER.md)
 
@@ -77,7 +78,10 @@ npm.cmd run build --prefix agent
 node --test backend/tests/*.test.cjs
 node --test agent/tests/*.test.cjs
 
-# Campanha de stress/carga + geração de manual, 4 GIFs animados e PDF (stack Kiri ativa)
+# Campanha de stress/carga + geração completa de capturas, 4 GIFs, manual de 18 capítulos e PDF (stack Kiri ativa)
 node scripts/stress-load-suite.mjs
 node scripts/generate-full-docs-and-pdf.mjs
+
+# Recompilar apenas HTML/Markdown/PDF preservando capturas existentes
+node scripts/generate-full-docs-and-pdf.mjs --pdf-only
 ```

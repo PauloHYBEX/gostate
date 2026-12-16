@@ -2,241 +2,1342 @@
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8" />
-  <title>Manual Completo goState — Wave 3</title>
+  <title>goState — Documentação Completa & Manual de Usabilidade (Wave 3)</title>
   <style>
-    @page { size: A4; margin: 16mm 14mm 16mm 14mm; }
+    @page {
+      size: A4;
+      margin: 24mm 14mm 19mm 14mm;
+    }
     * { box-sizing: border-box; }
-    body {
-      font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
-      color: #0f172a;
-      background: #ffffff;
-      line-height: 1.55;
-      font-size: 10.5pt;
+    html, body {
       margin: 0;
       padding: 0;
+      background: #ffffff;
+      color: #0f172a;
+      font-family: "Plus Jakarta Sans", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, Arial, sans-serif;
+      font-size: 9.8pt;
+      line-height: 1.54;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
     }
+    a { color: #1d4ed8; text-decoration: none; }
+
+    /* Capa Editorial (Página 1 emoldurada sob cabeçalho e rodapé institucionais) */
     .cover {
-      background: linear-gradient(135deg, #0b1220 0%, #162447 55%, #2448bf 100%);
+      width: 100%;
+      height: 246mm;
+      padding: 16mm 15mm 14mm 15mm;
+      border-radius: 14px;
+      border: 1px solid rgba(59,130,246,0.35);
+      background: linear-gradient(155deg, #090e1a 0%, #101b36 48%, #1e3a8a 100%);
       color: #f8fafc;
-      padding: 42px 36px;
-      border-radius: 12px;
-      margin-bottom: 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
       page-break-after: always;
+      position: relative;
+      overflow: hidden;
     }
-    .cover .eyebrow {
-      font-size: 9pt;
+    .cover-accent {
+      position: absolute;
+      top: -60px;
+      right: -60px;
+      width: 340px;
+      height: 340px;
+      border-radius: 999px;
+      background: radial-gradient(circle, rgba(59,130,246,0.28) 0%, rgba(59,130,246,0) 70%);
+    }
+    .cover-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid rgba(148,163,184,0.25);
+      padding-bottom: 14px;
+      position: relative;
+      z-index: 2;
+    }
+    .cover-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .cover-brand-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid rgba(255,255,255,0.28);
+    }
+    .cover-brand-name { font-size: 16pt; font-weight: 700; letter-spacing: -0.02em; color: #ffffff; }
+    .cover-brand-sub { font-size: 8.5pt; color: #93c5fd; text-transform: uppercase; letter-spacing: 0.12em; }
+    .cover-badge {
+      background: rgba(37,99,235,0.28);
+      border: 1px solid rgba(147,197,253,0.45);
+      color: #dbeafe;
+      font-size: 8pt;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      padding: 6px 12px;
+      border-radius: 999px;
+      text-transform: uppercase;
+    }
+    .cover-hero {
+      position: relative;
+      z-index: 2;
+      margin: 18px 0;
+    }
+    .cover-eyebrow {
+      font-size: 9.5pt;
+      font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.14em;
-      color: #a1b6ff;
-      font-weight: 700;
-      margin-bottom: 10px;
+      color: #93c5fd;
+      margin-bottom: 12px;
     }
-    .cover h1 {
-      font-size: 26pt;
-      line-height: 1.15;
-      margin: 0 0 12px 0;
+    .cover-hero h1 {
+      font-size: 28pt;
+      line-height: 1.12;
+      margin: 0 0 14px 0;
       color: #ffffff;
+      letter-spacing: -0.02em;
     }
-    .cover p {
+    .cover-hero p {
       font-size: 11pt;
+      line-height: 1.6;
       color: #cbd5e1;
-      max-width: 560px;
-      margin: 0 0 24px 0;
+      max-width: 165mm;
+      margin: 0;
     }
-    .kpi-grid {
+    .cover-kpis {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 10px;
-      margin-top: 18px;
+      margin-top: 22px;
     }
-    .kpi-card {
-      background: rgba(255,255,255,0.08);
-      border: 1px solid rgba(161,182,255,0.28);
-      border-radius: 8px;
-      padding: 10px 12px;
+    .cover-kpi {
+      background: rgba(15, 23, 42, 0.58);
+      border: 1px solid rgba(147, 197, 253, 0.28);
+      border-radius: 10px;
+      padding: 12px 12px;
     }
-    .kpi-card .val { font-size: 16pt; font-weight: 700; color: #ffffff; }
-    .kpi-card .lbl { font-size: 8pt; color: #cbd5e1; margin-top: 2px; }
-    h2 {
+    .cover-kpi .val { font-size: 15.5pt; font-weight: 700; color: #ffffff; }
+    .cover-kpi .lbl { font-size: 8pt; color: #bfdbfe; margin-top: 3px; line-height: 1.3; }
+
+    .cover-meta-box {
+      position: relative;
+      z-index: 2;
+      background: rgba(15, 23, 42, 0.62);
+      border: 1px solid rgba(148,163,184,0.28);
+      border-radius: 10px;
+      padding: 14px 16px;
+    }
+    .cover-meta-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px 14px;
+      font-size: 8.6pt;
+    }
+    .cover-meta-item .k {
+      display: block;
+      font-size: 7.4pt;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #93c5fd;
+      margin-bottom: 2px;
+    }
+    .cover-meta-item .v { color: #f1f5f9; font-weight: 600; }
+    .cover-footer {
+      border-top: 1px solid rgba(148,163,184,0.25);
+      padding-top: 10px;
+      display: flex;
+      justify-content: space-between;
+      gap: 20px;
+      font-size: 8pt;
+      color: #cbd5e1;
+      position: relative;
+      z-index: 2;
+    }
+
+    /* Página Preliminar (Personas + Sumário) */
+    .front-matter {
+      padding-top: 2px;
+    }
+    .section-title {
       font-size: 14.5pt;
+      font-weight: 700;
       color: #1e3a8a;
       border-bottom: 2px solid #dbeafe;
       padding-bottom: 5px;
-      margin-top: 24px;
+      margin: 0 0 10px 0;
+      page-break-after: avoid;
+    }
+    .toc-wrap {
+      page-break-before: always;
+    }
+    .toc-num {
+      width: 34px;
+      text-align: center;
+      font-weight: 700;
+      color: #1d4ed8;
+      background: #eff6ff !important;
+    }
+    .toc-sub {
+      font-size: 8pt;
+      color: #475569;
+      margin-top: 2px;
+      line-height: 1.35;
+    }
+    .toc-route {
+      font-size: 7.8pt;
+      max-width: 48mm;
+      word-break: break-word;
+    }
+
+    /* Capítulos */
+    .chapter {
+      page-break-before: always;
+    }
+    .chapter-banner {
+      display: flex;
+      align-items: stretch;
+      gap: 12px;
+      background: linear-gradient(90deg, #f8fafc 0%, #eff6ff 100%);
+      border: 1px solid #bfdbfe;
+      border-left: 5px solid #1d4ed8;
+      border-radius: 8px;
+      padding: 11px 14px;
       margin-bottom: 10px;
+      page-break-inside: avoid;
       page-break-after: avoid;
     }
-    h3 {
-      font-size: 11.5pt;
+    .ch-num {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 42px;
+      padding: 0 8px;
+      border-radius: 6px;
+      background: #1d4ed8;
+      color: #ffffff;
+      font-size: 15pt;
+      font-weight: 700;
+    }
+    .ch-meta { flex: 1; min-width: 0; }
+    .ch-eyebrow {
+      font-size: 7.8pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #1d4ed8;
+      margin-bottom: 2px;
+    }
+    .ch-eyebrow span { color: #475569; font-weight: 600; text-transform: none; letter-spacing: 0; }
+    .ch-meta h2 {
+      margin: 0 0 4px 0;
+      font-size: 14pt;
+      line-height: 1.22;
       color: #0f172a;
-      margin-top: 16px;
-      margin-bottom: 6px;
+      border: none;
+      padding: 0;
+    }
+    .ch-route { font-size: 8.2pt; color: #475569; }
+    .goal-strip {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      padding: 7px 11px;
+      font-size: 9pt;
+      color: #1e293b;
+      margin-bottom: 11px;
+      page-break-inside: avoid;
       page-break-after: avoid;
     }
-    p, li { color: #1e293b; }
+    .lead-para {
+      margin: 0 0 9px 0;
+      color: #1e293b;
+      text-align: left;
+    }
+    .sub-heading {
+      font-size: 10.6pt;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 12px 0 6px 0;
+      page-break-after: avoid;
+    }
     code {
-      font-family: Consolas, "Courier New", monospace;
-      font-size: 9pt;
-      background: #f1f5f9;
+      font-family: "JetBrains Mono", Consolas, "Courier New", monospace;
+      font-size: 8.3pt;
+      background: #eff6ff;
+      color: #1e3a8a;
       padding: 1px 5px;
       border-radius: 4px;
-      color: #1e3a8a;
+      border: 1px solid #dbeafe;
     }
+
+    /* Tabelas */
+    .table-wrap { margin: 8px 0 12px 0; }
     table {
       width: 100%;
       border-collapse: collapse;
-      margin: 12px 0 18px 0;
-      font-size: 9.2pt;
-      page-break-inside: avoid;
+      font-size: 8.6pt;
+      margin: 4px 0 10px 0;
     }
+    thead { display: table-header-group; }
+    tr { page-break-inside: avoid; }
     th {
-      background: #1e3a8a;
+      background: #0f172a;
       color: #ffffff;
       text-align: left;
-      padding: 7px 9px;
+      padding: 6px 8px;
       font-weight: 600;
+      font-size: 8.3pt;
+      border: 1px solid #0f172a;
     }
     td {
       border: 1px solid #cbd5e1;
-      padding: 6px 9px;
+      padding: 6px 8px;
       vertical-align: top;
+      color: #1e293b;
     }
-    tr:nth-child(even) td { background: #f8fafc; }
+    tbody tr:nth-child(even) td { background: #f8fafc; }
+    .step-col { width: 40px; text-align: center; }
+    .step-num {
+      display: inline-block;
+      min-width: 22px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: #1d4ed8;
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 8pt;
+    }
+    .mono-col {
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 8.1pt;
+      color: #1e3a8a;
+      font-weight: 600;
+      width: 24%;
+    }
+
+    /* Callouts */
+    .callout {
+      border-radius: 7px;
+      padding: 8px 12px;
+      margin: 8px 0 12px 0;
+      page-break-inside: avoid;
+      font-size: 8.9pt;
+    }
+    .callout.info { background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid #1d4ed8; }
+    .callout.tip { background: #ecfdf5; border: 1px solid #a7f3d0; border-left: 4px solid #059669; }
+    .callout.warn { background: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #d97706; }
+    .callout-head { display: flex; align-items: center; gap: 7px; margin-bottom: 4px; color: #0f172a; }
+    .callout-badge {
+      font-size: 7pt;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: #0f172a;
+      color: #ffffff;
+    }
+    .callout p { margin: 2px 0; color: #1e293b; }
+
+    /* Figuras e Storyboards */
     .figure {
-      margin: 12px 0 18px 0;
+      margin: 10px 0 13px 0;
       border: 1px solid #cbd5e1;
       border-radius: 8px;
       overflow: hidden;
-      background: #f8fafc;
+      background: #0f172a;
       page-break-inside: avoid;
     }
     .figure img {
       display: block;
       width: 100%;
       height: auto;
-      max-height: 410px;
+      max-height: 112mm;
       object-fit: contain;
-      background: #0f172a;
+      background: #0b1220;
     }
-    .figure.mobile img {
-      max-height: 360px;
+    .figure.compact img {
+      max-height: 66mm;
     }
     .figure .cap {
-      padding: 7px 11px;
-      font-size: 8.8pt;
+      background: #f8fafc;
+      padding: 6px 10px;
+      font-size: 8.3pt;
       color: #334155;
-      border-top: 1px solid #e2e8f0;
-      font-weight: 500;
+      border-top: 1px solid #cbd5e1;
+      font-weight: 600;
     }
-    .gif-badge {
-      display: inline-block;
-      background: #2448bf;
-      color: #fff;
-      font-size: 7.5pt;
-      font-weight: 700;
-      padding: 1px 6px;
-      border-radius: 4px;
-      margin-right: 6px;
-      text-transform: uppercase;
-    }
-    .two-col {
+    .pair-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 12px;
+      gap: 10px;
+      margin: 8px 0 12px 0;
       page-break-inside: avoid;
+    }
+    .pair-grid .figure { margin: 0; }
+
+    .storyboard-box {
+      margin: 10px 0 14px 0;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      background: #f8fafc;
+      padding: 9px 10px;
+      page-break-inside: avoid;
+    }
+    .storyboard-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 8.9pt;
+      color: #0f172a;
+    }
+    .sb-pill {
+      background: #1d4ed8;
+      color: #ffffff;
+      font-size: 7pt;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 4px;
+      letter-spacing: 0.05em;
+    }
+    .storyboard-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .sb-card {
+      margin: 0;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      overflow: hidden;
+      background: #0b1220;
+      position: relative;
+    }
+    .sb-step {
+      background: #1e3a8a;
+      color: #ffffff;
+      font-size: 7.4pt;
+      font-weight: 700;
+      padding: 3px 8px;
+    }
+    .sb-card img {
+      display: block;
+      width: 100%;
+      max-height: 54mm;
+      object-fit: contain;
+    }
+    .sb-card .cap {
+      background: #ffffff;
+      color: #334155;
+      font-size: 7.8pt;
+      padding: 5px 7px;
+      border-top: 1px solid #cbd5e1;
+      font-weight: 500;
+    }
+
+    .gif-appendix {
+      margin-top: 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #f8fafc;
+      page-break-inside: avoid;
+      font-size: 8.6pt;
     }
   </style>
 </head>
 <body>
+
+  <!-- CAPA INSTITUCIONAL (PÁGINA 1) -->
   <section class="cover">
-    <div class="eyebrow">Plataforma de Automação, Observabilidade &amp; QA</div>
-    <h1>goState — Documentação Completa &amp; Relatório Wave 3</h1>
-    <p>Manual técnico e operacional cobrindo criação guiada sem código, inspetor de seletores ao vivo, validação assistida por IA, canvas visual espacial, containers efêmeros autodestrutivos com vídeo .webm, QA Hub Essence, CI/CD e resultados de stress e carga.</p>
-    <div class="kpi-grid">
-      <div class="kpi-card"><div class="val">68 / 70 / 504</div><div class="lbl">Specs / Rodadas / Evidências Essence</div></div>
-      <div class="kpi-card"><div class="val">234.6 req/s</div><div class="lbl">Vazão leitura (0% 5xx)</div></div>
-      <div class="kpi-card"><div class="val">8/8</div><div class="lbl">Lote paralelo Playwright</div></div>
-      <div class="kpi-card"><div class="val">0 órfãos</div><div class="lbl">Auto-destruição efêmera c/ .webm</div></div>
+    <div class="cover-accent"></div>
+    <div class="cover-top">
+      <div class="cover-brand">
+        <div class="cover-brand-mark">
+          <svg width="22" height="22" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="10" y="10" width="44" height="44" rx="12" stroke="#ffffff" stroke-width="5"/>
+            <rect x="20" y="21" width="24" height="6" rx="3" fill="#ffffff"/>
+            <rect x="20" y="30" width="18" height="6" rx="3" fill="#dbeafe"/>
+            <rect x="20" y="39" width="12" height="6" rx="3" fill="#93c5fd"/>
+          </svg>
+        </div>
+        <div>
+          <div class="cover-brand-name">goState Platform</div>
+          <div class="cover-brand-sub">QA Automation · Live Video · Ephemeral Engine</div>
+        </div>
+      </div>
+      <div class="cover-badge">Documentação Oficial · Wave 3</div>
     </div>
-    <p style="margin-top:26px;font-size:9pt;color:#94a3b8;">Gerado automaticamente a partir do ambiente ao vivo Kiri Compose · 2026-12-15T23:35:09.854Z</p>
+
+    <div class="cover-hero">
+      <div class="cover-eyebrow">Manual Completo de Arquitetura, Operação e Rotinas de Usabilidade</div>
+      <h1>Guia Definitivo da Plataforma goState</h1>
+      <p>
+        Documento consolidado com todas as rotinas passo a passo de operação para usuários iniciantes, analistas de QA, engenheiros SDET, DevOps e administradores: criação guiada sem código, rotinas Essence QA em 1 clique, captura real de seletores no Chromium, validação cognitiva por IA configurável, canvas visual espacial, execução paralela em containers efêmeros autodestrutivos com vídeo <code>.webm</code> ao vivo, pipelines CI/CD e Console Administrativo.
+      </p>
+
+      <div class="cover-kpis">
+        <div class="cover-kpi"><div class="val">18 Capítulos</div><div class="lbl">Cobertura 100% do Portal (:5173) e Admin (:4001)</div></div>
+        <div class="cover-kpi"><div class="val">68 / 504</div><div class="lbl">Specs &amp; Evidências Essence QA sincronizadas</div></div>
+        <div class="cover-kpi"><div class="val">234.6 req/s</div><div class="lbl">Vazão sob carga com 0% de erros 5xx</div></div>
+        <div class="cover-kpi"><div class="val">0 órfãos</div><div class="lbl">Auto-destruição efêmera c/ vídeo .webm</div></div>
+      </div>
+    </div>
+
+    <div class="cover-meta-box">
+      <div class="cover-meta-grid">
+        <div class="cover-meta-item"><span class="k">Escopo Validado</span><span class="v">Portal :5173 · Admin :4001 · API :4000 · Agent</span></div>
+        <div class="cover-meta-item"><span class="k">Orquestração</span><span class="v">Kiri Compose + Docker Engine API + Playwright</span></div>
+        <div class="cover-meta-item"><span class="k">Design System</span><span class="v">Cobalt Dark &amp; Light · Contraste WCAG AA</span></div>
+        <div class="cover-meta-item"><span class="k">Suíte Automatizada</span><span class="v">26/26 testes aprovados (19 Backend + 7 Agent)</span></div>
+        <div class="cover-meta-item"><span class="k">Auditoria Visual</span><span class="v">40 Capturas Reais + 4 GIFs / Storyboards</span></div>
+        <div class="cover-meta-item"><span class="k">Data da Compilação</span><span class="v">2026-12-16</span></div>
+      </div>
+    </div>
+
+    <div class="cover-footer">
+      <span>Repositório: Hybex/gostate (branch master) · Acervo Essence preservado em leitura</span>
+      <span>Público: Negócios · QA Funcional · SDET · DevOps · Administração</span>
+    </div>
   </section>
 
-  <h2>1. Arquitetura e Serviços</h2>
-  <table>
-    <thead><tr><th>Serviço</th><th>Porta</th><th>Stack</th><th>Responsabilidade Principal</th></tr></thead>
-    <tbody>
-      <tr><td><strong>Backend API &amp; Gateway</strong></td><td><code>:4000</code></td><td>Node.js, Express, TypeScript, SQLite (WAL + mmap), Socket.IO</td><td>Compilação determinística, fila paralela, balanceamento de carga, Engine API Docker (<code>/var/run/docker.sock</code>), CI/CD, QA Hub e Autoria/IA.</td></tr>
-      <tr><td><strong>Portal Principal</strong></td><td><code>:5173</code></td><td>React 18, Vite, TanStack Query, Tailwind CSS, React Flow, Nginx</td><td>Dashboard real-time, autoria guiada + Essence 1-clique, inspetor DOM, canvas visual, execução paralela, vídeo .webm e CI/CD.</td></tr>
-      <tr><td><strong>Console Administrativo</strong></td><td><code>:4001</code></td><td>React 18, Vite, TanStack Query, Nginx</td><td>Gestão de agentes, containers/imagens/templates Kiri, usuários, auditoria, rate limits e provedor de IA configurável.</td></tr>
-      <tr><td><strong>Agente Executor</strong></td><td>Interno</td><td>Node.js, Playwright Chromium, Socket.IO Client</td><td>Semáforo multi-slot, modo efêmero one-shot, inspetor de seletores Chromium, stream JPEG 350ms e upload de vídeo <code>.webm</code>.</td></tr>
-    </tbody>
-  </table>
+  <!-- GUIA POR PERFIL -->
+  <section class="front-matter">
+    <h2 class="section-title">Guia Rápido de Navegação por Perfil de Usuário</h2>
+    <p class="lead-para">
+      Este manual foi estruturado para atender desde colaboradores de negócio sem experiência em código até engenheiros de automação e administradores de infraestrutura. Utilize o mapa abaixo para localizar imediatamente as rotinas práticas correspondentes ao seu papel no time:
+    </p>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:19%;">Perfil</th>
+          <th style="width:27%;">Foco Principal</th>
+          <th style="width:36%;">Principais Rotinas Cobertas</th>
+          <th style="width:18%;">Capítulos</th>
+        </tr>
+      </thead>
+      <tbody><tr>
+      <td><strong>Usuário Leigo / Negócios</strong></td>
+      <td>Criar e acompanhar validações sem escrever uma linha de código.</td>
+      <td>Login, Busca Ctrl+K, Modo Guiado em Português, Rotinas Essence 1-Clique, Parecer de Homologação Humana e Vídeo .webm.</td>
+      <td class="mono-col">Caps. 2, 3, 5, 6, 9, 10 e 12</td>
+    </tr><tr>
+      <td><strong>Analista de QA Funcional</strong></td>
+      <td>Organizar catálogos, re-executar cenários com variações e consolidar evidências.</td>
+      <td>Coleções, Planos, Inspetor de Seletores Reais, Qualidade &amp; IA, Base Editável (Fiel vs. Regressão) e Relatórios.</td>
+      <td class="mono-col">Caps. 4, 6, 7, 9, 11, 12 e 13</td>
+    </tr><tr>
+      <td><strong>Engenheiro SDET / Automação</strong></td>
+      <td>Desenhar fluxos visuais avançados, depurar scripts Playwright e analisar APIs.</td>
+      <td>Fluxo Visual Orange-style, Passos &amp; Código, Scripts, Comparação de Execuções e Métricas de API (ms).</td>
+      <td class="mono-col">Caps. 7, 8, 9, 11 e 18</td>
+    </tr><tr>
+      <td><strong>Engenheiro DevOps / CI/CD</strong></td>
+      <td>Integrar portões de qualidade em pipelines e escalar execução isolada.</td>
+      <td>Tokens CI/CD escopados, GitHub/GitLab/Jenkins, JUnit XML, Badges SVG e Containers Efêmeros Kiri/Docker.</td>
+      <td class="mono-col">Caps. 1, 10, 13, 14 e 18</td>
+    </tr><tr>
+      <td><strong>Administrador da Plataforma</strong></td>
+      <td>Governar acessos, frota de agentes, imagens customizadas, rate limits e IA.</td>
+      <td>Console Admin (:4001), Balanceamento de Carga, Builder Kiri, Provedor de IA Configurável e Auditoria.</td>
+      <td class="mono-col">Caps. 15, 16, 17 e 18</td>
+    </tr></tbody>
+    </table>
 
-  <h2>2. Dashboard Operacional (Dark &amp; Light Mode)</h2>
-  <p>O portal adota a paleta Cobalt com contraste WCAG AA nos temas escuro e claro, busca global indexada via <code>Ctrl+K</code> (<code>GET /api/search</code>) e atualização de telemetria em tempo real via <code>GET /api/pulse</code> + WebSocket único compartilhado.</p>
-  <div class="two-col">
-    <div class="figure"><img src="assets/png/01-dashboard-dark.png" alt="Dashboard Dark" /><div class="cap">Dashboard Operacional — Tema Escuro</div></div>
-    <div class="figure"><img src="assets/png/02-dashboard-light.png" alt="Dashboard Light" /><div class="cap">Dashboard Operacional — Tema Claro</div></div>
+    <div class="callout tip">
+      <div class="callout-head"><span class="callout-badge">COMO USAR ESTE MANUAL</span><strong>Leitura prática baseada em capturas reais</strong></div>
+      <p>Cada capítulo abre com a identificação exata da rota do sistema, o público indicado e o objetivo da tarefa. Em seguida, uma tabela numerada descreve onde clicar, o que preencher e o que esperar na interface, acompanhada de capturas reais extraídas diretamente da stack Kiri Compose em execução.</p>
+    </div>
+  </section>
+
+  <!-- SUMÁRIO COMPLETO -->
+  <section class="toc-wrap">
+    <h2 class="section-title">Sumário Estruturado (18 Capítulos + Rotinas Completas)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:36px;">Cap.</th>
+          <th>Título &amp; Objetivo</th>
+          <th>Rota / Serviço</th>
+          <th style="width:20%;">Perfis</th>
+        </tr>
+      </thead>
+      <tbody><tr>
+        <td class="toc-num">01</td>
+        <td><strong><a href="#cap-01">Visão Geral, Arquitetura Modular e Perfis de Uso</a></strong><div class="toc-sub">Compreender como os quatro serviços orquestrados cooperam em tempo real para eliminar gargalos de automação, falhas intermitentes e polling desnecessário.</div></td>
+        <td class="toc-route"><code>Stack Kiri Compose (:5173 · :4001 · :4000 · Agent)</code></td>
+        <td>Todos os perfis (Arquitetura, QA, DevOps e Gestão)</td>
+      </tr><tr>
+        <td class="toc-num">02</td>
+        <td><strong><a href="#cap-02">Acesso Seguro, Barra Pulse em Tempo Real e Busca Global (Ctrl+K)</a></strong><div class="toc-sub">Autenticar-se com segurança, compreender os indicadores permanentes do cabeçalho e saltar para qualquer recurso do sistema em menos de 2 segundos.</div></td>
+        <td class="toc-route"><code>/login · Barra Global · Paleta Ctrl+K</code></td>
+        <td>Usuário Leigo, QA Funcional, SDET e Administrador</td>
+      </tr><tr>
+        <td class="toc-num">03</td>
+        <td><strong><a href="#cap-03">Dashboard Dinâmico e Gestão de Projetos</a></strong><div class="toc-sub">Interpretar a saúde dos testes nos últimos 7 dias, alternar temas conforme luminosidade do ambiente e estruturar projetos e suítes.</div></td>
+        <td class="toc-route"><code>/dashboard · /projects · /projects/:projectId</code></td>
+        <td>Gestão, Usuário Leigo e Analista de QA</td>
+      </tr><tr>
+        <td class="toc-num">04</td>
+        <td><strong><a href="#cap-04">Catálogo de Casos, Coleções (Suítes) e Planos de Teste</a></strong><div class="toc-sub">Organizar cenários por domínio de negócio, agrupar suítes temáticas e montar planos de regressão com execução em lote.</div></td>
+        <td class="toc-route"><code>/app/test-cases · /app/test-collections · /app/test-plans</code></td>
+        <td>Analista de QA Funcional e Líder Técnico</td>
+      </tr><tr>
+        <td class="toc-num">05</td>
+        <td><strong><a href="#cap-05">Modo Guiado: Criando Testes Automatizados em Português Natural</a></strong><div class="toc-sub">Permitir que qualquer usuário monte um teste Playwright real preenchendo apenas campos em linguagem natural, com pré-visualização e compilação automática.</div></td>
+        <td class="toc-route"><code>/suites/:suiteId/testcases/:tcId/editor (Aba Modo Guiado)</code></td>
+        <td>Usuário Leigo, PO / Analista de Negócio e QA Júnior</td>
+      </tr><tr>
+        <td class="toc-num">06</td>
+        <td><strong><a href="#cap-06">Rotinas Essence QA em 1 Clique: Criação Baseada em Fluxos Mapeados</a></strong><div class="toc-sub">Gerar instantaneamente novos casos de teste completos (passos Playwright, especificação Gherkin e automation_base) a partir das rotinas já mapeadas do ecossistema Essence.</div></td>
+        <td class="toc-route"><code>/app/test-cases · /editor (Sub-aba Rotinas Essence QA)</code></td>
+        <td>Analista de QA, Usuário Leigo e Equipe Essence</td>
+      </tr><tr>
+        <td class="toc-num">07</td>
+        <td><strong><a href="#cap-07">Inspetor de Seletores Reais ao Vivo e Validador com IA Configurável</a></strong><div class="toc-sub">Capturar seletores reais e estáveis diretamente do DOM renderizado pelo Chromium e auditar a qualidade do teste antes mesmo da primeira execução.</div></td>
+        <td class="toc-route"><code>/editor (Inspetor de Seletores + Gaveta Qualidade &amp; IA)</code></td>
+        <td>Analista de QA Funcional e Engenheiro SDET</td>
+      </tr><tr>
+        <td class="toc-num">08</td>
+        <td><strong><a href="#cap-08">Fluxo Visual Espacial (Orange Data Mining) e Modo Passos &amp; Código</a></strong><div class="toc-sub">Visualizar a topologia de passos em nós conectados com alertas inline (inspirado no Orange Data Mining) e alternar livremente para edição estruturada e scripts.</div></td>
+        <td class="toc-route"><code>/editor (Fluxo Visual · Passos &amp; Código) · /scripts</code></td>
+        <td>Analista de QA e Engenheiro SDET</td>
+      </tr><tr>
+        <td class="toc-num">09</td>
+        <td><strong><a href="#cap-09">Execuções ao Vivo, Lotes Paralelos e Parecer de Homologação Humana</a></strong><div class="toc-sub">Disparar lotes paralelos (1x–10x), filtrar execuções com economia de consulta, analisar métricas de API em ms e registrar aprovação humana formal.</div></td>
+        <td class="toc-route"><code>/executions · /executions/:execId</code></td>
+        <td>QA Funcional, SDET e Homologador</td>
+      </tr><tr>
+        <td class="toc-num">10</td>
+        <td><strong><a href="#cap-10">Ambientes Efêmeros Autodestrutivos (Kiri/Docker), Stream Ao Vivo e Vídeo .webm</a></strong><div class="toc-sub">Garantir testes 100% isolados em containers descartáveis com transmissão visual ao vivo (350ms), gravação integral em .webm e remoção automática sem resíduos.</div></td>
+        <td class="toc-route"><code>/executions/:execId · /app/containers</code></td>
+        <td>QA Funcional, SDET e DevOps</td>
+      </tr><tr>
+        <td class="toc-num">11</td>
+        <td><strong><a href="#cap-11">Re-execução Fiel e Alteração de Base da Automação em Tempo Real</a></strong><div class="toc-sub">Reproduzir exatamente uma falha/aprovação anterior ou editar parâmetros da base da automação para validar cenários alternativos e regressões simuladas.</div></td>
+        <td class="toc-route"><code>/executions/:execId (Modal Alterar Base &amp; Re-executar · Aba Código &amp; Base)</code></td>
+        <td>Analista de QA Funcional e Engenheiro SDET</td>
+      </tr><tr>
+        <td class="toc-num">12</td>
+        <td><strong><a href="#cap-12">Hub QA Essence (qa-playwright) e Central Unificada de Evidências</a></strong><div class="toc-sub">Explorar as 7 sprints, 68 specs, 70 rodadas e 504 evidências importadas de qa-playwright com carregamento inteligente, Lightbox com zoom e filtro de vídeos efêmeros.</div></td>
+        <td class="toc-route"><code>/app/qa-hub · /app/evidence</code></td>
+        <td>Todos os perfis (Negócios, QA, Auditoria e Gestão)</td>
+      </tr><tr>
+        <td class="toc-num">13</td>
+        <td><strong><a href="#cap-13">Agendamentos, Ambientes, Integrações Webhook e Relatórios Executivos</a></strong><div class="toc-sub">Automatizar baterias recorrentes por cron, parametrizar variáveis de ambiente (Homologação/Produção), notificar times externos e extrair relatórios gerenciais.</div></td>
+        <td class="toc-route"><code>/scheduler · /app/environments · /integrations · /reports · /agents</code></td>
+        <td>QA Funcional, Gestão e DevOps</td>
+      </tr><tr>
+        <td class="toc-num">14</td>
+        <td><strong><a href="#cap-14">Pipelines de Integração CI/CD, JUnit XML e Badges Dinâmicos SVG</a></strong><div class="toc-sub">Conectar qualquer esteira de deploy (GitHub Actions, GitLab CI, Jenkins, Azure DevOps, Bitbucket, CircleCI ou cURL) com portão de qualidade real no goState.</div></td>
+        <td class="toc-route"><code>/app/cicd</code></td>
+        <td>Engenheiro DevOps e Engenheiro SDET</td>
+      </tr><tr>
+        <td class="toc-num">15</td>
+        <td><strong><a href="#cap-15">Equipe do Projeto, Perfil, Tokens Pessoais e Trilha de Auditoria</a></strong><div class="toc-sub">Controlar quem acessa cada projeto, gerenciar tokens pessoais e credenciais, e rastrear alterações críticas com trilha auditável imutável.</div></td>
+        <td class="toc-route"><code>/app/team · /account · /app/audit</code></td>
+        <td>Líder de QA, Administrador e Auditoria</td>
+      </tr><tr>
+        <td class="toc-num">16</td>
+        <td><strong><a href="#cap-16">Console Administrativo Completo: Frota, Containers Kiri, Load Balancing e IA Configurável</a></strong><div class="toc-sub">Operar todo o ciclo de vida de infraestrutura Kiri/Docker, balanceamento entre agentes, limites de tráfego, provedores de IA e governança global pelo painel separado :4001.</div></td>
+        <td class="toc-route"><code>http://localhost:4001 (/dashboard · /agents · /users · /containers · /artifacts · /logs · /api-tokens)</code></td>
+        <td>Administrador, SRE e DevOps</td>
+      </tr><tr>
+        <td class="toc-num">17</td>
+        <td><strong><a href="#cap-17">Responsividade (Desktop 1920px, Laptop 1366px e Mobile 360px), WCAG AA e Hardening</a></strong><div class="toc-sub">Comprovar ausência total de quebras visuais, sobreposições de rótulos ou overflow horizontal em celulares e desktops, aliada às proteções de segurança da aplicação.</div></td>
+        <td class="toc-route"><code>Portal (:5173) &amp; Admin (:4001) em 3 Viewports</code></td>
+        <td>QA de Interface, Segurança e Usuários Móveis</td>
+      </tr><tr>
+        <td class="toc-num">18</td>
+        <td><strong><a href="#cap-18">Benchmarks Reais de Stress/Carga (Wave 3), Referência de Endpoints e Troubleshooting</a></strong><div class="toc-sub">Apresentar os números reais obtidos sob carga em Kiri Compose, consolidar os contratos REST/Socket.IO e orientar diagnósticos rápidos.</div></td>
+        <td class="toc-route"><code>scripts/stress-load-suite.mjs · /api/*</code></td>
+        <td>Engenheiro SDET, DevOps, SRE e Arquitetura</td>
+      </tr></tbody>
+    </table>
+  </section>
+
+  <!-- 18 CAPÍTULOS -->
+  <section class="chapter" id="cap-01">
+        <div class="chapter-banner">
+          <div class="ch-num">01</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Fundamentos &amp; Topologia · <span>Todos os perfis (Arquitetura, QA, DevOps e Gestão)</span></div>
+            <h2>Visão Geral, Arquitetura Modular e Perfis de Uso</h2>
+            <div class="ch-route">Rota / Serviço: <code>Stack Kiri Compose (:5173 · :4001 · :4000 · Agent)</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Compreender como os quatro serviços orquestrados cooperam em tempo real para eliminar gargalos de automação, falhas intermitentes e polling desnecessário.</div>
+        <p class="lead-para">O goState foi projetado como uma plataforma única de engenharia de qualidade que atende simultaneamente quem nunca programou um teste automatizado e equipes avançadas de SDET e DevOps. Em vez de fragmentar evidências em pastas locais, pipelines externos e planilhas manuais, o sistema unifica autoria guiada, execução paralela, streaming ao vivo de containers efêmeros e governança administrativa em uma única topologia orientada a eventos.</p><p class="lead-para">A camada visual segue o sistema de design Cobalt (modos Escuro e Claro com contraste WCAG AA), sem uso de tons roxos/violetas, priorizando hierarquia tipográfica clara (Plus Jakarta Sans para leitura e JetBrains Mono para métricas tabulares e seletores) e zero emojis decorativos no lugar de ícones vetoriais profissionais.</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Mapa dos 4 Serviços Orquestrados</h3>
+            <table>
+              <thead><tr><th>Serviço</th><th>Porta / Canal</th><th>Stack Tecnológica</th><th>Responsabilidade Operacional</th></tr></thead>
+              <tbody>
+                <tr><td>Backend API &amp; Gateway</td><td class="mono-col">:4000 (HTTP + WS)</td><td>Node.js 22, Express, TypeScript, SQLite (WAL + mmap), Socket.IO</td><td>Persistência relacional v26, compilador determinístico, balanceamento de carga, Engine API Kiri/Docker via /var/run/docker.sock, Hub Essence e motor de autoria/IA.</td></tr><tr><td>Portal Principal</td><td class="mono-col">:5173 (Nginx SPA)</td><td>React 18, Vite, TanStack Query, Tailwind CSS, Recharts, React Flow</td><td>Workspace diário de QA: Dashboard real-time, Construtor Guiado, Rotinas Essence 1-clique, Inspetor DOM, Canvas Visual, Execução Efêmera c/ .webm e CI/CD.</td></tr><tr><td>Console Administrativo</td><td class="mono-col">:4001 (Nginx SPA)</td><td>React 18, Vite, TanStack Query, Nginx Hardened</td><td>Separação administrativa para gestão de usuários, frota de agentes, builder seguro de imagens Kiri/Docker, rate limits, load balancing e provedor de IA.</td></tr><tr><td>Agente Executor Playwright</td><td class="mono-col">Socket.IO + HTTP</td><td>Node.js, Playwright Chromium, Semáforo Concorrente</td><td>Execução multi-slot (AGENT_MAX_CONCURRENT) ou efêmera one-shot (AGENT_EPHEMERAL_ONCE), inspetor DOM remoto, stream JPEG 350ms e upload de vídeo .webm.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout info">
+    <div class="callout-head"><span class="callout-badge">ARQUITETURA & SEGURANÇA</span><strong>Por que existem dois portais separados (:5173 e :4001)?</strong></div>
+    <p>O Portal Principal (:5173) foca produtividade em QA e entrega contínua sem distrações de infraestrutura. Já o Console Administrativo (:4001) isola operações sensíveis (reinício de containers, criação de imagens base, chaves de API de IA e bloqueio de usuários) em uma interface dedicada acessível a administradores.</p>
+  </div><div class="callout tip">
+    <div class="callout-head"><span class="callout-badge">DICA DE USABILIDADE</span><strong>Economia de rede por arquitetura orientada a eventos</strong></div>
+    <p>Diferente de painéis legados que bombardeiam o servidor com requisições a cada segundo, o goState utiliza uma única conexão WebSocket compartilhada com invalidação seletiva (useThrottledQueryInvalidation) e leitura consolidada /api/pulse.</p>
+  </div>
+        
+      </section>
+<section class="chapter" id="cap-02">
+        <div class="chapter-banner">
+          <div class="ch-num">02</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Rotina de Entrada &amp; Navegação · <span>Usuário Leigo, QA Funcional, SDET e Administrador</span></div>
+            <h2>Acesso Seguro, Barra Pulse em Tempo Real e Busca Global (Ctrl+K)</h2>
+            <div class="ch-route">Rota / Serviço: <code>/login · Barra Global · Paleta Ctrl+K</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Autenticar-se com segurança, compreender os indicadores permanentes do cabeçalho e saltar para qualquer recurso do sistema em menos de 2 segundos.</div>
+        <p class="lead-para">Logo ao acessar o Portal goState na porta 5173, o usuário encontra uma tela de autenticação limpa com validação imediata de credenciais via JWT (JSON Web Token) e proteção contra força bruta na API (limite estrito de tentativas por janela de tempo). Uma vez autenticado, todo o workspace carrega apenas os dados da rota visível, evitando consultas pesadas ao banco SQLite durante a navegação.</p><p class="lead-para">Independentemente da tela em que você esteja, a barra superior fixa funciona como um painel de controle rápido: mostra o projeto atualmente selecionado, quantas execuções estão rodando ao vivo naquele instante, a ocupação de slots paralelos da frota de agentes, o botão de busca global (Ctrl+K / Cmd+K), o seletor instantâneo de tema Claro/Escuro e o atalho direto para o Console Administrativo (visível para perfis admin).</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Rotina Passo a Passo: Login e Navegação Instantânea</h3>
+            <table>
+              <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
+              <tbody>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Página /login</td><td>Informe e-mail (ex.: admin@gostate.dev) e senha no formulário.</td><td>Campos validados e envio protegido sem expor credenciais na URL.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Botão Entrar</td><td>Clique no botão primário azul Cobalt ou pressione Enter.</td><td>Redirecionamento automático para /dashboard com sessão persistida.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Barra Superior (Esquerda)</td><td>Use o seletor de Projeto para filtrar para &quot;Essence QA&quot; ou &quot;Todos os projetos&quot;.</td><td>Listagens e atalhos contextuais se ajustam ao projeto ativo.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Barra Superior (Centro-Dir.)</td><td>Observe os indicadores &quot;X ao vivo&quot; e &quot;Y/Z slots&quot; alimentados por /api/pulse.</td><td>Visibilidade contínua da capacidade livre antes de disparar lotes.</td></tr><tr><td class="step-col"><span class="step-num">5</span></td><td class="mono-col">Teclas Ctrl+K (ou botão Buscar...)</td><td>Digite qualquer termo (ex.: &quot;2127&quot;, &quot;pedidos&quot; ou &quot;containers&quot;).</td><td>A Paleta de Comandos consulta GET /api/search e lista atalhos navegáveis por teclado.</td></tr><tr><td class="step-col"><span class="step-num">6</span></td><td class="mono-col">Ícone Sol/Lua na Barra Superior</td><td>Clique para alternar entre Tema Escuro (padrão operacional) e Tema Claro.</td><td>Toda a interface adapta tokens Cobalt instantaneamente preservando contraste WCAG AA.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout tip">
+    <div class="callout-head"><span class="callout-badge">DICA DE USABILIDADE</span><strong>Dica para usuários iniciantes com a Paleta Ctrl+K</strong></div>
+    <p>Não é necessário decorar em qual menu fica cada funcionalidade. Pressione Ctrl+K (ou Cmd+K no Mac), digite &quot;IA&quot;, &quot;Efêmero&quot;, &quot;Pipelines&quot; ou o código de um chamado/pedido (como &quot;2127&quot;) e pressione Enter para navegar diretamente.</p>
+  </div>
+        <figure class="figure full">
+      <img src="assets/png/01-login-portal.png" alt="Figura 2.1 — Tela inicial de autenticação (/login) com proteção contra brute-force e identidade Cobalt." />
+      <figcaption class="cap">Figura 2.1 — Tela inicial de autenticação (/login) com proteção contra brute-force e identidade Cobalt.</figcaption>
+    </figure><figure class="figure full">
+      <img src="assets/png/04-command-palette-ctrlk.png" alt="Figura 2.2 — Paleta de Comandos (Ctrl+K) filtrando specs do acervo Essence QA e rotas em tempo real via GET /api/search." />
+      <figcaption class="cap">Figura 2.2 — Paleta de Comandos (Ctrl+K) filtrando specs do acervo Essence QA e rotas em tempo real via GET /api/search.</figcaption>
+    </figure>
+      </section>
+<section class="chapter" id="cap-03">
+        <div class="chapter-banner">
+          <div class="ch-num">03</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Comando Operacional &amp; Organização · <span>Gestão, Usuário Leigo e Analista de QA</span></div>
+            <h2>Dashboard Dinâmico e Gestão de Projetos</h2>
+            <div class="ch-route">Rota / Serviço: <code>/dashboard · /projects · /projects/:projectId</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Interpretar a saúde dos testes nos últimos 7 dias, alternar temas conforme luminosidade do ambiente e estruturar projetos e suítes.</div>
+        <p class="lead-para">O Dashboard Operacional é a primeira visão após o login. Ele foi reorganizado para apresentar informação densa sem ruído visual: quatro cartões principais com números tabulares alinhados (Taxa de Aprovação, Duração Média, Execuções Ativas e Saúde da Frota), o gráfico evolutivo dos últimos 7 dias e um resumo direto do catálogo Essence QA sincronizado.</p><p class="lead-para">Para equipes que estão começando um novo produto, uma faixa de &quot;Início Rápido em 3 Passos&quot; orienta o fluxo natural: (1) Selecionar ou criar um Projeto, (2) Escolher ou gerar um Caso de Teste no Construtor Guiado e (3) Disparar a execução local ou efêmera com acompanhamento ao vivo.</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Rotina Passo a Passo: Leitura do Dashboard e Criação de Projetos</h3>
+            <table>
+              <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
+              <tbody>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Menu Lateral → Dashboard</td><td>Analise o cartão &quot;Taxa de Aprovação&quot; e o gráfico de barras de 7 dias.</td><td>Identificação imediata de quedas de qualidade ou picos de latência.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Botão Tema Claro / Escuro</td><td>Alterne entre Dark Mode e Light Mode conforme preferência.</td><td>Ambos os modos mantêm contraste WCAG AA e hierarquia Cobalt limpa.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Menu Lateral → Projetos</td><td>Clique em &quot;+ Novo Projeto&quot; e informe nome (ex.: &quot;Portal Cliente&quot;) e descrição.</td><td>Projeto criado via POST /api/projects e disponível no seletor global.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Cartão do Projeto → Abrir</td><td>Acesse /projects/:projectId para visualizar métricas, suítes e execuções recentes.</td><td>Visão consolidada do projeto com acesso direto às suas coleções e planos.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout info">
+    <div class="callout-head"><span class="callout-badge">ARQUITETURA & SEGURANÇA</span><strong>Isolamento de consultas por projeto</strong></div>
+    <p>Quando você está fora do Dashboard, os gráficos pesados de 7 dias não ficam sendo recarregados em segundo plano, reduzindo drasticamente leituras desnecessárias no banco SQLite.</p>
+  </div>
+        <div class="pair-grid"><figure class="figure compact">
+          <img src="assets/png/02-dashboard-dark.png" alt="Figura 3.1a — Dashboard Operacional no Tema Escuro (Cobalt Dark)." />
+          <figcaption class="cap">Figura 3.1a — Dashboard Operacional no Tema Escuro (Cobalt Dark).</figcaption>
+        </figure><figure class="figure compact">
+          <img src="assets/png/03-dashboard-light.png" alt="Figura 3.1b — Dashboard Operacional no Tema Claro (Cobalt Light)." />
+          <figcaption class="cap">Figura 3.1b — Dashboard Operacional no Tema Claro (Cobalt Light).</figcaption>
+        </figure></div><div class="pair-grid"><figure class="figure compact">
+          <img src="assets/png/05-projects-list.png" alt="Figura 3.2a — Catálogo de Projetos (/projects) com visão resumida de suítes e saúde." />
+          <figcaption class="cap">Figura 3.2a — Catálogo de Projetos (/projects) com visão resumida de suítes e saúde.</figcaption>
+        </figure><figure class="figure compact">
+          <img src="assets/png/06-project-detail.png" alt="Figura 3.2b — Visão detalhada do projeto Essence QA (/projects/:id)." />
+          <figcaption class="cap">Figura 3.2b — Visão detalhada do projeto Essence QA (/projects/:id).</figcaption>
+        </figure></div>
+      </section>
+<section class="chapter" id="cap-04">
+        <div class="chapter-banner">
+          <div class="ch-num">04</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Planejamento &amp; Taxonomia QA · <span>Analista de QA Funcional e Líder Técnico</span></div>
+            <h2>Catálogo de Casos, Coleções (Suítes) e Planos de Teste</h2>
+            <div class="ch-route">Rota / Serviço: <code>/app/test-cases · /app/test-collections · /app/test-plans</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Organizar cenários por domínio de negócio, agrupar suítes temáticas e montar planos de regressão com execução em lote.</div>
+        <p class="lead-para">À medida que o número de cenários cresce, manter todos os casos misturados dificulta a triagem. O goState resolve isso em três níveis claros: o Catálogo Global de Casos de Teste (/app/test-cases) oferece busca unificada e filtro por projeto/prioridade/tipo; as Coleções (/app/test-collections) agrupam casos relacionados (por exemplo, Login, Pedidos 2127 ou Financeiro) por projeto; e os Planos de Teste (/app/test-plans) reúnem múltiplas suítes ou casos selecionados para disparo coordenado em releases.</p><p class="lead-para">Todas as rotas de contexto por projeto (Coleções, Planos, Ambientes e Equipe) compartilham um cabeçalho seletor consistente: caso o usuário entre diretamente pelo menu lateral sem filtro ativo, basta escolher o projeto no seletor superior para carregar o workspace correspondente.</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Rotina Passo a Passo: Estruturando Suítes e Planos de Regressão</h3>
+            <table>
+              <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
+              <tbody>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Menu → Casos de Teste</td><td>Filtre por nome, tag, prioridade (Alta/Média/Baixa) ou tipo (Web/API/Efêmero).</td><td>Tabela responsiva exibindo status de validação e atalhos para Editor/Execução.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Menu → Coleções</td><td>Selecione o projeto no seletor superior e clique em &quot;+ Nova Suíte&quot;.</td><td>Criação de agrupamento lógico para cenários de um módulo específico.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Dentro de uma Coleção</td><td>Clique em &quot;+ Novo Caso de Teste&quot; ou &quot;Gerar de Rotina Essence QA&quot;.</td><td>Inclusão direta do cenário na suíte com abertura opcional no Editor.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Menu → Planos de Teste</td><td>Crie um Plano de Regressão e marque os casos/suítes que compõem o ciclo.</td><td>Botão de execução em lote fica pronto para rodar todo o plano em paralelo.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout tip">
+    <div class="callout-head"><span class="callout-badge">DICA DE USABILIDADE</span><strong>Boas práticas de nomenclatura</strong></div>
+    <p>Adote prefixos objetivos como &quot;[Checkout] Validar cupom expirado&quot; ou &quot;[API-Pedidos] Garantir status 200 abaixo de 500ms&quot;. Isso torna os relatórios JUnit, badges e a busca Ctrl+K imediatamente compreensíveis.</p>
+  </div>
+        <figure class="figure full">
+      <img src="assets/png/07-test-cases-catalog.png" alt="Figura 4.1 — Catálogo Global de Casos de Teste (/app/test-cases) com filtros e atalho de geração rápida." />
+      <figcaption class="cap">Figura 4.1 — Catálogo Global de Casos de Teste (/app/test-cases) com filtros e atalho de geração rápida.</figcaption>
+    </figure><div class="pair-grid"><figure class="figure compact">
+          <img src="assets/png/08-collections-suites.png" alt="Figura 4.2a — Gestão de Coleções e Suítes no contexto do projeto." />
+          <figcaption class="cap">Figura 4.2a — Gestão de Coleções e Suítes no contexto do projeto.</figcaption>
+        </figure><figure class="figure compact">
+          <img src="assets/png/09-test-plans.png" alt="Figura 4.2b — Planos de Teste para orquestração de ciclos e regressões." />
+          <figcaption class="cap">Figura 4.2b — Planos de Teste para orquestração de ciclos e regressões.</figcaption>
+        </figure></div>
+      </section>
+<section class="chapter" id="cap-05">
+        <div class="chapter-banner">
+          <div class="ch-num">05</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Autoria Sem Código · <span>Usuário Leigo, PO / Analista de Negócio e QA Júnior</span></div>
+            <h2>Modo Guiado: Criando Testes Automatizados em Português Natural</h2>
+            <div class="ch-route">Rota / Serviço: <code>/suites/:suiteId/testcases/:tcId/editor (Aba Modo Guiado)</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Permitir que qualquer usuário monte um teste Playwright real preenchendo apenas campos em linguagem natural, com pré-visualização e compilação automática.</div>
+        <p class="lead-para">O Construtor Guiado elimina a barreira técnica da sintaxe de programação. Ao abrir qualquer caso no Editor e selecionar a aba &quot;Modo Guiado&quot;, o usuário escolhe um modelo de intenção de negócio — por exemplo, &quot;Verificar Página e Texto&quot;, &quot;Preencher Formulário e Validar Mensagem&quot;, &quot;Validar Contrato de API e Tempo de Resposta (ms)&quot; ou &quot;Fluxo Completo E2E&quot;.</p><p class="lead-para">A cada campo preenchido (URL da página, texto que deve estar visível, rótulo do botão, valor do campo de entrada), o painel exibe em tempo real uma prévia legível em português (&quot;Quando eu acessar..., preencher..., clicar em... e garantir que...&quot;) enquanto gera, nos bastidores, os passos estruturados que o Agente Playwright executará em navegador real.</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Rotina Passo a Passo: Montando um Teste no Construtor Guiado</h3>
+            <table>
+              <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
+              <tbody>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Editor → Aba &quot;Modo Guiado&quot;</td><td>Selecione a sub-aba &quot;Construtor Guiado&quot;.</td><td>Exibe cartões de modelos em português e formulário sem código técnico.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Seletor de Modelo Guiado</td><td>Escolha &quot;Página / Texto&quot;, &quot;Formulário&quot; ou &quot;API Contrato + Latência ms&quot;.</td><td>Os campos do formulário se adaptam para pedir somente os dados necessários.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Campos de Endereço e Ação</td><td>Informe a URL alvo e o rótulo ou seletor amigável do campo/botão.</td><td>A prévia legível à direita se atualiza instantaneamente traduzindo cada etapa.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Botão &quot;Aplicar ao Caso&quot;</td><td>Confirme para adicionar os passos gerados à lista oficial do caso de teste.</td><td>Os passos são salvos de forma determinística (sem interpolação insegura de strings).</td></tr><tr><td class="step-col"><span class="step-num">5</span></td><td class="mono-col">Barra Superior → Salvar / Executar</td><td>Salve as alterações e dispare o teste em modo Padrão ou Efêmero.</td><td>Execução real em Chromium headless com screenshots e métricas capturadas.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout info">
+    <div class="callout-head"><span class="callout-badge">ARQUITETURA & SEGURANÇA</span><strong>Segurança na compilação dos passos</strong></div>
+    <p>Todos os passos gerados no Construtor Guiado são validados e compilados no backend pelo compilador determinístico usando serialização JSON estruturada — evitando injeção de código JavaScript arbitrário nos scripts executados pelo agente.</p>
+  </div>
+        <figure class="figure full">
+      <img src="assets/png/10-editor-guided-mode.png" alt="Figura 5.1 — Editor de Caso de Teste no Modo Guiado em português, com modelos pré-estruturados e prévia legível." />
+      <figcaption class="cap">Figura 5.1 — Editor de Caso de Teste no Modo Guiado em português, com modelos pré-estruturados e prévia legível.</figcaption>
+    </figure>
+      </section>
+<section class="chapter" id="cap-06">
+        <div class="chapter-banner">
+          <div class="ch-num">06</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Aceleradores Essence QA · <span>Analista de QA, Usuário Leigo e Equipe Essence</span></div>
+            <h2>Rotinas Essence QA em 1 Clique: Criação Baseada em Fluxos Mapeados</h2>
+            <div class="ch-route">Rota / Serviço: <code>/app/test-cases · /editor (Sub-aba Rotinas Essence QA)</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Gerar instantaneamente novos casos de teste completos (passos Playwright, especificação Gherkin e automation_base) a partir das rotinas já mapeadas do ecossistema Essence.</div>
+        <p class="lead-para">Equipes de QA perdem horas recriando fluxos recorrentes (login, criação de pedidos, totalizadores do dashboard, encaminhamento de entrega, chamados financeiros e checagem responsiva). Para resolver isso, a Wave 3 integrou um catálogo vivo de Rotinas Essence QA acessado via GET /api/qa-authoring/essence-routines e materializado via POST /api/qa-authoring/from-essence-routine.</p><p class="lead-para">Cada rotina já traz a contagem de specs correlatas sincronizadas no QA Hub, tags de negócio, pontos de verificação (checkpoints), critérios Gherkin em português, sequência completa de passos e uma automation_base editável pronta para rodar contra a aplicação ou fixture.</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Rotina Passo a Passo: Gerando um Teste Completo a partir de uma Rotina Essence</h3>
+            <table>
+              <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
+              <tbody>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Modo Guiado → &quot;Rotinas Essence QA&quot;</td><td>Abra a aba de rotinas mapeadas dentro do Editor ou no Catálogo de Casos.</td><td>Exibe cartões das 6 rotinas principais (Login, Pedidos 2127, Dashboard, Entregas, Chamados, Responsividade).</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Cartão da Rotina Desejada</td><td>Revise a descrição, checkpoints e tags do cartão escolhido.</td><td>Visão prévia dos pontos validados pelo fluxo antes mesmo de gerar.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Campo URL Base / Ambiente</td><td>Mantenha o endereço padrão ou ajuste para o ambiente alvo (Staging / Fixture).</td><td>Todas as navegações geradas herdam a URL base informada.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Botão &quot;Gerar Caso da Rotina&quot;</td><td>Clique para materializar passos, Gherkin e script Playwright no caso atual.</td><td>Caso é populado em 1 clique pronto para validação por IA e execução imediata.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout tip">
+    <div class="callout-head"><span class="callout-badge">DICA DE USABILIDADE</span><strong>Por que usar rotinas antes de editar código?</strong></div>
+    <p>Além de acelerar a cobertura em minutos, os cenários gerados já nascem com asserts explícitos (expect_text, expect_status, validação de latência em ms) e sem esperas fixas (sleep), obtendo notas altas (A/B) na auditoria automática.</p>
+  </div>
+        <figure class="figure full">
+      <img src="assets/png/11-editor-essence-routines.png" alt="Figura 6.1 — Sub-aba Rotinas Essence QA (1 Clique) listando os fluxos mapeados com checkpoints e geração imediata." />
+      <figcaption class="cap">Figura 6.1 — Sub-aba Rotinas Essence QA (1 Clique) listando os fluxos mapeados com checkpoints e geração imediata.</figcaption>
+    </figure>
+      </section>
+<section class="chapter" id="cap-07">
+        <div class="chapter-banner">
+          <div class="ch-num">07</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Resiliência DOM &amp; Validação Cognitiva · <span>Analista de QA Funcional e Engenheiro SDET</span></div>
+            <h2>Inspetor de Seletores Reais ao Vivo e Validador com IA Configurável</h2>
+            <div class="ch-route">Rota / Serviço: <code>/editor (Inspetor de Seletores + Gaveta Qualidade &amp; IA)</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Capturar seletores reais e estáveis diretamente do DOM renderizado pelo Chromium e auditar a qualidade do teste antes mesmo da primeira execução.</div>
+        <p class="lead-para">Um dos maiores motivos de quebra em testes E2E é o uso de seletores frágeis copiados manualmente (como div &gt; div:nth-child(4) &gt; span). O Inspetor de Seletores Reais do goState envia uma chamada RPC via Socket.IO (agent:inspect_url) para o agente conectado abrir a página no Chromium real, mapear os elementos interativos visíveis, calcular suas caixas delimitadoras e ranquear candidatos com pontuação de estabilidade (0 a 100): data-testid &gt; role &gt; label &gt; placeholder &gt; #id &gt; CSS.</p><p class="lead-para">Em seguida, a gaveta &quot;Qualidade &amp; IA&quot; analisa todo o caso (POST /api/qa-authoring/validate-case + ai-validate): identifica seletores posicionais, ausência de asserções, uso de waitForTimeout/sleep ou erros de sintaxe, calcula a nota (A–F) e oferece botões de Auto-Fix em 1 clique — funcionando tanto de forma determinística local (local-heuristic) quanto conectada ao provedor de IA configurado no Console Admin (OpenAI, Gemini, Anthropic ou Ollama).</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Rotina Passo a Passo: Capturar Seletores e Validar com IA</h3>
+            <table>
+              <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
+              <tbody>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Modo Guiado → &quot;Inspetor de Seletores Reais&quot;</td><td>Digite a URL da página a inspecionar (e opcionalmente um filtro ou seletor customizado).</td><td>Campo pronto para disparo de análise real no agente Chromium ou fallback HTTP.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Botão &quot;Capturar Seletores&quot;</td><td>Aguarde o retorno da inspeção via agente conectado.</td><td>Lista elementos reais da tela ranqueados de 0 a 100 com tag de estratégia e quantidade de matches.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Botão &quot;Usar Seletor&quot;</td><td>Clique no candidato escolhido (preferencialmente score &gt;= 85).</td><td>Injeta o seletor resiliente diretamente no passo alvo sem erros de digitação.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Barra do Editor → &quot;Qualidade &amp; IA&quot;</td><td>Abra a gaveta lateral de auditoria de qualidade e cognitiva.</td><td>Exibe nota geral (A–F), checklist de boas práticas, recomendações da IA e botões Auto-Fix.</td></tr><tr><td class="step-col"><span class="step-num">5</span></td><td class="mono-col">Botão &quot;Aplicar Correção&quot;</td><td>Clique nos itens com sugestão automática disponível.</td><td>O caso é higienizado instantaneamente e reavaliado aumentando a pontuação.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout warn">
+    <div class="callout-head"><span class="callout-badge">ATENÇÃO TÉCNICA</span><strong>Proteção SSRF incorporada no Inspetor</strong></div>
+    <p>O inspetor valida o esquema HTTP/HTTPS e bloqueia automaticamente endereços de metadados em nuvem e faixas link-local sensíveis (como 169.254.169.254), permitindo com segurança URLs de aplicação e fixtures internas autorizadas.</p>
+  </div>
+        <figure class="figure full">
+      <img src="assets/png/12-editor-selector-inspector.png" alt="Figura 7.1 — Inspetor de Seletores Reais exibindo locators capturados no Chromium com estratégia e pontuação de estabilidade." />
+      <figcaption class="cap">Figura 7.1 — Inspetor de Seletores Reais exibindo locators capturados no Chromium com estratégia e pontuação de estabilidade.</figcaption>
+    </figure><figure class="figure full">
+      <img src="assets/png/13-editor-quality-ai.png" alt="Figura 7.2 — Gaveta Auditoria de Qualidade &amp; IA exibindo diagnóstico, nota A–F e recomendações acionáveis." />
+      <figcaption class="cap">Figura 7.2 — Gaveta Auditoria de Qualidade &amp; IA exibindo diagnóstico, nota A–F e recomendações acionáveis.</figcaption>
+    </figure><div class="storyboard-box">
+      <div class="storyboard-head"><span class="sb-pill">STORYBOARD SEQUENCIAL</span><strong>Figura 7.3 — Storyboard do Fluxo Completo (GIF 01): Rotinas Essence, Captura de Seletores e Auditoria com IA</strong></div>
+      <div class="storyboard-grid"><figure class="sb-card">
+          <div class="sb-step">Passo 1</div>
+          <img src="assets/png/storyboards/sb-gif1-1.png" alt="Quadro 1: Abertura do Construtor Guiado sem código." />
+          <figcaption class="cap">Quadro 1: Abertura do Construtor Guiado sem código.</figcaption>
+        </figure><figure class="sb-card">
+          <div class="sb-step">Passo 2</div>
+          <img src="assets/png/storyboards/sb-gif1-2.png" alt="Quadro 2: Seleção de Rotina Essence QA mapeada." />
+          <figcaption class="cap">Quadro 2: Seleção de Rotina Essence QA mapeada.</figcaption>
+        </figure><figure class="sb-card">
+          <div class="sb-step">Passo 3</div>
+          <img src="assets/png/storyboards/sb-gif1-3.png" alt="Quadro 3: Captura ao vivo de seletores estáveis (0–100)." />
+          <figcaption class="cap">Quadro 3: Captura ao vivo de seletores estáveis (0–100).</figcaption>
+        </figure><figure class="sb-card">
+          <div class="sb-step">Passo 4</div>
+          <img src="assets/png/storyboards/sb-gif1-4.png" alt="Quadro 4: Nota e recomendações da Auditoria &amp; IA." />
+          <figcaption class="cap">Quadro 4: Nota e recomendações da Auditoria &amp; IA.</figcaption>
+        </figure></div>
+    </div>
+      </section>
+<section class="chapter" id="cap-08">
+        <div class="chapter-banner">
+          <div class="ch-num">08</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Orquestração Visual &amp; Código · <span>Analista de QA e Engenheiro SDET</span></div>
+            <h2>Fluxo Visual Espacial (Orange Data Mining) e Modo Passos &amp; Código</h2>
+            <div class="ch-route">Rota / Serviço: <code>/editor (Fluxo Visual · Passos &amp; Código) · /scripts</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Visualizar a topologia de passos em nós conectados com alertas inline (inspirado no Orange Data Mining) e alternar livremente para edição estruturada e scripts.</div>
+        <p class="lead-para">Inspirado na clareza espacial do Orange Data Mining, o modo &quot;Fluxo Visual&quot; substitui listas extensas por um grafo interativo de nós conectados da esquerda para a direita. À esquerda, uma paleta compacta categorizada (Navegação, Interação, Validação, API &amp; Dados, Controle de Fluxo) permite arrastar ou adicionar novos blocos; cada nó no canvas exibe badges inline indicando prontidão ou alertas (como seletor ausente ou frágil); e à direita um inspetor acoplado sincroniza imediatamente os parâmetros do nó selecionado.</p><p class="lead-para">Já o modo &quot;Passos &amp; Código&quot; e a biblioteca global &quot;/scripts&quot; atendem o engenheiro SDET que deseja editar sequências ordenadas, revisar Gherkin, inspecionar o código Playwright compilado ou gerenciar scripts reutilizáveis com versionamento claro.</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Rotina Passo a Passo: Edição no Canvas Visual e Modo Passos &amp; Código</h3>
+            <table>
+              <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
+              <tbody>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Editor → Aba &quot;Fluxo Visual&quot;</td><td>Clique em &quot;Converter para Canvas Editável&quot; (se aplicável).</td><td>Os passos do caso aparecem como nós conectados com badges de validação inline.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Paleta Lateral Esquerda</td><td>Escolha um bloco por categoria (ex.: Validação → Garantir Texto).</td><td>Novo nó é inserido e conectado ao fluxo preservando ordem de execução.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Clique em um Nó do Canvas</td><td>Edite URL, seletor ou timeout no Inspetor Lateral Acoplado à direita.</td><td>O badge do nó reflete imediatamente a validade da configuração aplicada.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Editor → &quot;Passos &amp; Código&quot;</td><td>Alterne para visualizar lista tabular, script gerado e editor de código.</td><td>Sincronização bidirecional garantindo que tudo permaneça coerente ao salvar.</td></tr><tr><td class="step-col"><span class="step-num">5</span></td><td class="mono-col">Menu Lateral → Scripts</td><td>Consulte ou crie scripts standalone vinculados ao projeto ativo.</td><td>Biblioteca centralizada pronta para disparo rápido ou agendamento.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout info">
+    <div class="callout-head"><span class="callout-badge">ARQUITETURA & SEGURANÇA</span><strong>Por que adotar padrões do Orange Data Mining e Checkly?</strong></div>
+    <p>Em ferramentas consolidadas de fluxo visual como Orange Data Mining, o usuário vê no próprio nó se há algo inconsistente antes de rodar o pipeline. Unir esse sinal inline ao inspetor acoplado reduz tentativas e erros em fluxos longos.</p>
+  </div>
+        <figure class="figure full">
+      <img src="assets/png/14-editor-visual-canvas.png" alt="Figura 8.1 — Canvas Visual Espacial (estilo Orange Data Mining) com paleta categorizada, badges nos nós e inspetor acoplado." />
+      <figcaption class="cap">Figura 8.1 — Canvas Visual Espacial (estilo Orange Data Mining) com paleta categorizada, badges nos nós e inspetor acoplado.</figcaption>
+    </figure><div class="pair-grid"><figure class="figure compact">
+          <img src="assets/png/15-editor-steps-code.png" alt="Figura 8.2a — Aba Passos &amp; Código para edição estruturada e revisão técnica." />
+          <figcaption class="cap">Figura 8.2a — Aba Passos &amp; Código para edição estruturada e revisão técnica.</figcaption>
+        </figure><figure class="figure compact">
+          <img src="assets/png/16-scripts-library.png" alt="Figura 8.2b — Biblioteca de Scripts (/scripts) centralizando automações standalone." />
+          <figcaption class="cap">Figura 8.2b — Biblioteca de Scripts (/scripts) centralizando automações standalone.</figcaption>
+        </figure></div>
+      </section>
+<section class="chapter" id="cap-09">
+        <div class="chapter-banner">
+          <div class="ch-num">09</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Execução Concorrente &amp; Triagem · <span>QA Funcional, SDET e Homologador</span></div>
+            <h2>Execuções ao Vivo, Lotes Paralelos e Parecer de Homologação Humana</h2>
+            <div class="ch-route">Rota / Serviço: <code>/executions · /executions/:execId</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Disparar lotes paralelos (1x–10x), filtrar execuções com economia de consulta, analisar métricas de API em ms e registrar aprovação humana formal.</div>
+        <p class="lead-para">A central de Execuções &amp; Lotes Paralelos (/executions) consolida execuções individuais, lotes acionados por planos de teste e execuções efêmeras. Com um clique em &quot;Execução em Lote (Paralela)&quot;, o usuário escolhe múltiplos casos ou suítes e define o nível de paralelismo (1x até 10x), distribuído dinamicamente pelo balanceador do backend entre os agentes disponíveis.</p><p class="lead-para">Ao abrir uma execução específica (/executions/:execId), a interface apresenta: taxa de sucesso por passo, duração total, cartão de Parecer de Homologação Humana (onde o QA ou homologador registra parecer Aprovado/Reprovado/Ressalva com justificativa técnica e comentários), abas dedicadas sob demanda para Timeline de Passos, Métricas de API (latência exata em ms e status HTTP), Console Logs (carregados somente quando a aba é clicada), Evidências e Código &amp; Base.</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Rotina Passo a Passo: Disparo Paralelo e Homologação Humana</h3>
+            <table>
+              <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
+              <tbody>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Menu → Execuções</td><td>Use filtros de Status, Período ou o botão &quot;Somente Efêmeras&quot;.</td><td>Lista paginada exibe apenas os registros visíveis mantendo resposta rápida.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Botão &quot;Execução em Lote (Paralela)&quot;</td><td>Selecione os cenários, o navegador e o fator de concorrência (ex.: 3x).</td><td>Lote criado e acompanhado em barra de progresso ao vivo via WebSocket.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Clique em uma Execução</td><td>Abra /executions/:execId e alterne entre Timeline, Métricas API e Evidências.</td><td>Logs pesados são carregados apenas quando você seleciona a aba Console Logs.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Painel &quot;Parecer de Homologação Humana&quot;</td><td>Selecione a decisão (Aprovado / Ressalva / Reprovado), descreva observações e salve.</td><td>Auditoria humana fica registrada em definitivo junto às evidências automáticas.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout tip">
+    <div class="callout-head"><span class="callout-badge">DICA DE USABILIDADE</span><strong>Medição obrigatória de APIs alteradas (ms)</strong></div>
+    <p>Na aba &quot;Métricas API&quot;, toda requisição capturada durante o teste exibe método, endpoint, status HTTP e duração exata em milissegundos, permitindo comprovar SLAs de endpoints modificados.</p>
+  </div>
+        <figure class="figure full">
+      <img src="assets/png/17-executions-parallel-hub.png" alt="Figura 9.1 — Central de Execuções &amp; Lotes Paralelos (/executions) com resumo da página, filtros e fila ao vivo." />
+      <figcaption class="cap">Figura 9.1 — Central de Execuções &amp; Lotes Paralelos (/executions) com resumo da página, filtros e fila ao vivo.</figcaption>
+    </figure>
+      </section>
+<section class="chapter" id="cap-10">
+        <div class="chapter-banner">
+          <div class="ch-num">10</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Isolamento &amp; Vídeo Real-Time · <span>QA Funcional, SDET e DevOps</span></div>
+            <h2>Ambientes Efêmeros Autodestrutivos (Kiri/Docker), Stream Ao Vivo e Vídeo .webm</h2>
+            <div class="ch-route">Rota / Serviço: <code>/executions/:execId · /app/containers</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Garantir testes 100% isolados em containers descartáveis com transmissão visual ao vivo (350ms), gravação integral em .webm e remoção automática sem resíduos.</div>
+        <p class="lead-para">Testes em agentes compartilhados podem sofrer interferência de cache, cookies ou sessões residuais. Quando uma execução é lançada no modo Efêmero, o Orquestrador (ephemeral-orchestrator.ts) conversa diretamente com o socket do Engine Kiri/Docker (/var/run/docker.sock) e instancia um container dedicado nomeado gostate-eph-&lt;id&gt; com endurecimento de segurança (no-new-privileges:true, limite de processos e memória configurados e variável AGENT_EPHEMERAL_ONCE=true).</p><p class="lead-para">Enquanto o Playwright executa os passos dentro do container efêmero, frames JPEG são transmitidos a cada 350ms (qualidade 52) via Socket.IO exec:live para a aba &quot;Stream Ao Vivo&quot; com contador de FPS/frames. Ao terminar, o backend coordena o flush completo de screenshots e do vídeo .webm (janela dedicada de sincronização antes da destruição), garantindo que toda evidência esteja salva na base SQLite/disco antes que o container seja destruído (orphansRemaining = 0).</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Rotina Passo a Passo: Acompanhando Execução Efêmera em Vídeo</h3>
+            <table>
+              <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
+              <tbody>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Disparo ou Modal de Execução</td><td>Ative &quot;Execução Efêmera (Container Isolado)&quot; e marque &quot;Gravar Vídeo (.webm)&quot;.</td><td>Um novo container gostate-eph-* é provisionado em segundos para o caso.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Detalhe da Execução → Badge Superior</td><td>Observe o selo identificando o container efêmero (ex.: gostate-eph-60d49817-ebb1).</td><td>Confirma isolamento exclusivo daquela execução até seu encerramento.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Aba &quot;Stream Ao Vivo&quot;</td><td>Acompanhe os quadros chegando em tempo real com contador de FPS e frames.</td><td>Visualização imediata do navegador remoto enquanto o teste interage com a tela.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Aba &quot;Vídeo Gravado (.webm)&quot;</td><td>Após a conclusão e flush automático, reproduza o vídeo HTML5 completo.</td><td>Gravação integral disponível mesmo depois de o container já ter sido destruído.</td></tr><tr><td class="step-col"><span class="step-num">5</span></td><td class="mono-col">Menu → Containers (/app/containers)</td><td>Consulte as abas Containers / Imagens / Ciclo Efêmero.</td><td>Comprova status &quot;destroyed&quot; e tempo de vida exato de cada container efêmero.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout info">
+    <div class="callout-head"><span class="callout-badge">ARQUITETURA & SEGURANÇA</span><strong>Por que o vídeo continua disponível após a autodestruição?</strong></div>
+    <p>Antes de encerrar o processo one-shot, o agente realiza o upload dos arquivos .webm e .png para o backend (exec_artifacts). Somente após o término do upload (ou janela de sincronização) o container é destruído com force=1&amp;v=1.</p>
+  </div>
+        <figure class="figure full">
+      <img src="assets/png/18-ephemeral-video-player.png" alt="Figura 10.1 — Detalhe de Execução Efêmera com seletor Stream Ao Vivo | Vídeo Gravado (.webm) | Screenshots e player .webm consolidado." />
+      <figcaption class="cap">Figura 10.1 — Detalhe de Execução Efêmera com seletor Stream Ao Vivo | Vídeo Gravado (.webm) | Screenshots e player .webm consolidado.</figcaption>
+    </figure><figure class="figure full">
+      <img src="assets/png/19-portal-containers-ephemeral.png" alt="Figura 10.2 — Painel de Containers &amp; Ciclo Efêmero no Portal (/app/containers) mostrando estado do Engine e histórico autodestruído." />
+      <figcaption class="cap">Figura 10.2 — Painel de Containers &amp; Ciclo Efêmero no Portal (/app/containers) mostrando estado do Engine e histórico autodestruído.</figcaption>
+    </figure><div class="storyboard-box">
+      <div class="storyboard-head"><span class="sb-pill">STORYBOARD SEQUENCIAL</span><strong>Figura 10.3 — Storyboard do Fluxo Completo (GIF 02): Disparo Efêmero, Stream, Vídeo .webm e Autodestruição</strong></div>
+      <div class="storyboard-grid"><figure class="sb-card">
+          <div class="sb-step">Passo 1</div>
+          <img src="assets/png/storyboards/sb-gif2-1.png" alt="Quadro 1: Execução efêmera criada com badge dedicado." />
+          <figcaption class="cap">Quadro 1: Execução efêmera criada com badge dedicado.</figcaption>
+        </figure><figure class="sb-card">
+          <div class="sb-step">Passo 2</div>
+          <img src="assets/png/storyboards/sb-gif2-2.png" alt="Quadro 2: Reprodução do vídeo .webm consolidado pós-execução." />
+          <figcaption class="cap">Quadro 2: Reprodução do vídeo .webm consolidado pós-execução.</figcaption>
+        </figure><figure class="sb-card">
+          <div class="sb-step">Passo 3</div>
+          <img src="assets/png/storyboards/sb-gif2-3.png" alt="Quadro 3: Galeria de screenshots e evidências vinculadas." />
+          <figcaption class="cap">Quadro 3: Galeria de screenshots e evidências vinculadas.</figcaption>
+        </figure><figure class="sb-card">
+          <div class="sb-step">Passo 4</div>
+          <img src="assets/png/storyboards/sb-gif2-4.png" alt="Quadro 4: Auditoria do ciclo de vida efêmero em /app/containers." />
+          <figcaption class="cap">Quadro 4: Auditoria do ciclo de vida efêmero em /app/containers.</figcaption>
+        </figure></div>
+    </div>
+      </section>
+<section class="chapter" id="cap-11">
+        <div class="chapter-banner">
+          <div class="ch-num">11</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Reprodutibilidade &amp; Simulação · <span>Analista de QA Funcional e Engenheiro SDET</span></div>
+            <h2>Re-execução Fiel e Alteração de Base da Automação em Tempo Real</h2>
+            <div class="ch-route">Rota / Serviço: <code>/executions/:execId (Modal Alterar Base &amp; Re-executar · Aba Código &amp; Base)</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Reproduzir exatamente uma falha/aprovação anterior ou editar parâmetros da base da automação para validar cenários alternativos e regressões simuladas.</div>
+        <p class="lead-para">Muitas vezes um QA precisa responder duas perguntas rápidas: &quot;Se eu rodar este exato caso de novo agora, o resultado se mantém?&quot; e &quot;Se a resposta da API mudar ou uma regra falhar, meu teste realmente detecta o defeito?&quot;. O goState responde às duas na mesma tela através dos botões &quot;Re-executar Agora&quot; e &quot;Alterar Base &amp; Re-executar&quot;.</p><p class="lead-para">No modal &quot;Alterar Base &amp; Re-executar&quot; (RerunWithBaseModal), você edita diretamente o JSON da base da automação (automation_base — como URL alvo, HTTP status esperado, flags como simulateRegression ou passos), escolhe rodar em agente padrão ou container efêmero com vídeo .webm, e cria instantaneamente uma nova execução rastreável mantendo intacta a execução original para comparação lado a lado.</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Rotina Passo a Passo: Re-executando com Base Original vs. Base Alterada</h3>
+            <table>
+              <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
+              <tbody>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Detalhe da Execução → &quot;Re-executar Agora&quot;</td><td>Dispara nova execução mantendo exatamente a mesma base e passos salvos.</td><td>Nova execução reproduz fielmente o cenário anterior para confirmação.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Botão &quot;Alterar Base &amp; Re-executar&quot;</td><td>Abre o modal RerunWithBaseModal com o editor da automation_base atual.</td><td>Permite customizar payload, endpoint esperado ou regra antes de rodar.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Opções de Ambiente no Modal</td><td>Ative &quot;Container Efêmero&quot; e marque &quot;Gravar Vídeo (.webm)&quot; caso deseje.</td><td>Garante ambiente limpo e vídeo completo da simulação alternativa.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Botão &quot;Salvar / Re-executar&quot;</td><td>Confirme o disparo e acompanhe a nova execução gerada.</td><td>Exibe resultado alternativo (ex.: failed quando simulateRegression: true) com evidência visual real.</td></tr><tr><td class="step-col"><span class="step-num">5</span></td><td class="mono-col">Aba &quot;Código &amp; Base&quot;</td><td>Inspecione o diff ou os metadados técnicos vinculados àquela rodada.</td><td>Rastreabilidade completa de qual base gerou qual veredito.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout tip">
+    <div class="callout-head"><span class="callout-badge">DICA DE USABILIDADE</span><strong>68/68 specs Essence prontas para re-execução imediata</strong></div>
+    <p>Todas as 68 especificações importadas do repositório essence-qa-automation possuem automation_base executável persistida (zero bloqueios por steps &quot;reference&quot;), permitindo re-execução fiel ou parametrizada a qualquer momento.</p>
+  </div>
+        <figure class="figure full">
+      <img src="assets/png/20-rerun-modal-editable-base.png" alt="Figura 11.1 — Modal Alterar Base &amp; Re-executar permitindo editar automation_base, escolher container efêmero e habilitar vídeo .webm." />
+      <figcaption class="cap">Figura 11.1 — Modal Alterar Base &amp; Re-executar permitindo editar automation_base, escolher container efêmero e habilitar vídeo .webm.</figcaption>
+    </figure><figure class="figure full">
+      <img src="assets/png/21-execution-code-and-base.png" alt="Figura 11.2 — Aba Código &amp; Base no Detalhe da Execução exibindo a base compilada associada à rodada." />
+      <figcaption class="cap">Figura 11.2 — Aba Código &amp; Base no Detalhe da Execução exibindo a base compilada associada à rodada.</figcaption>
+    </figure>
+      </section>
+<section class="chapter" id="cap-12">
+        <div class="chapter-banner">
+          <div class="ch-num">12</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Acervo Consolidado Essence · <span>Todos os perfis (Negócios, QA, Auditoria e Gestão)</span></div>
+            <h2>Hub QA Essence (qa-playwright) e Central Unificada de Evidências</h2>
+            <div class="ch-route">Rota / Serviço: <code>/app/qa-hub · /app/evidence</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Explorar as 7 sprints, 68 specs, 70 rodadas e 504 evidências importadas de qa-playwright com carregamento inteligente, Lightbox com zoom e filtro de vídeos efêmeros.</div>
+        <p class="lead-para">O Hub QA Essence (/app/qa-hub) traduz toda a documentação, specs e evidências históricas que viviam apenas em pastas locais do repositório essence-qa-automation para uma interface visual pesquisável. São 7 sprints estruturadas, 68 specs ativas, 70 histórico de rodadas, 504 evidências gráficas, 21 documentos Markdown e 13 componentes mapeados — sem nunca alterar nenhum arquivo do repositório original (sincronização idempotente em modo somente leitura).</p><p class="lead-para">Complementarmente, a Central de Evidências (/app/evidence) centraliza todos os vídeos .webm e screenshots gerados tanto pelo acervo histórico quanto pelas novas execuções efêmeras e paralelas, usando carregamento sob demanda via IntersectionObserver (carrega apenas as miniaturas visíveis na tela) e Lightbox interativo para inspeção detalhada.</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Rotina Passo a Passo: Navegando no Hub QA e Filtrando Evidências</h3>
+            <table>
+              <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
+              <tbody>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Menu → QA Hub</td><td>Navegue pelas abas de Sprints, Specs, Documentos ou Componentes.</td><td>Visualização completa da documentação Essence integrada ao portal.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Lista de Specs → Selecionar Spec</td><td>Clique em um caso que contenha evidências (ex.: Totalizador / Pedido 2127).</td><td>Painel à direita carrega histórico de rodadas, código base e galeria.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Aba Evidências → Clique na Miniatura</td><td>Abra o Lightbox em tela cheia com navegação e zoom.</td><td>Permite inspecionar detalhes de layout, tooltips e mensagens capturadas.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Menu → Evidências (/app/evidence)</td><td>Ative filtros por tipo (Vídeo .webm / Screenshot) ou &quot;Somente Efêmeras&quot;.</td><td>Localiza instantaneamente gravações recentes sem sobrecarregar a rede.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout info">
+    <div class="callout-head"><span class="callout-badge">ARQUITETURA & SEGURANÇA</span><strong>Preservação total do repositório de origem</strong></div>
+    <p>A sincronização de qa-playwright (/api/qa-hub/sync) opera exclusivamente em leitura sobre o acervo Essence, mantendo o repositório original 100% íntegro enquanto indexa tudo no SQLite do goState.</p>
+  </div>
+        <figure class="figure full">
+      <img src="assets/png/22-qa-hub-essence-lightbox.png" alt="Figura 12.1 — Hub QA Essence (/app/qa-hub) com 68 specs, 504 evidências e Lightbox interativo aberto." />
+      <figcaption class="cap">Figura 12.1 — Hub QA Essence (/app/qa-hub) com 68 specs, 504 evidências e Lightbox interativo aberto.</figcaption>
+    </figure><figure class="figure full">
+      <img src="assets/png/23-evidence-center.png" alt="Figura 12.2 — Central de Evidências (/app/evidence) com lazy-loading por IntersectionObserver e filtros rápidos." />
+      <figcaption class="cap">Figura 12.2 — Central de Evidências (/app/evidence) com lazy-loading por IntersectionObserver e filtros rápidos.</figcaption>
+    </figure><div class="storyboard-box">
+      <div class="storyboard-head"><span class="sb-pill">STORYBOARD SEQUENCIAL</span><strong>Figura 12.3 — Storyboard do Fluxo Completo (GIF 03): Hub QA, Base Editável, Execuções e Evidências</strong></div>
+      <div class="storyboard-grid"><figure class="sb-card">
+          <div class="sb-step">Passo 1</div>
+          <img src="assets/png/storyboards/sb-gif3-1.png" alt="Quadro 1: Listagem de specs e sprints no Hub QA Essence." />
+          <figcaption class="cap">Quadro 1: Listagem de specs e sprints no Hub QA Essence.</figcaption>
+        </figure><figure class="sb-card">
+          <div class="sb-step">Passo 2</div>
+          <img src="assets/png/storyboards/sb-gif3-2.png" alt="Quadro 2: Zoom de evidência histórica no Lightbox." />
+          <figcaption class="cap">Quadro 2: Zoom de evidência histórica no Lightbox.</figcaption>
+        </figure><figure class="sb-card">
+          <div class="sb-step">Passo 3</div>
+          <img src="assets/png/storyboards/sb-gif3-3.png" alt="Quadro 3: Revisão da automation_base antes de re-executar." />
+          <figcaption class="cap">Quadro 3: Revisão da automation_base antes de re-executar.</figcaption>
+        </figure><figure class="sb-card">
+          <div class="sb-step">Passo 4</div>
+          <img src="assets/png/storyboards/sb-gif3-4.png" alt="Quadro 4: Consolidação na Central de Evidências." />
+          <figcaption class="cap">Quadro 4: Consolidação na Central de Evidências.</figcaption>
+        </figure></div>
+    </div>
+      </section>
+<section class="chapter" id="cap-13">
+        <div class="chapter-banner">
+          <div class="ch-num">13</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Automação Contínua &amp; Análise · <span>QA Funcional, Gestão e DevOps</span></div>
+            <h2>Agendamentos, Ambientes, Integrações Webhook e Relatórios Executivos</h2>
+            <div class="ch-route">Rota / Serviço: <code>/scheduler · /app/environments · /integrations · /reports · /agents</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Automatizar baterias recorrentes por cron, parametrizar variáveis de ambiente (Homologação/Produção), notificar times externos e extrair relatórios gerenciais.</div>
+        <p class="lead-para">Para rotinas de regressão noturnas ou smoke tests a cada hora, a tela de Agendamentos (/scheduler) gerencia tarefas recorrentes via expressão cron associadas a suítes, scripts ou planos inteiros. Os valores sensíveis ou URLs específicas de cada ambiente (Dev, Homologação, Produção) ficam isolados em Ambientes (/app/environments) vinculados ao projeto selecionado.</p><p class="lead-para">Já em Integrações (/integrations) e Relatórios (/reports), as equipes conectam webhooks para Slack, Microsoft Teams ou sistemas internos e acompanham tendências de aprovação, casos instáveis (flaky) e exportação de dados executivos, mantendo também visibilidade direta da Frota de Agentes (/agents) dentro do Portal.</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Rotina Passo a Passo: Configurando Agendamentos, Ambientes e Relatórios</h3>
+            <table>
+              <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
+              <tbody>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Menu → Agendamentos (/scheduler)</td><td>Clique em &quot;+ Novo Agendamento&quot;, escolha suíte e defina o cron (ex.: 0 2 * * *).</td><td>Job persistido com próxima execução prevista exibida em horário local.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Menu → Ambientes</td><td>Selecione o projeto e cadastre variáveis BASE_URL, TIMEOUT ou credenciais de teste.</td><td>Casos reutilizam variáveis entre ambientes sem alterar o código dos testes.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Menu → Integrações</td><td>Cadastre endpoint de webhook e eventos desejados (ex.: execução reprovada).</td><td>Notificações automáticas em tempo real ao ocorrer regressão crítica.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Menu → Relatórios &amp; Agentes</td><td>Analise métricas consolidadas em /reports e status online/slots em /agents.</td><td>Visão executiva de qualidade acompanhada pela capacidade real de execução.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout tip">
+    <div class="callout-head"><span class="callout-badge">DICA DE USABILIDADE</span><strong>Evite dados hardcoded nos casos de teste</strong></div>
+    <p>Sempre que possível, defina a URL base do sistema no módulo Ambientes e referencie nas rotinas para poder apontar o mesmo pacote de testes contra Staging ou Preview sem duplicar casos.</p>
+  </div>
+        <div class="pair-grid"><figure class="figure compact">
+          <img src="assets/png/24-scheduler-page.png" alt="Figura 13.1a — Agendamentos Recorrentes (/scheduler) por expressão cron." />
+          <figcaption class="cap">Figura 13.1a — Agendamentos Recorrentes (/scheduler) por expressão cron.</figcaption>
+        </figure><figure class="figure compact">
+          <img src="assets/png/25-environments-page.png" alt="Figura 13.1b — Parametrização de Ambientes e Variáveis (/app/environments)." />
+          <figcaption class="cap">Figura 13.1b — Parametrização de Ambientes e Variáveis (/app/environments).</figcaption>
+        </figure></div><div class="pair-grid"><figure class="figure compact">
+          <img src="assets/png/26-integrations-page.png" alt="Figura 13.2a — Integrações e Webhooks (/integrations)." />
+          <figcaption class="cap">Figura 13.2a — Integrações e Webhooks (/integrations).</figcaption>
+        </figure><figure class="figure compact">
+          <img src="assets/png/27-reports-analytics.png" alt="Figura 13.2b — Relatórios Executivos de Qualidade (/reports)." />
+          <figcaption class="cap">Figura 13.2b — Relatórios Executivos de Qualidade (/reports).</figcaption>
+        </figure></div><figure class="figure full">
+      <img src="assets/png/28-portal-agents-fleet.png" alt="Figura 13.3 — Frota de Agentes Conectados e Slots Disponíveis no Portal (/agents)." />
+      <figcaption class="cap">Figura 13.3 — Frota de Agentes Conectados e Slots Disponíveis no Portal (/agents).</figcaption>
+    </figure>
+      </section>
+<section class="chapter" id="cap-14">
+        <div class="chapter-banner">
+          <div class="ch-num">14</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Entrega Contínua (CI/CD) · <span>Engenheiro DevOps e Engenheiro SDET</span></div>
+            <h2>Pipelines de Integração CI/CD, JUnit XML e Badges Dinâmicos SVG</h2>
+            <div class="ch-route">Rota / Serviço: <code>/app/cicd</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Conectar qualquer esteira de deploy (GitHub Actions, GitLab CI, Jenkins, Azure DevOps, Bitbucket, CircleCI ou cURL) com portão de qualidade real no goState.</div>
+        <p class="lead-para">A Central de Pipelines CI/CD (/app/cicd) elimina a configuração manual de integrações. O usuário gera um Token CI dedicado com escopos mínimos (ci:trigger para disparar baterias e read:reports para consultar status e baixar artefatos), copia o snippet pronto para a plataforma de preferência e configura seu pipeline para aguardar o veredito do lote.</p><p class="lead-para">Quando o pipeline chama POST /api/cicd/trigger, o goState agenda todas as execuções do lote em paralelo (respeitando max_parallel), retorna o batchId imediatamente e disponibiliza dois artefatos padrão da indústria: GET /api/cicd/batches/:batchId/junit.xml (para exibição nativa nos painéis de testes de PRs) e GET /api/cicd/badges/:projectId.svg (badge dinâmico incorporável em READMEs e portais internos).</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Rotina Passo a Passo: Integrando um Pipeline CI/CD em 4 Minutos</h3>
+            <table>
+              <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
+              <tbody>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Menu → CI/CD &amp; Pipelines</td><td>Escolha o projeto alvo e selecione o provedor na barra de templates.</td><td>Gera código YAML/Groovy/Shell já parametrizado com projectId e endpoints reais.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Seção Tokens CI/CD → Gerar Token</td><td>Informe um rótulo (ex.: &quot;GitHub Main Deploy&quot;) e marque os escopos necessários.</td><td>Exibe o token uma única vez (armazenado com hash SHA-256 seguro no banco).</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Pipeline Externo → Executar Trigger</td><td>Faça POST /api/cicd/trigger enviando Bearer token e optionally max_parallel.</td><td>Lote paralelo inicia imediatamente e retorna batchId para polling ou webhook.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Coleta de Artefatos</td><td>Consulte GET /api/cicd/batches/:id/junit.xml e incorpore o badge SVG no README.</td><td>Pipeline aprova ou bloqueia merge com rastreabilidade ligada ao vídeo .webm no portal.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout info">
+    <div class="callout-head"><span class="callout-badge">ARQUITETURA & SEGURANÇA</span><strong>Plataformas suportadas nativamente no gerador de snippets</strong></div>
+    <p>O hub entrega templates prontos para GitHub Actions, GitLab CI, Jenkins Pipeline, Azure DevOps, Bitbucket Pipelines, CircleCI e scripts cURL / PowerShell compatíveis com qualquer runner Linux ou Windows.</p>
+  </div>
+        <figure class="figure full">
+      <img src="assets/png/29-cicd-pipelines.png" alt="Figura 14.1 — Hub CI/CD (/app/cicd) com templates multiplataforma, gestão de tokens escopados, JUnit XML e Badges SVG." />
+      <figcaption class="cap">Figura 14.1 — Hub CI/CD (/app/cicd) com templates multiplataforma, gestão de tokens escopados, JUnit XML e Badges SVG.</figcaption>
+    </figure>
+      </section>
+<section class="chapter" id="cap-15">
+        <div class="chapter-banner">
+          <div class="ch-num">15</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Governança &amp; Acesso · <span>Líder de QA, Administrador e Auditoria</span></div>
+            <h2>Equipe do Projeto, Perfil, Tokens Pessoais e Trilha de Auditoria</h2>
+            <div class="ch-route">Rota / Serviço: <code>/app/team · /account · /app/audit</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Controlar quem acessa cada projeto, gerenciar tokens pessoais e credenciais, e rastrear alterações críticas com trilha auditável imutável.</div>
+        <p class="lead-para">Dentro do Portal Principal, a governança operacional é dividida por escopo: em Equipe do Projeto (/app/team?projectId=...) gerenciam-se os membros autorizados a editar ou disparar casos daquele projeto específico; em Perfil &amp; Tokens (/account), cada usuário atualiza seus dados, altera sua senha com segurança e gera tokens de acesso; e na Auditoria (/app/audit, restrita a administradores), todas as ações relevantes — logins, edições de casos, re-execuções com base alterada, disparos CI/CD e operações de containers — ficam registradas com ator, timestamp e payload resumido.</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Rotina Passo a Passo: Governança e Consulta de Auditoria no Portal</h3>
+            <table>
+              <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
+              <tbody>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Menu → Equipe do Projeto</td><td>Selecione o projeto e adicione ou ajuste o papel dos membros.</td><td>Segregação clara entre leitura, edição de testes e administração.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Menu → Perfil &amp; Tokens (/account)</td><td>Gerencie sua sessão pessoal, preferência de tema e chaves pessoais.</td><td>Controle autônomo do usuário sem depender de chamado para trocar senha.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Menu → Auditoria (/app/audit)</td><td>Filtre eventos por usuário, recurso ou janela temporal (apenas Admin).</td><td>Rastreabilidade completa de conformidade para auditorias internas e externas.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout info">
+    <div class="callout-head"><span class="callout-badge">ARQUITETURA & SEGURANÇA</span><strong>Proteção de rotas administrativas no Portal</strong></div>
+    <p>Se um usuário comum tentar navegar diretamente para /app/audit, a rota exibe aviso explícito de acesso restrito sem vazar nenhum dado da API.</p>
+  </div>
+        <div class="pair-grid"><figure class="figure compact">
+          <img src="assets/png/30-project-team-governance.png" alt="Figura 15.1a — Equipe e papéis por projeto (/app/team)." />
+          <figcaption class="cap">Figura 15.1a — Equipe e papéis por projeto (/app/team).</figcaption>
+        </figure><figure class="figure compact">
+          <img src="assets/png/31-profile-tokens.png" alt="Figura 15.1b — Perfil do Usuário &amp; Tokens (/account)." />
+          <figcaption class="cap">Figura 15.1b — Perfil do Usuário &amp; Tokens (/account).</figcaption>
+        </figure></div><figure class="figure full">
+      <img src="assets/png/32-portal-audit-trail.png" alt="Figura 15.2 — Trilha de Auditoria no Portal (/app/audit) com histórico de ações críticas." />
+      <figcaption class="cap">Figura 15.2 — Trilha de Auditoria no Portal (/app/audit) com histórico de ações críticas.</figcaption>
+    </figure>
+      </section>
+<section class="chapter" id="cap-16">
+        <div class="chapter-banner">
+          <div class="ch-num">16</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Administração &amp; Operações (:4001) · <span>Administrador, SRE e DevOps</span></div>
+            <h2>Console Administrativo Completo: Frota, Containers Kiri, Load Balancing e IA Configurável</h2>
+            <div class="ch-route">Rota / Serviço: <code>http://localhost:4001 (/dashboard · /agents · /users · /containers · /artifacts · /logs · /api-tokens)</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Operar todo o ciclo de vida de infraestrutura Kiri/Docker, balanceamento entre agentes, limites de tráfego, provedores de IA e governança global pelo painel separado :4001.</div>
+        <p class="lead-para">O Console Administrativo (porta 4001) foi totalmente reformulado com a mesma identidade visual Cobalt, zero poluição por polling ocioso e foco absoluto em controle operacional:</p><p class="lead-para">• Dashboard Admin (/dashboard): exibe ocupação real da frota, fila paralela, saúde do banco SQLite (modo WAL), taxa de acertos do cache de consultas (Cache Hit-Rate formatado em %), telemetria dos limitadores de taxa (Rate Limits) e resumo da configuração de IA.<br/>• Agentes &amp; Frota (/agents) e Usuários (/users): monitoram telemetria de CPU/RAM e slots dos agentes em tempo real via WebSocket e administram contas e permissões globais.<br/>• Containers, Imagens &amp; Efêmeros (/containers): conectam-se diretamente ao Engine via /var/run/docker.sock para criar, iniciar, parar, reiniciar ou remover containers gerenciados, construir imagens customizadas com allowlist de imagens base seguras (protegidas contra injeção de shell), configurar templates efêmeros e auditar o histórico de containers autodestruídos.<br/>• Operações, Balanceamento &amp; IA Configurável (/artifacts): permitem alternar entre weighted_least_loaded, round_robin e resource_aware (com circuit breaker) e configurar o motor de Validação com IA (local-heuristic, OpenAI, Gemini, Anthropic ou Ollama local) com mascaramento seguro de chave e botão &quot;Testar Conexão&quot; medindo latência real em ms.<br/>• Auditoria Global (/logs) e API Tokens (/api-tokens): complementam a governança com trilha sistêmica completa e revogação centralizada de tokens.</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Rotina Passo a Passo: Configurando IA e Gerenciando Containers no Admin (:4001)</h3>
+            <table>
+              <thead><tr><th>Passo</th><th>Onde Clicar / Atalho</th><th>Ação do Usuário</th><th>Resultado Esperado na Tela</th></tr></thead>
+              <tbody>
+                <tr><td class="step-col"><span class="step-num">1</span></td><td class="mono-col">Admin :4001 → Login Administrativo</td><td>Entre com conta role=&quot;admin&quot; (ex.: admin@gostate.dev).</td><td>Acesso liberado exclusivamente a administradores com redirecionamento para /dashboard.</td></tr><tr><td class="step-col"><span class="step-num">2</span></td><td class="mono-col">Menu → Containers &amp; Efêmeros</td><td>Verifique Engine conectado; crie container gerenciado, imagem ou revise templates.</td><td>Controle total de infraestrutura isolada diretamente pela web sem usar CLI.</td></tr><tr><td class="step-col"><span class="step-num">3</span></td><td class="mono-col">Menu → Operações &amp; Config (/artifacts)</td><td>Escolha a estratégia de balanceamento de carga adequada à sua frota.</td><td>Distribuirá lotes futuros conforme peso, rodada ou carga de CPU/memória.</td></tr><tr><td class="step-col"><span class="step-num">4</span></td><td class="mono-col">Painel &quot;Validação com IA Configurável&quot;</td><td>Ative o toggle se desejar LLM externo, escolha provedor/modelo/baseUrl e API Key.</td><td>Chaves salvas no servidor e retornadas sempre mascaradas (ex.: sk-••••1234).</td></tr><tr><td class="step-col"><span class="step-num">5</span></td><td class="mono-col">Botão &quot;Testar Conexão&quot; → &quot;Salvar Config&quot;</td><td>Execute o teste de conectividade antes de salvar para todo o time.</td><td>Banner exibe latência em ms e confirmação; sem chave externa, local-heuristic permanece ativo.</td></tr><tr><td class="step-col"><span class="step-num">6</span></td><td class="mono-col">Menu → Auditoria (/logs) &amp; API Tokens</td><td>Revogue chaves antigas ou revise eventos administrativos recentes.</td><td>Governança fechada com atalho direto de retorno para o Portal Principal (:5173).</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout info">
+    <div class="callout-head"><span class="callout-badge">ARQUITETURA & SEGURANÇA</span><strong>Resiliência automática na Validação por IA</strong></div>
+    <p>Mesmo quando um provedor externo (OpenAI, Gemini, Anthropic ou Ollama) está desligado ou sofre falha de rede, o endpoint POST /api/qa-authoring/ai-validate aplica fallback automático para o motor local-heuristic garantindo zero bloqueios ao time de QA.</p>
+  </div>
+        <div class="pair-grid"><figure class="figure compact">
+          <img src="assets/png/33-admin-dashboard.png" alt="Figura 16.1a — Admin Dashboard (/dashboard) com Cache Hit-Rate, Rate Limits e status de IA." />
+          <figcaption class="cap">Figura 16.1a — Admin Dashboard (/dashboard) com Cache Hit-Rate, Rate Limits e status de IA.</figcaption>
+        </figure><figure class="figure compact">
+          <img src="assets/png/34-admin-agents.png" alt="Figura 16.1b — Agentes &amp; Frota (/agents) com telemetria de slots e saúde." />
+          <figcaption class="cap">Figura 16.1b — Agentes &amp; Frota (/agents) com telemetria de slots e saúde.</figcaption>
+        </figure></div><div class="pair-grid"><figure class="figure compact">
+          <img src="assets/png/35-admin-users.png" alt="Figura 16.2a — Gestão Global de Usuários (/users)." />
+          <figcaption class="cap">Figura 16.2a — Gestão Global de Usuários (/users).</figcaption>
+        </figure><figure class="figure compact">
+          <img src="assets/png/36-admin-containers-builder.png" alt="Figura 16.2b — Containers, Builder de Imagens Kiri e Templates Efêmeros (/containers)." />
+          <figcaption class="cap">Figura 16.2b — Containers, Builder de Imagens Kiri e Templates Efêmeros (/containers).</figcaption>
+        </figure></div><figure class="figure full">
+      <img src="assets/png/37-admin-operations-ai-config.png" alt="Figura 16.3 — Admin Operações &amp; Config (/artifacts): Load Balancing e Validação com IA Configurável testada ao vivo." />
+      <figcaption class="cap">Figura 16.3 — Admin Operações &amp; Config (/artifacts): Load Balancing e Validação com IA Configurável testada ao vivo.</figcaption>
+    </figure><figure class="figure full">
+      <img src="assets/png/38-admin-audit-tokens.png" alt="Figura 16.4 — Admin Trilha Global de Auditoria (/logs) e controle de API Tokens." />
+      <figcaption class="cap">Figura 16.4 — Admin Trilha Global de Auditoria (/logs) e controle de API Tokens.</figcaption>
+    </figure><div class="storyboard-box">
+      <div class="storyboard-head"><span class="sb-pill">STORYBOARD SEQUENCIAL</span><strong>Figura 16.5 — Storyboard do Fluxo Completo (GIF 04): Administração, Containers Kiri e IA Configurável</strong></div>
+      <div class="storyboard-grid"><figure class="sb-card">
+          <div class="sb-step">Passo 1</div>
+          <img src="assets/png/storyboards/sb-gif4-1.png" alt="Quadro 1: Visão geral de telemetria no Admin Dashboard." />
+          <figcaption class="cap">Quadro 1: Visão geral de telemetria no Admin Dashboard.</figcaption>
+        </figure><figure class="sb-card">
+          <div class="sb-step">Passo 2</div>
+          <img src="assets/png/storyboards/sb-gif4-2.png" alt="Quadro 2: Gestão de containers e templates efêmeros Kiri." />
+          <figcaption class="cap">Quadro 2: Gestão de containers e templates efêmeros Kiri.</figcaption>
+        </figure><figure class="sb-card">
+          <div class="sb-step">Passo 3</div>
+          <img src="assets/png/storyboards/sb-gif4-3.png" alt="Quadro 3: Teste de conexão e ajuste do provedor de IA." />
+          <figcaption class="cap">Quadro 3: Teste de conexão e ajuste do provedor de IA.</figcaption>
+        </figure><figure class="sb-card">
+          <div class="sb-step">Passo 4</div>
+          <img src="assets/png/storyboards/sb-gif4-4.png" alt="Quadro 4: Monitoramento de agentes conectados na frota." />
+          <figcaption class="cap">Quadro 4: Monitoramento de agentes conectados na frota.</figcaption>
+        </figure></div>
+    </div>
+      </section>
+<section class="chapter" id="cap-17">
+        <div class="chapter-banner">
+          <div class="ch-num">17</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Usabilidade Multi-Tela &amp; Segurança · <span>QA de Interface, Segurança e Usuários Móveis</span></div>
+            <h2>Responsividade (Desktop 1920px, Laptop 1366px e Mobile 360px), WCAG AA e Hardening</h2>
+            <div class="ch-route">Rota / Serviço: <code>Portal (:5173) &amp; Admin (:4001) em 3 Viewports</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Comprovar ausência total de quebras visuais, sobreposições de rótulos ou overflow horizontal em celulares e desktops, aliada às proteções de segurança da aplicação.</div>
+        <p class="lead-para">Em operações críticas, homologadores e engenheiros DevOps frequentemente conferem execuções reprovadas diretamente pelo celular ou por telas compactas de notebook. Por isso, todo o layout do Portal e do Console Admin foi auditado sistematicamente nas três resoluções de referência: Desktop Full HD (1920×1080), Notebook Padrão (1366×768) e Smartphone Compacto (360×800).</p><p class="lead-para">No aspecto de segurança, as respostas Nginx aplicam X-Content-Type-Options: nosniff, X-Frame-Options: SAMEORIGIN, Referrer-Policy: strict-origin-when-cross-origin e compressão gzip; o backend aplica rate limits granulares por camada (autenticação 10/15min, mutações pesadas 120/min, leituras 600/min), assinaturas HMAC/JWT para mídia de evidências e sanitização automática de variáveis sensíveis (JWT_SECRET, AGENT_TOKEN) antes de iniciar processos filhos do Playwright.</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Checklist de Responsividade e Segurança Validado Automaticamente</h3>
+            <table>
+              <thead><tr><th>Critério Auditado</th><th>Escopo Coberto</th><th>Mecanismo Implementado</th><th>Status Verificado</th></tr></thead>
+              <tbody>
+                <tr><td>Zero Overflow Horizontal</td><td class="mono-col">1920x1080 · 1366x768 · 360x800 (Portal + Admin)</td><td>Menus off-canvas retráteis, tabelas com scroll controlado e grids adaptativos.</td><td>0 overflows detectados</td></tr><tr><td>Zero Erros em Runtime</td><td class="mono-col">Console do navegador + Exceções JS não tratadas</td><td>Limpeza de memória, cache TanStack Query e WebSocket único com cleanup.</td><td>0 console errors · 0 pageerrors</td></tr><tr><td>Paleta &amp; Acessibilidade</td><td class="mono-col">Dark Mode + Light Mode em todas as telas</td><td>Paleta Cobalt AA, zero classes roxo/violeta/índigo e ícones lucide-react.</td><td>100% conforme</td></tr><tr><td>Hardening de Mídia &amp; API</td><td class="mono-col">Fixtures QA, Streams, Artefatos e Containers</td><td>Zero innerHTML dinâmico nas fixtures, URIs assinadas e no-new-privileges:true.</td><td>100% conforme</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout tip">
+    <div class="callout-head"><span class="callout-badge">DICA DE USABILIDADE</span><strong>Navegação mobile sem cortes</strong></div>
+    <p>Em telas de 360px, a barra lateral transforma-se em gaveta deslizante acessível pelo botão de menu no topo, mantendo acessíveis todas as rotinas do Portal e do Admin.</p>
+  </div>
+        <div class="pair-grid"><figure class="figure compact">
+          <img src="assets/png/39-mobile-portal-360.png" alt="Figura 17.1a — Portal Principal goState em viewport 360×800 sem overflow." />
+          <figcaption class="cap">Figura 17.1a — Portal Principal goState em viewport 360×800 sem overflow.</figcaption>
+        </figure><figure class="figure compact">
+          <img src="assets/png/40-mobile-admin-360.png" alt="Figura 17.1b — Console Administrativo goState em viewport 360×800 sem overflow." />
+          <figcaption class="cap">Figura 17.1b — Console Administrativo goState em viewport 360×800 sem overflow.</figcaption>
+        </figure></div>
+      </section>
+<section class="chapter" id="cap-18">
+        <div class="chapter-banner">
+          <div class="ch-num">18</div>
+          <div class="ch-meta">
+            <div class="ch-eyebrow">Evidências Empíricas &amp; Referência Técnica · <span>Engenheiro SDET, DevOps, SRE e Arquitetura</span></div>
+            <h2>Benchmarks Reais de Stress/Carga (Wave 3), Referência de Endpoints e Troubleshooting</h2>
+            <div class="ch-route">Rota / Serviço: <code>scripts/stress-load-suite.mjs · /api/*</code></div>
+          </div>
+        </div>
+        <div class="goal-strip"><strong>Objetivo deste capítulo:</strong> Apresentar os números reais obtidos sob carga em Kiri Compose, consolidar os contratos REST/Socket.IO e orientar diagnósticos rápidos.</div>
+        <p class="lead-para">Para comprovar que o goState opera com estabilidade sob pressão real, a suíte automatizada scripts/stress-load-suite.mjs executou rajadas simultâneas de autoria guiada, inspeção de seletores e validação por IA, rajadas concorrentes de leitura (QA Hub, rotinas Essence, busca global e pulse), saturação paralela Playwright em múltiplos slots e disparo simultâneo de containers efêmeros com gravação de vídeo .webm e streaming ao vivo.</p><p class="lead-para">Todos os testes rodaram contra a stack containerizada completa em Kiri Compose com zero respostas HTTP 5xx, latência controlada e 100% de destruição limpa dos containers efêmeros após o término de cada execução.</p>
+        <div class="table-wrap">
+            <h3 class="sub-heading">Resultados Reais da Campanha de Stress, Carga e Regressão (Wave 3)</h3>
+            <table>
+              <thead><tr><th>Campanha / Suíte</th><th>Volume / Carga Executada</th><th>Taxa de Aprovação / 5xx</th><th>Métricas Reais Coletadas</th></tr></thead>
+              <tbody>
+                <tr><td>Autoria, Seletores &amp; IA sob Carga</td><td class="mono-col">36 requisições concorrentes (inspect-selectors, validate-case, ai-validate, preview)</td><td>36/36 HTTP 2xx · 0 erros 5xx</td><td>p50: 105.77 ms · p95: 606.03 ms · 58.75 req/s</td></tr><tr><td>Leituras Concorrentes (Portal &amp; Hub)</td><td class="mono-col">120 requisições concorrentes (essence-routines, qa-hub/summary, search, pulse)</td><td>120/120 HTTP 2xx · 0 erros 5xx</td><td>p50: 230.49 ms · p95: 457.04 ms · 234.6 req/s</td></tr><tr><td>Saturação Paralela Playwright</td><td class="mono-col">8 execuções Web + API concorrentes (lote paralelo 3x)</td><td>8/8 aprovadas · 0 falhas</td><td>Wall time: 12224 ms · Média/execução: 3951 ms</td></tr><tr><td>Efêmeros Simultâneos c/ Vídeo .webm</td><td class="mono-col">2 containers gostate-eph-* com video_enabled: true</td><td>100% aprovados · 0 órfãos restantes</td><td>Wall: 6270 ms · Frames ao vivo recebidos · Auto-destruídos: true</td></tr><tr><td>Testes Unitários &amp; Integração</td><td class="mono-col">19 testes backend + 7 testes agent (Node v22.16.0)</td><td>26/26 aprovados (100%)</td><td>Builds TypeScript/Vite dos 4 pacotes: exit 0</td></tr><tr><td>Auditoria E2E em Browser Real</td><td class="mono-col">Portal (:5173) + Admin (:4001) + Vídeo .webm</td><td>0 erros console · Vídeo HTTP 200 (videoWidth=800px)</td><td>40 capturas reais + 4 GIFs animados válidos</td></tr>
+              </tbody>
+            </table>
+          </div>
+        <div class="callout info">
+    <div class="callout-head"><span class="callout-badge">ARQUITETURA & SEGURANÇA</span><strong>Guia rápido de endpoints essenciais (REST + Socket.IO)</strong></div>
+    <p>Autoria &amp; IA: POST /api/qa-authoring/inspect-selectors, POST /api/qa-authoring/validate-case, GET|PUT /api/qa-authoring/ai-config, POST /api/qa-authoring/ai-validate, GET /api/qa-authoring/essence-routines, POST /api/qa-authoring/from-essence-routine.</p><p>Execução &amp; Efêmeros: POST /api/executions, POST /api/batches, GET /api/executions/:id (com ephemeral_name), GET /api/containers, Socket.IO exec:watch / exec:live / agent:inspect_url.</p><p>CI/CD &amp; Hub: POST /api/cicd/trigger, GET /api/cicd/batches/:id/junit.xml, GET /api/cicd/badges/:projectId.svg, POST /api/qa-hub/sync.</p>
+  </div><div class="callout warn">
+    <div class="callout-head"><span class="callout-badge">ATENÇÃO TÉCNICA</span><strong>Troubleshooting rápido para operadores</strong></div>
+    <p>Se nenhum agente aparecer online, verifique &quot;kiri compose ps&quot; e garanta que iniciar-kiri.ps1 está ativo. Em caso de manutenção no banco SQLite local na máquina host, utilize Node v22 LTS para compatibilidade ABI nativa com better-sqlite3.</p>
+  </div>
+        
+      </section>
+
+  <div class="gif-appendix">
+    <strong>Ativos Animados Complementares (versão HTML/Markdown):</strong> além dos 4 Storyboards passo a passo impressos neste PDF, o diretório <code>docs/manual-completo/assets/</code> contém os 4 arquivos GIF animados reais: <code>01-criacao-guiada-seletores-ia.gif (561 KB · 5 quadros) · 02-execucao-efemera-video-ao-vivo.gif (511 KB · 5 quadros) · 03-reexecucao-base-paralela-evidencias.gif (597 KB · 5 quadros) · 04-admin-ia-containers-operacao.gif (418 KB · 4 quadros)</code>.
   </div>
 
-  <h2>3. Autoria Guiada, Rotinas Essence QA, Inspetor de Seletores e IA</h2>
-  <p>Analistas e QAs criam casos completos a partir de modelos em português, rotinas pré-mapeadas do acervo Essence (1-clique), captura real de seletores com pontuação de resiliência (<code>0–100</code>) e auditoria automática com correções aplicadas em 1 clique.</p>
-  <div class="two-col">
-    <div class="figure"><img src="assets/png/03-guided-inspector.png" alt="Inspetor de Seletores" /><div class="cap">Construtor Guiado &amp; Inspetor de Seletores Reais</div></div>
-    <div class="figure"><img src="assets/png/04-quality-ai-drawer.png" alt="Qualidade e IA" /><div class="cap">Auditoria de Qualidade &amp; Validação Cognitiva/IA</div></div>
-  </div>
-  <div class="figure"><img src="assets/01-criacao-guiada-seletores-ia.gif" alt="GIF Criação Guiada" /><div class="cap"><span class="gif-badge">GIF Animado</span> Fluxo completo: Rotinas Essence, Inspetor de Seletores e Qualidade/IA (<code>assets/01-criacao-guiada-seletores-ia.gif</code>)</div></div>
-
-  <h2>4. Fluxo Visual Espacial (Estilo Orange Data Mining)</h2>
-  <p>O editor de fluxograma organiza blocos em categorias compactas, exibe badges inline de validação diretamente nos nós e acopla um inspetor lateral sincronizado para ajustes rápidos de URL, seletores e condicionais.</p>
-  <div class="figure"><img src="assets/png/05-visual-canvas.png" alt="Canvas Visual" /><div class="cap">Fluxo Visual com paleta categorizada, badges inline e inspetor acoplado</div></div>
-
-  <h2>5. Containers Efêmeros Autodestrutivos, Stream Ao Vivo e Vídeo .webm</h2>
-  <p>Execuções efêmeras criam containers isolados <code>gostate-eph-*</code> via Engine API com <code>no-new-privileges:true</code> e <code>PidsLimit: 256</code>. O agente transmite frames ao vivo (<code>exec:live</code>) e garante o flush completo do vídeo <code>.webm</code> e screenshots antes da auto-destruição imediata do container.</p>
-  <div class="two-col">
-    <div class="figure"><img src="assets/png/06-ephemeral-video-player.png" alt="Player Video WebM" /><div class="cap">ExecutionDetailPage: seletor Stream Ao Vivo | Vídeo Gravado (.webm) | Screenshots</div></div>
-    <div class="figure"><img src="assets/png/07-portal-containers.png" alt="Portal Containers" /><div class="cap">Monitoramento de Containers, Imagens e Histórico Efêmero (/app/containers)</div></div>
-  </div>
-  <div class="figure"><img src="assets/02-execucao-efemera-video-ao-vivo.gif" alt="GIF Execução Efêmera" /><div class="cap"><span class="gif-badge">GIF Animado</span> Disparo efêmero com gravação .webm, stream e consolidação de vídeo (<code>assets/02-execucao-efemera-video-ao-vivo.gif</code>)</div></div>
-
-  <h2>6. Hub QA Essence, Re-execução com Base Editável e Central de Evidências</h2>
-  <p>Todos os <strong>68 casos</strong> importados de <code>essence-qa-automation/qa-playwright</code> possuem <code>automation_base</code> executável e status <code>active</code>. Re-execuções com base original reproduzem aprovação, enquanto alterações na base (ex.: <code>simulateRegression: true</code>) permitem validar falhas alternativas em Chromium real.</p>
-  <div class="two-col">
-    <div class="figure"><img src="assets/png/08-qa-hub-lightbox.png" alt="QA Hub Lightbox" /><div class="cap">QA Hub Essence (68 specs, 70 runs, 504 evidências) e Lightbox</div></div>
-    <div class="figure"><img src="assets/png/09-rerun-altered-base.png" alt="Base Alterada" /><div class="cap">Re-execução com Base Alterada extraindo falha controlada em Chromium</div></div>
-  </div>
-  <div class="figure"><img src="assets/png/10-evidence-center.png" alt="Central de Evidências" /><div class="cap">Central de Evidências com carregamento sob demanda (IntersectionObserver) e filtro de efêmeras</div></div>
-  <div class="figure"><img src="assets/03-reexecucao-base-paralela-evidencias.gif" alt="GIF Re-execução e Evidências" /><div class="cap"><span class="gif-badge">GIF Animado</span> QA Hub, Re-execução com Base, Lote Paralelo e Evidências (<code>assets/03-reexecucao-base-paralela-evidencias.gif</code>)</div></div>
-
-  <h2>7. Integrações CI/CD, JUnit XML e Badges SVG</h2>
-  <p>Tokens escopados (<code>ci:trigger</code>, <code>read:reports</code>), snippets para 7 plataformas CI/CD, retorno JUnit XML (<code>/api/cicd/batches/:id/junit.xml</code>) e badge público SVG (<code>/api/cicd/badges/:projectId.svg</code>).</p>
-  <div class="figure"><img src="assets/png/11-cicd-hub.png" alt="CI/CD Hub" /><div class="cap">Central de Pipelines CI/CD, geração de tokens e endpoints JUnit/SVG</div></div>
-
-  <h2>8. Console Administrativo (:4001), IA Configurável e Operação</h2>
-  <p>O portal Admin centraliza telemetria de cache e rate limits, estratégia de balanceamento de carga (<code>weighted_least_loaded</code>, <code>round_robin</code>, <code>resource_aware</code>), gestão Kiri/Docker e o painel <strong>Validação com IA Configurável</strong> com teste de conectividade.</p>
-  <div class="two-col">
-    <div class="figure"><img src="assets/png/12-admin-dashboard.png" alt="Admin Dashboard" /><div class="cap">Admin Dashboard — Telemetria, Cache e Rate Limits</div></div>
-    <div class="figure"><img src="assets/png/13-admin-ai-config.png" alt="Admin IA Config" /><div class="cap">Admin — Validação com IA Configurável e Teste de Conexão</div></div>
-  </div>
-  <div class="figure"><img src="assets/png/14-admin-containers.png" alt="Admin Containers" /><div class="cap">Admin — Containers Gerenciados, Imagens, Templates e Execuções Efêmeras</div></div>
-  <div class="figure"><img src="assets/04-admin-ia-containers-operacao.gif" alt="GIF Admin" /><div class="cap"><span class="gif-badge">GIF Animado</span> Operação Admin: Dashboard, Containers Kiri e Validação com IA (<code>assets/04-admin-ia-containers-operacao.gif</code>)</div></div>
-
-  <h2>9. Benchmarks Verificados de Stress, Carga e Vídeo Efêmero (Wave 3)</h2>
-  <table>
-    <thead><tr><th>Cenário</th><th>Volume</th><th>Taxa de Sucesso / 5xx</th><th>Latência / Duração</th></tr></thead>
-    <tbody>
-      <tr><td>Rajada de Autoria &amp; IA</td><td>36 requisições simultâneas</td><td>36/36 2xx · <strong>0 5xx</strong></td><td>p50 105.77 ms · p95 606.03 ms · 58.75 req/s</td></tr>
-      <tr><td>Rajada de Leitura</td><td>120 requisições simultâneas</td><td>120/120 2xx · <strong>0 5xx</strong></td><td>p50 230.49 ms · p95 457.04 ms · 234.6 req/s</td></tr>
-      <tr><td>Lote Paralelo Playwright</td><td>8 testes concorrentes (3x slots)</td><td><strong>8/8 aprovados</strong></td><td>Wall 12224 ms · Média 3951 ms/caso</td></tr>
-      <tr><td>Containers Efêmeros + Vídeo .webm</td><td>2 containers simultâneos</td><td>100% aprovados · <strong>0 órfãos</strong></td><td>Wall 6270 ms · Auto-destruídos: true</td></tr>
-      <tr><td>Suíte de Testes Unitários/Integração</td><td>19 backend + 7 agent (Node v22)</td><td><strong>26/26 aprovados (100%)</strong></td><td>4 builds TS/Vite com exit 0</td></tr>
-    </tbody>
-  </table>
-
-  <h2>10. Segurança e Responsividade Mobile (360px)</h2>
-  <p>Headers <code>X-Content-Type-Options: nosniff</code>, <code>X-Frame-Options: SAMEORIGIN</code>, <code>Referrer-Policy</code>, compressão <code>gzip</code> e zero overflow horizontal em <code>1920x1080</code>, <code>1366x768</code> e <code>360x800</code> (0 erros de console e 0 exceções de página).</p>
-  <div class="figure mobile"><img src="assets/png/15-mobile-360.png" alt="Mobile 360px" /><div class="cap">Portal Principal em viewport mobile 360x800 sem overflow horizontal</div></div>
-
-  <p style="margin-top:16px;font-size:8.5pt;color:#64748b;">GIFs gerados em <code>docs/manual-completo/assets/</code>: GIF_BUILT:C:\\Users\\paulo\\Documents\\GitHub\\Hybex\\gostate\\docs\\manual-completo\\assets\\01-criacao-guiada-seletores-ia.gif:582205:5 | GIF_BUILT:C:\\Users\\paulo\\Documents\\GitHub\\Hybex\\gostate\\docs\\manual-completo\\assets\\02-execucao-efemera-video-ao-vivo.gif:521014:5 | GIF_BUILT:C:\\Users\\paulo\\Documents\\GitHub\\Hybex\\gostate\\docs\\manual-completo\\assets\\03-reexecucao-base-paralela-evidencias.gif:610866:5 | GIF_BUILT:C:\\Users\\paulo\\Documents\\GitHub\\Hybex\\gostate\\docs\\manual-completo\\assets\\04-admin-ia-containers-operacao.gif:429074:4</p>
 </body>
 </html>
