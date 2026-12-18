@@ -45,7 +45,7 @@ after(() => {
 test('Wave 2: automation base, safe fixtures (no innerHTML), rerun, pulse, search, and rate-limit headers', async () => {
   const db = getDb();
   const syncRes = syncQaWorkspace(db, { workspacePath: realQaPath });
-  assert.equal(syncRes.specs, 68);
+  assert.ok(syncRes.specs >= 68, `Expected >= 68 specs, got ${syncRes.specs}`);
 
   // All synced Essence QA test cases should now be active with executable steps and automation_base
   const draftCount = db.prepare("SELECT COUNT(*) AS n FROM test_cases WHERE source_key IS NOT NULL AND status != 'active'").get().n;

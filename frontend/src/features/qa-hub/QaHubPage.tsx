@@ -7,83 +7,30 @@ import {
   BookOpen,
   Bug,
   CheckCircle2,
-  Clock,
-  Code2,
-  Download,
-  ExternalLink,
-  FileText,
   FolderGit2,
   GitBranch,
-  Image as ImageIcon,
-  Layers,
   Loader2,
-  Pencil,
   RefreshCw,
-  RotateCcw,
   Search,
-  ShieldCheck,
-  Sliders,
-  X,
-  XCircle,
 } from 'lucide-react';
+import { extractApiError, formatDate } from '@shared/formatters';
+import { useAuth } from '../../contexts/AuthContext';
 import { useToast } from '../../components/Toast';
-import TechnicalDialog from '../../components/TechnicalDialog';
-import { formatDate, formatDuration } from '../../lib/utils';
+import { formatDuration } from '../../lib/utils';
 import { execEngineApi } from '../executions/api';
 import RerunWithBaseModal from '../executions/RerunWithBaseModal';
-import { AuthImage, downloadAuthMedia } from '../shared/AuthImage';
-import CodeViewer from '../shared/CodeViewer';
 import Lightbox, { isBugEvidence, type LightboxItem } from '../shared/Lightbox';
-import MarkdownViewer from '../shared/MarkdownViewer';
-import { qaHubApi, type QaDocItem, type QaEvidenceItem, type QaSpecSummary } from './api';
+import { qaHubApi, type QaEvidenceItem, type QaSpecSummary } from './api';
+import { QaDocsDialog, QaSpecDetailPane, homologationBadge, type DetailTab } from './QaSpecDetailPane';
 
 type HomologationFilter = '' | 'approved' | 'approved_with_remarks' | 'rejected';
-type DetailTab = 'steps' | 'api' | 'evidence' | 'docs' | 'code';
-
-function homologationBadge(status?: string | null, latestStatus?: string | null) {
-  const key = status || (latestStatus === 'passed' ? 'approved' : latestStatus === 'failed' ? 'rejected' : '');
-  if (key === 'approved') {
-    return {
-      label: 'Aprovado',
-      cls: 'border-emerald-500/35 bg-emerald-500/12 text-emerald-600 dark:text-emerald-300',
-      Icon: CheckCircle2,
-    };
-  }
-  if (key === 'approved_with_remarks') {
-    return {
-      label: 'Com Ressalvas',
-      cls: 'border-amber-500/35 bg-amber-500/12 text-amber-700 dark:text-amber-300',
-      Icon: AlertTriangle,
-    };
-  }
-  if (key === 'rejected') {
-    return {
-      label: 'Reprovado',
-      cls: 'border-rose-500/35 bg-rose-500/12 text-rose-700 dark:text-rose-300',
-      Icon: XCircle,
-    };
-  }
-  return {
-    label: 'Sem execução',
-    cls: 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-muted)]',
-    Icon: Clock,
-  };
-}
-
-function docContent(doc?: QaDocItem | string | null): string {
-  if (!doc) return '';
-  return typeof doc === 'string' ? doc : doc.content || '';
-}
-
-function docTitle(doc?: QaDocItem | string | null, fallback = 'Documento'): string {
-  if (!doc || typeof doc === 'string') return fallback;
-  return doc.title || doc.relativePath || fallback;
-}
 
 export default function QaHubPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
+  const { user } = useAuth();
+  const canWrite = user?.role !== 'viewer';
 
   const [sprintFilter, setSprintFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState<HomologationFilter>('');
@@ -91,8 +38,6 @@ export default function QaHubPage() {
   const [selectedSpecId, setSelectedSpecId] = useState<string | null>(null);
   const [detailTab, setDetailTab] = useState<DetailTab>('steps');
   const [showDocsDrawer, setShowDocsDrawer] = useState(false);
-  const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
-
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
   const [showRerunModal, setShowRerunModal] = useState(false);
@@ -103,7 +48,7 @@ export default function QaHubPage() {
       toast.success('Re-execução iniciada');
       if (res.data?.execution?.id) navigate(`/executions/${res.data.execution.id}`);
     },
-    onError: (err: any) => toast.error(err?.response?.data?.error || 'Erro ao re-executar'),
+    onError: (err) => toast.error(extractApiError(err, 'Erro ao re-executar')),
   });
 
   const summaryQuery = useQuery({
@@ -142,18 +87,14 @@ export default function QaHubPage() {
     mutationFn: () => qaHubApi.sync(),
     onSuccess: (res) => {
       const d = res.data;
-      toast.success(
-        `Sincronizado: ${d.specs} specs · ${d.sprints} sprints · ${d.runs} execuções · ${d.evidences} evidências`
-      );
+      toast.success(`Sincronizado: ${d.specs} specs · ${d.sprints} sprints · ${d.runs} execuções · ${d.evidences} evidências`);
       qc.invalidateQueries({ queryKey: ['qa-hub-summary'] });
       qc.invalidateQueries({ queryKey: ['qa-hub-specs'] });
       qc.invalidateQueries({ queryKey: ['qa-hub-spec-detail'] });
       qc.invalidateQueries({ queryKey: ['qa-hub-docs'] });
       qc.invalidateQueries({ queryKey: ['qa-hub-components'] });
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.error || 'Não foi possível sincronizar a pasta QA.');
-    },
+    onError: (err) => toast.error(extractApiError(err, 'Não foi possível sincronizar a pasta QA.')),
   });
 
   const summary = summaryQuery.data;
@@ -161,7 +102,13 @@ export default function QaHubPage() {
   const detail = specDetailQuery.data;
 
   const lightboxItems: LightboxItem[] = useMemo(() => {
-    const items = detail?.evidence ?? [];
+    const items = (detail?.evidence ?? []).filter(
+      (ev: QaEvidenceItem) =>
+        ev.type !== 'video' &&
+        !ev.mimeType?.startsWith('video/') &&
+        ev.type !== 'document' &&
+        ev.type !== 'report'
+    );
     return items.map((ev: QaEvidenceItem) => ({
       id: ev.id,
       url: ev.mediaUrl,
@@ -173,8 +120,7 @@ export default function QaHubPage() {
     }));
   }, [detail]);
 
-  const activeSpec: QaSpecSummary | undefined =
-    detail?.spec ?? specs.find((s) => s.id === selectedSpecId);
+  const activeSpec: QaSpecSummary | undefined = detail?.spec ?? specs.find((s) => s.id === selectedSpecId);
 
   const openEditor = () => {
     if (!activeSpec) return;
@@ -195,12 +141,8 @@ export default function QaHubPage() {
     else toast.info('Nenhuma execução registrada para este spec.');
   };
 
-  const allDocs = docsQuery.data?.docs ?? [];
-  const activeDoc = allDocs.find((d) => d.id === selectedDocId) ?? allDocs[0] ?? null;
-
   return (
     <div className="page-shell-wide space-y-6">
-      {/* Header */}
       <header className="page-header">
         <div className="min-w-0 space-y-1">
           <span className="oc-eyebrow">Acervo &amp; Homologação · qa-playwright</span>
@@ -210,42 +152,27 @@ export default function QaHubPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setShowDocsDrawer(true)}
-            className="btn-secondary"
-          >
+          <button type="button" onClick={() => setShowDocsDrawer(true)} className="btn-secondary">
             <BookOpen className="w-4 h-4 text-[var(--primary)]" aria-hidden="true" />
             <span>Documentos QA</span>
           </button>
-          <button
-            type="button"
-            onClick={() => syncMutation.mutate()}
-            disabled={syncMutation.isPending}
-            className="btn-primary"
-          >
-            {syncMutation.isPending ? (
-              <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <RefreshCw className="w-4 h-4" aria-hidden="true" />
-            )}
-            <span>{syncMutation.isPending ? 'Sincronizando…' : 'Sincronizar Pasta QA'}</span>
-          </button>
+          {canWrite && (
+            <button type="button" onClick={() => syncMutation.mutate()} disabled={syncMutation.isPending} className="btn-primary">
+              {syncMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <RefreshCw className="w-4 h-4" aria-hidden="true" />}
+              <span>{syncMutation.isPending ? 'Sincronizando…' : 'Sincronizar Pasta QA'}</span>
+            </button>
+          )}
         </div>
       </header>
 
-      {/* Live Sync Feedback Banner */}
       {syncMutation.data && (
-        <div
-          role="status"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs sm:text-sm text-[var(--text)]"
-        >
+        <div role="status" className="oc-toolbar rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs sm:text-sm text-[var(--text)]">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 text-[var(--success)] shrink-0" />
             <span>
               Sincronização concluída: <strong>{syncMutation.data.data.specs}</strong> specs ·{' '}
               <strong>{syncMutation.data.data.sprints}</strong> sprints ·{' '}
-              <strong>{syncMutation.data.data.runs}</strong> runs ·{' '}
+              <strong>{syncMutation.data.data.runs}</strong> execuções ·{' '}
               <strong>{syncMutation.data.data.evidences}</strong> evidências
             </span>
           </div>
@@ -253,43 +180,41 @@ export default function QaHubPage() {
         </div>
       )}
 
-      {/* Telemetry Ribbon */}
       {summary && (
         <section aria-label="Resumo do acervo QA" className="oc-ribbon">
           <div>
-            <p className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--muted)]">Specs</p>
+            <p className="oc-kicker">Specs</p>
             <p className="mt-1 text-2xl font-bold font-mono text-[var(--text)] tabular-nums">{summary.counts.specs}</p>
             <p className="text-[11px] text-[var(--text-muted)]">{summary.counts.sprints} sprints</p>
           </div>
           <div>
-            <p className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--muted)]">Runs</p>
+            <p className="oc-kicker">Execuções</p>
             <p className="mt-1 text-2xl font-bold font-mono text-[var(--text)] tabular-nums">{summary.counts.runs}</p>
             <p className="text-[11px] text-[var(--text-muted)]">resultados importados</p>
           </div>
           <div>
-            <p className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--muted)]">Evidências</p>
+            <p className="oc-kicker">Evidências</p>
             <p className="mt-1 text-2xl font-bold font-mono text-[var(--primary)] tabular-nums">{summary.counts.evidences}</p>
             <p className="text-[11px] text-[var(--text-muted)]">{summary.counts.docs} docs</p>
           </div>
           <div>
-            <p className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--muted)]">Aprovados</p>
+            <p className="oc-kicker">Aprovados</p>
             <p className="mt-1 text-2xl font-bold font-mono text-[var(--success)] tabular-nums">{summary.counts.approved}</p>
             <p className="text-[11px] text-[var(--text-muted)]">homologação OK</p>
           </div>
           <div>
-            <p className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--muted)]">Com Ressalvas</p>
+            <p className="oc-kicker">Com Ressalvas</p>
             <p className="mt-1 text-2xl font-bold font-mono text-[var(--warning)] tabular-nums">{summary.counts.approved_with_remarks}</p>
             <p className="text-[11px] text-[var(--text-muted)]">atenção requerida</p>
           </div>
           <div>
-            <p className="font-mono text-[10px] font-medium uppercase tracking-wider text-[var(--muted)]">Reprovados</p>
+            <p className="oc-kicker">Reprovados</p>
             <p className="mt-1 text-2xl font-bold font-mono text-[var(--error)] tabular-nums">{summary.counts.rejected}</p>
             <p className="text-[11px] text-[var(--text-muted)]">falhas registradas</p>
           </div>
         </section>
       )}
 
-      {/* Filters */}
       <section aria-label="Filtros do Hub QA" className="card p-4 space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-[2fr_1fr_1fr] gap-3">
           <label className="block text-xs font-medium text-[var(--text-muted)]">
@@ -308,11 +233,7 @@ export default function QaHubPage() {
 
           <label className="block text-xs font-medium text-[var(--text-muted)]">
             Sprint
-            <select
-              className="input mt-1"
-              value={sprintFilter}
-              onChange={(e) => setSprintFilter(e.target.value)}
-            >
+            <select className="input mt-1" value={sprintFilter} onChange={(e) => setSprintFilter(e.target.value)}>
               <option value="">Todos os sprints ({summary?.counts.sprints ?? 0})</option>
               {(summary?.sprints ?? []).map((sp) => (
                 <option key={sp.name} value={sp.name}>
@@ -324,11 +245,7 @@ export default function QaHubPage() {
 
           <label className="block text-xs font-medium text-[var(--text-muted)]">
             Status de Homologação
-            <select
-              className="input mt-1"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as HomologationFilter)}
-            >
+            <select className="input mt-1" value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as HomologationFilter)}>
               <option value="">Todos os status</option>
               <option value="approved">Aprovado</option>
               <option value="approved_with_remarks">Com Ressalvas</option>
@@ -368,8 +285,17 @@ export default function QaHubPage() {
         )}
       </section>
 
-      {/* Empty / Loading / Master-Detail */}
-      {specsQuery.isPending ? (
+      {specsQuery.isError ? (
+        <div role="alert" className="oc-pane oc-alert-error">
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            Não foi possível carregar as especificações QA.
+          </span>
+          <button type="button" className="btn-secondary min-h-8 py-1 px-2.5 text-xs" onClick={() => void specsQuery.refetch()}>
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Tentar novamente
+          </button>
+        </div>
+      ) : specsQuery.isPending ? (
         <div className="card p-12 flex items-center justify-center gap-2 text-sm text-[var(--text-muted)]">
           <Loader2 className="w-5 h-5 animate-spin text-[var(--primary)]" />
           <span>Carregando especificações QA…</span>
@@ -379,37 +305,31 @@ export default function QaHubPage() {
           <FolderGit2 className="w-10 h-10 mx-auto text-[var(--primary)]" />
           <h2 className="text-base font-semibold text-[var(--text)]">Acervo QA ainda não sincronizado</h2>
           <p className="text-sm text-[var(--text-muted)] max-w-md mx-auto">
-            Clique em <strong>Sincronizar Pasta QA</strong> acima para importar todos os specs, resultados, métricas de API e evidências de <code className="font-mono">qa-playwright</code>.
+            {canWrite ? (
+              <>Clique em <strong>Sincronizar Pasta QA</strong> acima para importar todos os specs, resultados, métricas de API e evidências de <code className="font-mono">qa-playwright</code>.</>
+            ) : (
+              <>Nenhum acervo QA sincronizado ainda.</>
+            )}
           </p>
-          <button
-            type="button"
-            onClick={() => syncMutation.mutate()}
-            disabled={syncMutation.isPending}
-            className="btn-primary mx-auto"
-          >
-            {syncMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
-            <span>Sincronizar Agora</span>
-          </button>
+          {canWrite && (
+            <button type="button" onClick={() => syncMutation.mutate()} disabled={syncMutation.isPending} className="btn-primary mx-auto">
+              {syncMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <RefreshCw className="w-4 h-4" />}
+              <span>Sincronizar Agora</span>
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1.35fr)] gap-5 items-start">
-          {/* Spec List */}
           <section aria-label="Lista de specs QA" className="oc-pane overflow-hidden">
             <div className="oc-pane-head">
-              <h2>
-                [01] SUÍTES E SPECS ({specs.length})
-              </h2>
+              <h2>[01] SUÍTES E SPECS ({specs.length})</h2>
               {summary?.lastSyncedAt && (
-                <span className="text-[11px] font-normal text-[var(--text-muted)]">
-                  Sincronizado {formatDate(summary.lastSyncedAt)}
-                </span>
+                <span className="text-[11px] font-normal text-[var(--text-muted)]">Sincronizado {formatDate(summary.lastSyncedAt)}</span>
               )}
             </div>
 
             {specs.length === 0 ? (
-              <p className="p-6 text-center text-sm text-[var(--text-muted)]">
-                Nenhum spec encontrado para os filtros atuais.
-              </p>
+              <p className="p-6 text-center text-sm text-[var(--text-muted)]">Nenhum spec encontrado para os filtros atuais.</p>
             ) : (
               <ul className="divide-y divide-[var(--border)] max-h-[72vh] overflow-y-auto">
                 {specs.map((spec) => {
@@ -429,9 +349,7 @@ export default function QaHubPage() {
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <p className="text-sm font-semibold text-[var(--text)] break-words leading-snug">
-                            {spec.title}
-                          </p>
+                          <p className="text-sm font-semibold text-[var(--text)] break-words leading-snug">{spec.title}</p>
                           <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold shrink-0 ${badge.cls}`}>
                             <BadgeIcon className="w-3 h-3" aria-hidden="true" />
                             {badge.label}
@@ -454,9 +372,7 @@ export default function QaHubPage() {
                               <Activity className="w-3 h-3 text-[var(--primary)]" /> {spec.api_metrics_count} APIs
                             </span>
                           )}
-                          {spec.duration_ms ? (
-                            <span className="font-mono tabular-nums">{formatDuration(spec.duration_ms)}</span>
-                          ) : null}
+                          {spec.duration_ms ? <span className="font-mono tabular-nums">{formatDuration(spec.duration_ms)}</span> : null}
                         </div>
 
                         {(spec.front_branch || spec.back_branch) && (
@@ -473,395 +389,31 @@ export default function QaHubPage() {
             )}
           </section>
 
-          {/* Detail Panel */}
           <section aria-label="Detalhes do spec" className="oc-pane overflow-hidden">
-            {!selectedSpecId ? (
-              <div className="p-12 text-center space-y-2">
-                <Layers className="w-9 h-9 mx-auto text-[var(--text-muted)]" />
-                <p className="text-sm font-semibold text-[var(--text)]">Selecione um spec na lista</p>
-                <p className="text-xs text-[var(--text-muted)]">
-                  Visualize a linha do tempo CT01..CTnn, latências de API em ms, galeria de evidências com zoom e documentação Markdown.
-                </p>
-              </div>
-            ) : specDetailQuery.isPending ? (
-              <div className="p-12 flex items-center justify-center gap-2 text-sm text-[var(--text-muted)]">
-                <Loader2 className="w-5 h-5 animate-spin text-[var(--primary)]" />
-                <span>Carregando detalhes do spec…</span>
-              </div>
-            ) : specDetailQuery.isError || !detail ? (
-              <div className="p-8 text-center text-sm text-[var(--error)]">
-                Não foi possível carregar os detalhes deste spec.
-              </div>
-            ) : (
-              <div className="flex flex-col">
-                {/* Detail Header */}
-                <div className="p-4 sm:p-5 border-b border-[var(--border)] space-y-3 bg-[var(--surface-2)]/40">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded border border-[var(--border)] bg-[var(--surface-2)] px-2 py-0.5 font-mono text-[11px] text-[var(--text)]">
-                          {detail.spec.sprint}
-                        </span>
-                        {(() => {
-                          const badge = homologationBadge(detail.spec.quality_review_status, detail.spec.latest_status);
-                          const BadgeIcon = badge.Icon;
-                          return (
-                            <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${badge.cls}`}>
-                              <BadgeIcon className="w-3.5 h-3.5" />
-                              {badge.label}
-                            </span>
-                          );
-                        })()}
-                      </div>
-                      <h2 className="text-base sm:text-lg font-bold text-[var(--text)] break-words">
-                        {detail.spec.title}
-                      </h2>
-                      <p className="font-mono text-[11px] text-[var(--text-muted)] break-all">
-                        {detail.spec.source_path}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedSpecId(null)}
-                      className="btn-ghost p-1.5 lg:hidden"
-                      aria-label="Fechar detalhes"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-
-                  {/* Action Buttons */}
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <button type="button" onClick={openEditor} className="btn-primary min-h-9 py-1.5 text-xs">
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Abrir no Editor</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={openExecution}
-                      disabled={!detail.executionId && !detail.spec.latest_execution_id}
-                      className="btn-secondary min-h-9 py-1.5 text-xs disabled:opacity-50"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>Ver Execução</span>
-                    </button>
-                    {(detail.executionId || detail.spec.latest_execution_id) && (
-                      <button
-                        type="button"
-                        disabled={quickRerunMutation.isPending}
-                        onClick={() => quickRerunMutation.mutate((detail.executionId || detail.spec.latest_execution_id)!)}
-                        className="btn-secondary min-h-9 py-1.5 text-xs text-[var(--success)] border-emerald-500/35"
-                      >
-                        {quickRerunMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
-                        <span>Re-executar Agora</span>
-                      </button>
-                    )}
-                    {(detail.executionId || detail.spec.latest_execution_id || detail.spec.test_case_id) && (
-                      <button
-                        type="button"
-                        onClick={() => setShowRerunModal(true)}
-                        className="btn-secondary min-h-9 py-1.5 text-xs"
-                      >
-                        <Sliders className="w-3.5 h-3.5 text-[var(--primary)]" />
-                        <span>Alterar Base & Re-executar</span>
-                      </button>
-                    )}
-                    {(detail.spec.front_branch || detail.spec.back_branch) && (
-                      <span className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface-1)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--text-muted)]">
-                        <GitBranch className="w-3.5 h-3.5 text-[var(--primary)]" />
-                        Front: {detail.spec.front_branch || '—'} · Back: {detail.spec.back_branch || '—'}
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Detail Tabs */}
-                <div className="flex overflow-x-auto border-b border-[var(--border)] px-3 bg-[var(--surface-1)]">
-                  {[
-                    { id: 'steps', label: `CTs (${detail.steps.length})`, icon: ShieldCheck },
-                    { id: 'api', label: `APIs (${detail.apiMetrics.length})`, icon: Activity },
-                    { id: 'evidence', label: `Evidências (${detail.evidence.length})`, icon: ImageIcon },
-                    { id: 'docs', label: 'Design & Sprint', icon: FileText },
-                    { id: 'code', label: 'Código .spec.mjs', icon: Code2 },
-                  ].map((tab) => {
-                    const Icon = tab.icon;
-                    const active = detailTab === tab.id;
-                    return (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() => setDetailTab(tab.id as DetailTab)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 whitespace-nowrap transition-colors cursor-pointer ${
-                          active
-                            ? 'border-[var(--primary)] text-[var(--primary)]'
-                            : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text)]'
-                        }`}
-                      >
-                        <Icon className="w-3.5 h-3.5" aria-hidden="true" />
-                        <span>{tab.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {/* Detail Tab Content */}
-                <div className="p-4 sm:p-5 max-h-[62vh] overflow-y-auto space-y-4">
-                  {detailTab === 'steps' && (
-                    <div className="space-y-2.5">
-                      {detail.steps.length === 0 ? (
-                        <p className="text-sm text-[var(--text-muted)] text-center py-8">
-                          Nenhum passo CT01..CTnn registrado para este spec.
-                        </p>
-                      ) : (
-                        <ol className="space-y-2">
-                          {detail.steps.map((step, idx) => {
-                            const st = (step.status || '').toUpperCase();
-                            const isFail = st.includes('FAIL') || st.includes('REPROV') || st === 'ERROR';
-                            const isWarn = st.includes('WARN') || st.includes('RESSALV');
-                            return (
-                              <li
-                                key={idx}
-                                className="rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/60 p-3 space-y-1"
-                              >
-                                <div className="flex items-start justify-between gap-2">
-                                  <div className="flex items-start gap-2 min-w-0">
-                                    {isFail ? (
-                                      <XCircle className="w-4 h-4 text-[var(--error)] mt-0.5 shrink-0" />
-                                    ) : isWarn ? (
-                                      <AlertTriangle className="w-4 h-4 text-[var(--warning)] mt-0.5 shrink-0" />
-                                    ) : (
-                                      <CheckCircle2 className="w-4 h-4 text-[var(--success)] mt-0.5 shrink-0" />
-                                    )}
-                                    <span className="text-xs sm:text-sm font-semibold text-[var(--text)] break-words">
-                                      {step.name}
-                                    </span>
-                                  </div>
-                                  <div className="flex items-center gap-2 shrink-0">
-                                    {step.durationMs != null && (
-                                      <span className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
-                                        {step.durationMs}ms
-                                      </span>
-                                    )}
-                                    <span
-                                      className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
-                                        isFail
-                                          ? 'bg-[var(--error)]/15 text-[var(--error)]'
-                                          : isWarn
-                                            ? 'bg-[var(--warning)]/15 text-[var(--warning)]'
-                                            : 'bg-[var(--success)]/15 text-[var(--success)]'
-                                      }`}
-                                    >
-                                      {step.status || 'OK'}
-                                    </span>
-                                  </div>
-                                </div>
-                                {step.details && (
-                                  <p className="text-xs text-[var(--text-muted)] pl-6 leading-relaxed break-words">
-                                    {step.details}
-                                  </p>
-                                )}
-                              </li>
-                            );
-                          })}
-                        </ol>
-                      )}
-                    </div>
-                  )}
-
-                  {detailTab === 'api' && (
-                    <div className="space-y-3">
-                      {detail.apiMetrics.length === 0 ? (
-                        <p className="text-sm text-[var(--text-muted)] text-center py-8">
-                          Nenhuma chamada HTTP / métrica de latência registrada neste spec.
-                        </p>
-                      ) : (
-                        <>
-                          <div className="grid grid-cols-3 gap-2">
-                            <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-2.5">
-                              <p className="text-[10px] uppercase text-[var(--text-muted)]">Chamadas</p>
-                              <p className="text-base font-bold font-mono text-[var(--text)] tabular-nums">{detail.apiMetrics.length}</p>
-                            </div>
-                            <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-2.5">
-                              <p className="text-[10px] uppercase text-[var(--text-muted)]">Erros HTTP</p>
-                              <p className="text-base font-bold font-mono text-[var(--error)] tabular-nums">
-                                {detail.apiMetrics.filter((m) => (m.status ?? 200) >= 400).length}
-                              </p>
-                            </div>
-                            <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-2)] p-2.5">
-                              <p className="text-[10px] uppercase text-[var(--text-muted)]">Latência Média</p>
-                              <p className="text-base font-bold font-mono text-[var(--primary)] tabular-nums">
-                                {(() => {
-                                  const withMs = detail.apiMetrics.filter((m) => typeof m.durationMs === 'number');
-                                  if (!withMs.length) return '—';
-                                  const avg = Math.round(withMs.reduce((acc, m) => acc + (m.durationMs || 0), 0) / withMs.length);
-                                  return `${avg}ms`;
-                                })()}
-                              </p>
-                            </div>
-                          </div>
-                          <div className="overflow-x-auto rounded-lg border border-[var(--border)]">
-                            <table className="w-full text-xs">
-                              <thead>
-                                <tr className="border-b border-[var(--border)] bg-[var(--surface-2)] text-left">
-                                  <th className="px-3 py-2 font-semibold text-[var(--text-muted)]">Método</th>
-                                  <th className="px-3 py-2 font-semibold text-[var(--text-muted)]">Endpoint</th>
-                                  <th className="px-3 py-2 font-semibold text-[var(--text-muted)]">Status</th>
-                                  <th className="px-3 py-2 font-semibold text-[var(--text-muted)] text-right">Latência</th>
-                                </tr>
-                              </thead>
-                              <tbody className="divide-y divide-[var(--border)]">
-                                {detail.apiMetrics.map((m, idx) => {
-                                  const status = m.status ?? 200;
-                                  const isErr = status >= 400;
-                                  return (
-                                    <tr key={idx} className="hover:bg-[var(--surface-2)]/60">
-                                      <td className="px-3 py-2 font-mono font-semibold text-[var(--primary)]">{m.method || 'GET'}</td>
-                                      <td className="px-3 py-2 font-mono text-[var(--text)] break-all max-w-[260px]">
-                                        {m.endpoint || m.url || '—'}
-                                      </td>
-                                      <td className="px-3 py-2">
-                                        <span className={`rounded px-1.5 py-0.5 font-mono font-semibold ${
-                                          isErr ? 'bg-[var(--error)]/15 text-[var(--error)]' : 'bg-[var(--success)]/15 text-[var(--success)]'
-                                        }`}>
-                                          {status}
-                                        </span>
-                                      </td>
-                                      <td className="px-3 py-2 font-mono text-right tabular-nums text-[var(--text-muted)]">
-                                        {m.durationMs != null ? `${m.durationMs} ms` : '—'}
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  )}
-
-                  {detailTab === 'evidence' && (
-                    <div>
-                      {detail.evidence.length === 0 ? (
-                        <p className="text-sm text-[var(--text-muted)] text-center py-8">
-                          Nenhuma evidência anexada a este spec.
-                        </p>
-                      ) : (
-                        <div className="oc-mosaic grid-cols-1 sm:grid-cols-2 rounded-md overflow-hidden">
-                          {detail.evidence.map((ev, idx) => {
-                            const bug = ev.isBug || ev.type === 'bug' || isBugEvidence({ filename: ev.fileName, label: ev.label, url: ev.mediaUrl });
-                            return (
-                                <div
-                                  key={ev.id || idx}
-                                  className={`cv-auto oc-mosaic-cell group overflow-hidden transition-colors ${
-                                    bug ? 'ring-1 ring-inset ring-rose-500/45' : ''
-                                  }`}
-                                >
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setLightboxIndex(idx);
-                                    setLightboxOpen(true);
-                                  }}
-                                  className="relative block w-full aspect-video overflow-hidden bg-slate-950 cursor-pointer"
-                                >
-                                  <AuthImage
-                                    src={ev.mediaUrl}
-                                    alt={ev.label || ev.fileName}
-                                    className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.02]"
-                                  />
-                                  {bug && (
-                                    <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-md border border-rose-500/50 bg-rose-950/90 px-2 py-0.5 text-[11px] font-semibold text-rose-200">
-                                      <Bug className="w-3 h-3" /> (bug)
-                                    </span>
-                                  )}
-                                </button>
-                                <div className="flex items-center justify-between gap-2 p-2.5">
-                                  <div className="min-w-0">
-                                    <p className="truncate text-xs font-semibold text-[var(--text)]">
-                                      {ev.label || ev.fileName}
-                                    </p>
-                                    <p className="truncate font-mono text-[10px] text-[var(--text-muted)]">
-                                      {ev.fileName}
-                                    </p>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => void downloadAuthMedia(ev.mediaUrl, ev.fileName || 'evidencia.png')}
-                                    className="btn-ghost p-1.5 shrink-0"
-                                    title="Baixar evidência"
-                                    aria-label={`Baixar ${ev.fileName}`}
-                                  >
-                                    <Download className="w-3.5 h-3.5" />
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {detailTab === 'docs' && (
-                    <div className="space-y-5">
-                      {!docContent(detail.designDoc) && !docContent(detail.sprintDoc) ? (
-                        <p className="text-sm text-[var(--text-muted)] text-center py-8">
-                          Nenhum documento de Design de Teste ou Sprint vinculado diretamente a este spec. Use o botão "Documentos QA" no topo para explorar todo o acervo Markdown.
-                        </p>
-                      ) : (
-                        <>
-                          {docContent(detail.designDoc) && (
-                            <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/50 p-4">
-                              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--primary)]">
-                                Design de Teste — {docTitle(detail.designDoc, 'Especificação')}
-                              </h3>
-                              <MarkdownViewer content={docContent(detail.designDoc)} />
-                            </div>
-                          )}
-                          {docContent(detail.sprintDoc) && (
-                            <div className="space-y-2 rounded-xl border border-[var(--border)] bg-[var(--surface-2)]/50 p-4">
-                              <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--primary)]">
-                                Relatório da Sprint — {docTitle(detail.sprintDoc, 'Sprint')}
-                              </h3>
-                              <MarkdownViewer content={docContent(detail.sprintDoc)} />
-                            </div>
-                          )}
-                        </>
-                      )}
-                    </div>
-                  )}
-
-                  {detailTab === 'code' && (
-                    <div>
-                      {detail.sourceCode ? (
-                        <CodeViewer
-                          code={detail.sourceCode}
-                          filename={detail.spec.source_path.split('/').pop() || `${detail.spec.spec_key}.spec.mjs`}
-                          language="playwright"
-                          maxHeight="480px"
-                        />
-                      ) : (
-                        <p className="text-sm text-[var(--text-muted)] text-center py-8">
-                          Código-fonte `.spec.mjs` não disponível para este registro.
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
+            <QaSpecDetailPane
+              selectedSpecId={selectedSpecId}
+              detail={detail}
+              isPending={specDetailQuery.isPending}
+              isError={specDetailQuery.isError}
+              detailTab={detailTab}
+              setDetailTab={setDetailTab}
+              canWrite={canWrite}
+              quickRerunPending={quickRerunMutation.isPending}
+              onClearSelection={() => setSelectedSpecId(null)}
+              onOpenEditor={openEditor}
+              onOpenExecution={openExecution}
+              onQuickRerun={(id) => quickRerunMutation.mutate(id)}
+              onOpenRerunModal={() => setShowRerunModal(true)}
+              onOpenLightbox={(idx) => {
+                setLightboxIndex(idx);
+                setLightboxOpen(true);
+              }}
+            />
           </section>
         </div>
       )}
 
-      {/* Lightbox for spec evidence */}
-      <Lightbox
-        items={lightboxItems}
-        initialIndex={lightboxIndex}
-        open={lightboxOpen}
-        onClose={() => setLightboxOpen(false)}
-      />
+      <Lightbox items={lightboxItems} initialIndex={lightboxIndex} open={lightboxOpen} onClose={() => setLightboxOpen(false)} />
 
       <RerunWithBaseModal
         open={showRerunModal}
@@ -871,57 +423,12 @@ export default function QaHubPage() {
         defaultTitle={detail?.spec.title}
       />
 
-      {/* All QA Docs Modal */}
-      <TechnicalDialog
+      <QaDocsDialog
         open={showDocsDrawer}
         onClose={() => setShowDocsDrawer(false)}
-        size="full"
-        eyebrow="Acervo QA"
-        title="Documentação QA & Design de Teste"
-        ariaLabel="Documentos QA Markdown"
-      >
-            {docsQuery.isPending ? (
-              <div className="flex items-center justify-center gap-2 py-12 text-sm text-[var(--text-muted)]">
-                <Loader2 className="w-5 h-5 animate-spin text-[var(--primary)]" /> Carregando documentos…
-              </div>
-            ) : allDocs.length === 0 ? (
-              <div className="flex items-center justify-center p-8 text-sm text-[var(--text-muted)]">
-                Nenhum documento sincronizado ainda.
-              </div>
-            ) : (
-              <div className="grid min-h-[60vh] grid-cols-1 md:grid-cols-[260px_minmax(0,1fr)] border border-[var(--border)] rounded-md overflow-hidden">
-                <ul className="border-b md:border-b-0 md:border-r border-[var(--border)] overflow-y-auto max-h-48 md:max-h-[68vh] divide-y divide-[var(--border)]">
-                  {allDocs.map((doc) => (
-                    <li key={doc.id}>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedDocId(doc.id)}
-                        className={`w-full text-left px-4 py-3 text-xs transition-colors cursor-pointer ${
-                          activeDoc?.id === doc.id ? 'bg-[var(--sidebar-active-bg)] text-[var(--text)] font-semibold' : 'text-[var(--text-muted)] hover:bg-[var(--surface-2)]'
-                        }`}
-                      >
-                        <p className="truncate text-[var(--text)]">{doc.title}</p>
-                        <p className="mt-0.5 truncate font-mono text-[10px] opacity-75">
-                          {doc.sprint || doc.category}
-                        </p>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <div className="overflow-y-auto max-h-[68vh] p-5">
-                  {activeDoc && (
-                    <div className="space-y-3">
-                      <div className="border-b border-[var(--border)] pb-2">
-                        <p className="font-mono text-[11px] text-[var(--text-muted)]">{activeDoc.relativePath}</p>
-                        <h3 className="text-base font-bold text-[var(--text)]">{activeDoc.title}</h3>
-                      </div>
-                      <MarkdownViewer content={activeDoc.content} />
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-      </TechnicalDialog>
+        docs={docsQuery.data?.docs ?? []}
+        isPending={docsQuery.isPending}
+      />
     </div>
   );
 }

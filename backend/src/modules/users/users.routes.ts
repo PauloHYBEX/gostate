@@ -56,7 +56,6 @@ router.get('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
 });
 
 router.put('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
-  try { getIo().in(`user:${req.params.id}`).disconnectSockets(true); } catch {}
   const parse = UpdateUserSchema.safeParse(req.body);
   if (!parse.success) {
     res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() });
@@ -74,22 +73,28 @@ router.put('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
   if (role !== undefined) { updates.push('role = ?'); values.push(role); }
   if (active !== undefined) { updates.push('active = ?'); values.push(active ? 1 : 0); }
   if (password !== undefined) { updates.push('password_hash = ?'); values.push(bcrypt.hashSync(password, 10)); }
+  if (password !== undefined || role !== undefined || active === false) {
+    updates.push('token_version = COALESCE(token_version, 1) + 1');
+  }
   updates.push('updated_at = datetime(\'now\')');
   values.push(req.params.id);
 
   db.prepare(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`).run(...values);
+  if (password !== undefined || role !== undefined || active === false) {
+    try { getIo().in(`user:${req.params.id}`).disconnectSockets(true); } catch {}
+  }
   const updated = db.prepare('SELECT id, email, name, role, active FROM users WHERE id = ?').get(req.params.id);
   res.json({ user: updated });
 });
 
 router.delete('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
-  try { getIo().in(`user:${req.params.id}`).disconnectSockets(true); } catch {}
   if (req.params.id === req.user!.id) {
     res.status(400).json({ error: 'Não é possível excluir seu próprio usuário' });
     return;
   }
   const db = getDb();
-  db.prepare('UPDATE users SET active = 0, updated_at = datetime(\'now\') WHERE id = ?').run(req.params.id);
+  db.prepare("UPDATE users SET active = 0, token_version = COALESCE(token_version, 1) + 1, updated_at = datetime('now') WHERE id = ?").run(req.params.id);
+  try { getIo().in(`user:${req.params.id}`).disconnectSockets(true); } catch {}
   res.json({ message: 'Usuário desativado com sucesso' });
 });
 

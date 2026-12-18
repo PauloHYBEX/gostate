@@ -2,9 +2,10 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { agentsApi } from '../lib/api';
 import { useThrottledQueryInvalidation } from '../lib/socket';
-import { formatDate } from '../lib/utils';
+import { extractApiError, formatDate, timeSince } from '@shared/formatters';
 import {
   Activity,
+  AlertTriangle,
   Check,
   CheckCircle2,
   Copy,
@@ -12,22 +13,29 @@ import {
   ExternalLink,
   Loader2,
   Plus,
+  RefreshCw,
   Server,
   Wifi,
 } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
+import { resolveAdminUrl } from '../components/Layout';
 import { useToast } from '../components/Toast';
-import TechnicalDialog from '../components/TechnicalDialog';
-import { agentsFeatureApi } from '../features/agents/api';
-import CodeViewer from '../features/shared/CodeViewer';
+import TechnicalDialog from '@shared/components/TechnicalDialog';
+import { agentsFeatureApi, type ProvisionAgentResponse } from '../features/agents/api';
 
-function timeSince(d: string | null | undefined) {
-  if (!d) return null;
-  const normalized = d.includes('T') ? d : d.replace(' ', 'T') + 'Z';
-  const diff = Math.round((Date.now() - new Date(normalized).getTime()) / 1000);
-  if (diff < 60) return `${diff}s atrás`;
-  if (diff < 3600) return `${Math.floor(diff / 60)}min atrás`;
-  return `${Math.floor(diff / 3600)}h atrás`;
+type AgentRecord = Awaited<ReturnType<typeof agentsApi.list>>['data']['agents'][number];
+
+interface AgentCapabilities {
+  browsers?: string[];
+  max_concurrent?: number;
 }
+
+interface AgentSystemMetrics {
+  memoryMb?: number;
+  platform?: string;
+  queuedCount?: number;
+}
+import CodeViewer from '../features/shared/CodeViewer';
 
 function parseJsonSafe<T>(raw: unknown, fallback: T): T {
   if (!raw) return fallback;
@@ -45,10 +53,13 @@ function parseJsonSafe<T>(raw: unknown, fallback: T): T {
 export default function AgentsPage() {
   const qc = useQueryClient();
   const toast = useToast();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const adminUrl = resolveAdminUrl();
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [showWizard, setShowWizard] = useState(false);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['agents'],
     queryFn: () => agentsApi.list(),
   });
@@ -66,7 +77,7 @@ export default function AgentsPage() {
     });
   };
 
-  const agents: any[] = data?.data?.agents || [];
+  const agents: AgentRecord[] = data?.data?.agents || [];
   const onlineCount = agents.filter((a) => a.status === 'online').length;
   const busyCount = agents.filter((a) => a.status === 'busy').length;
   const offlineCount = agents.filter((a) => a.status === 'offline').length;
@@ -83,21 +94,23 @@ export default function AgentsPage() {
             {onlineCount} online · {busyCount} ocupados · {offlineCount} offline · {activeSlots}/{totalSlots} slots em uso
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <button type="button" onClick={() => setShowWizard(true)} className="btn-primary">
-            <Plus className="w-4 h-4" />
-            <span>Conectar Agente / VPS</span>
-          </button>
-          <a
-            href="http://localhost:4001/agents"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="btn-secondary text-xs"
-          >
-            <ExternalLink className="w-3.5 h-3.5" style={{ color: 'var(--rose)' }} />
-            <span>Torre Fleet</span>
-          </a>
-        </div>
+        {isAdmin && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button type="button" onClick={() => setShowWizard(true)} className="btn-primary">
+              <Plus className="w-4 h-4" />
+              <span>Conectar Agente / VPS</span>
+            </button>
+            <a
+              href={`${adminUrl}/agents`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="btn-secondary text-xs"
+            >
+              <ExternalLink className="w-3.5 h-3.5" style={{ color: 'var(--rose)' }} />
+              <span>Torre Fleet</span>
+            </a>
+          </div>
+        )}
       </header>
 
       {agents.length > 0 && (
@@ -129,7 +142,17 @@ export default function AgentsPage() {
         </section>
       )}
 
-      {isLoading ? (
+      {isError ? (
+        <div role="alert" className="oc-pane oc-alert-error" style={{ color: 'var(--brand)', borderColor: 'var(--brand)' }}>
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            Não foi possível carregar os agentes.
+          </span>
+          <button type="button" className="btn-secondary min-h-8 py-1 px-2.5 text-xs" onClick={() => void refetch()}>
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Tentar novamente
+          </button>
+        </div>
+      ) : isLoading ? (
         <div className="oc-pane p-12 flex justify-center">
           <Loader2 className="w-6 h-6 animate-spin" style={{ color: 'var(--brand)' }} />
         </div>
@@ -144,15 +167,17 @@ export default function AgentsPage() {
               Conecte um agente local (Kiri/Node), container Docker ou VPS Linux para executar testes em paralelo.
             </p>
           </div>
-          <button type="button" onClick={() => setShowWizard(true)} className="btn-primary">
-            <Plus className="w-4 h-4" /> Conectar Novo Agente
-          </button>
+          {isAdmin && (
+            <button type="button" onClick={() => setShowWizard(true)} className="btn-primary">
+              <Plus className="w-4 h-4" /> Conectar Novo Agente
+            </button>
+          )}
         </div>
       ) : (
         <div className="oc-mosaic grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 rounded-[6px] overflow-hidden border border-[var(--hair)] cv-auto">
           {agents.map((agent) => {
-            const caps = parseJsonSafe<any>(agent.capabilities, {});
-            const sys = parseJsonSafe<any>(agent.system_metrics, {});
+            const caps = parseJsonSafe<AgentCapabilities>(agent.capabilities, {});
+            const sys = parseJsonSafe<AgentSystemMetrics>(agent.system_metrics, {});
             const browsers: string[] = caps.browsers || ['chromium'];
             const maxConcurrent = Number(agent.max_concurrent ?? caps.max_concurrent ?? 1);
             const active = Number(agent.active_slots ?? 0);
@@ -259,7 +284,7 @@ export default function AgentsPage() {
         </div>
       )}
 
-      {showWizard && (
+      {showWizard && isAdmin && (
         <AgentProvisionWizard
           onClose={() => setShowWizard(false)}
           onCreated={() => {
@@ -285,7 +310,7 @@ function AgentProvisionWizard({
   const [maxConcurrent, setMaxConcurrent] = useState(3);
   const [browsers, setBrowsers] = useState<string[]>(['chromium']);
   const [cmdTab, setCmdTab] = useState<'primary' | 'secondary'>('primary');
-  const [result, setResult] = useState<any | null>(null);
+  const [result, setResult] = useState<ProvisionAgentResponse | null>(null);
   const [copiedToken, setCopiedToken] = useState(false);
 
   const provision = useMutation({
@@ -301,7 +326,7 @@ function AgentProvisionWizard({
       setResult(res.data);
       onCreated();
     },
-    onError: (err: any) => toast.error(err?.response?.data?.error || 'Erro ao provisionar agente'),
+    onError: (err: unknown) => toast.error(extractApiError(err, 'Erro ao provisionar agente')),
   });
 
   const toggleBrowser = (b: string) => {
@@ -330,7 +355,7 @@ function AgentProvisionWizard({
         {!result ? (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider">
+              <label className="oc-label mb-0">
                 Nome do Agente *
                 <input
                   className="input mt-1.5"
@@ -340,7 +365,7 @@ function AgentProvisionWizard({
                 />
               </label>
 
-              <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider">
+              <label className="oc-label mb-0">
                 Slots Paralelos (max_concurrent)
                 <input
                   type="number"
@@ -354,18 +379,18 @@ function AgentProvisionWizard({
             </div>
 
             <div className="space-y-1.5">
-              <span className="block font-mono text-[11px] font-semibold uppercase tracking-wider">Ambiente de Hospedagem</span>
+              <span className="oc-label mb-0">Ambiente de Hospedagem</span>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {[
+                {([
                   { id: 'docker', label: 'Docker' },
                   { id: 'kiri', label: 'Kiri (Windows)' },
                   { id: 'vps', label: 'VPS Linux' },
                   { id: 'node', label: 'Node.js Nativo' },
-                ].map((opt) => (
+                ] as const).map((opt) => (
                   <button
                     key={opt.id}
                     type="button"
-                    onClick={() => setHostType(opt.id as any)}
+                    onClick={() => setHostType(opt.id)}
                     className="rounded-[4px] border py-2 font-mono text-xs font-semibold cursor-pointer transition-colors"
                     style={
                       hostType === opt.id
@@ -380,7 +405,7 @@ function AgentProvisionWizard({
             </div>
 
             <div className="space-y-1.5">
-              <span className="block font-mono text-[11px] font-semibold uppercase tracking-wider">Browsers Suportados</span>
+              <span className="oc-label mb-0">Browsers Suportados</span>
               <div className="flex flex-wrap gap-2">
                 {['chromium', 'firefox', 'webkit'].map((b) => (
                   <button

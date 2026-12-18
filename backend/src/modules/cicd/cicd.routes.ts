@@ -2,13 +2,39 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { getDb } from '../../db/schema';
 import { authenticate, requireProjectAccess, requireTokenScope, AuthRequest } from '../../shared/middleware/auth';
-import { createExecutionBatch } from '../execution-engine/batches.routes';
+import { canAccessProject } from '../../shared/middleware/project-scope';
+import { createExecutionBatch, ExecutionBatchRow } from '../execution-engine/batch.service';
 import { parseJSON } from '../../shared/utils';
 import { parsePagination } from '../../platform/pagination';
 import { getEnvConfig } from '../../platform/env-config';
 import { buildJUnitXml } from './junit-xml';
 import { buildPipelineTemplates } from './pipeline-templates';
 import { logAudit } from '../../shared/audit';
+
+interface CountRow {
+  n: number;
+}
+
+interface CicdExecutionRow {
+  id: string;
+  test_case_id: string | null;
+  status: string;
+  duration_ms: number | null;
+  started_at: string | null;
+  finished_at: string | null;
+  api_metrics: string;
+  quality_review_status: string | null;
+  tc_title: string | null;
+  agent_name: string | null;
+}
+
+interface JUnitExecutionRow {
+  id: string;
+  status: string;
+  duration_ms: number | null;
+  logs: string | null;
+  tc_title: string | null;
+}
 
 const router = Router();
 
@@ -18,7 +44,7 @@ const TriggerCicdSchema = z.object({
   suite_id: z.string().uuid().optional(),
   test_case_ids: z.array(z.string().uuid()).min(1).optional(),
   environment_id: z.string().uuid().nullable().optional(),
-  max_parallel: z.number().int().min(1).max(10).default(3),
+  max_parallel: z.number().int().min(1).max(100).default(3),
   browsers: z.array(z.enum(['chromium', 'firefox', 'webkit'])).min(1).default(['chromium']),
   timeout: z.number().int().min(5000).max(300000).default(60000),
   label: z.string().min(1).max(160).optional(),
@@ -84,30 +110,44 @@ router.get(
   '/batches',
   authenticate,
   requireTokenScope('read:reports'),
-  requireProjectAccess('viewer', (req) => req.query.project_id as string | undefined),
+  requireProjectAccess('viewer', (req) => req.query.project_id as string | undefined, { allowMissing: true }),
   (req: AuthRequest, res: Response) => {
     const db = getDb();
     const { project_id, status } = req.query as Record<string, string | undefined>;
     const { limit, offset } = parsePagination(req.query as Record<string, unknown>, { limit: 30, maxLimit: 100 });
 
     const conditions: string[] = [];
-    const params: any[] = [];
-    if (project_id) { conditions.push('b.project_id = ?'); params.push(project_id); }
-    if (status) { conditions.push('b.status = ?'); params.push(status); }
+    const params: unknown[] = [];
+    if (project_id) {
+      conditions.push('b.project_id = ?');
+      params.push(project_id);
+    }
+    if (status) {
+      conditions.push('b.status = ?');
+      params.push(status);
+    }
+    if (req.user!.role !== 'admin') {
+      conditions.push('EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = b.project_id AND pm.user_id = ?)');
+      params.push(req.user!.id);
+    }
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
-    const total = (db.prepare(`SELECT COUNT(*) AS n FROM execution_batches b ${where}`).get(...params) as any)?.n ?? 0;
-    const rows = db.prepare(`
+    const total = (db.prepare(`SELECT COUNT(*) AS n FROM execution_batches b ${where}`).get(...params) as CountRow | undefined)?.n ?? 0;
+    const rows = db
+      .prepare(
+        `
       SELECT b.*, p.name AS project_name
       FROM execution_batches b
       LEFT JOIN projects p ON p.id = b.project_id
       ${where}
       ORDER BY b.created_at DESC
       LIMIT ? OFFSET ?
-    `).all(...params, limit, offset) as any[];
+    `,
+      )
+      .all(...params, limit, offset) as ExecutionBatchRow[];
 
     res.json({
-      batches: rows.map((r) => ({ ...r, browsers: parseJSON(r.browsers, ['chromium']) })),
+      batches: rows.map((r) => ({ ...r, browsers: parseJSON<string[]>(r.browsers, ['chromium']) })),
       total,
     });
   },
@@ -115,19 +155,30 @@ router.get(
 
 router.get('/batches/:batchId', authenticate, requireTokenScope('read:reports'), (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const batch = db.prepare(`
+  const batch = db
+    .prepare(
+      `
     SELECT b.*, p.name AS project_name
     FROM execution_batches b
     LEFT JOIN projects p ON p.id = b.project_id
     WHERE b.id = ?
-  `).get(req.params.batchId) as any;
+  `,
+    )
+    .get(req.params.batchId) as ExecutionBatchRow | undefined;
 
   if (!batch) {
     res.status(404).json({ error: 'Lote CI/CD não encontrado' });
     return;
   }
 
-  const executions = db.prepare(`
+  if (!canAccessProject(req.user!, batch.project_id, false)) {
+    res.status(403).json({ error: 'Acesso negado ao projeto', code: 'PROJECT_ACCESS_DENIED' });
+    return;
+  }
+
+  const executions = db
+    .prepare(
+      `
     SELECT e.id, e.test_case_id, e.status, e.duration_ms, e.started_at, e.finished_at,
       e.api_metrics, e.quality_review_status, tc.title AS tc_title, a.name AS agent_name
     FROM executions e
@@ -135,7 +186,9 @@ router.get('/batches/:batchId', authenticate, requireTokenScope('read:reports'),
     LEFT JOIN agents a ON a.id = e.agent_id
     WHERE e.batch_id = ?
     ORDER BY e.created_at ASC, e.rowid ASC
-  `).all(req.params.batchId) as any[];
+  `,
+    )
+    .all(req.params.batchId) as CicdExecutionRow[];
 
   const total = executions.length;
   const passed = executions.filter((e) => e.status === 'passed').length;
@@ -148,27 +201,37 @@ router.get('/batches/:batchId', authenticate, requireTokenScope('read:reports'),
   const passRate = finished > 0 ? Math.round((passed / finished) * 100) : 0;
 
   res.json({
-    batch: { ...batch, browsers: parseJSON(batch.browsers, ['chromium']) },
-    executions: executions.map((e) => ({ ...e, api_metrics: parseJSON(e.api_metrics, []) })),
+    batch: { ...batch, browsers: parseJSON<string[]>(batch.browsers, ['chromium']) },
+    executions: executions.map((e) => ({ ...e, api_metrics: parseJSON<unknown[]>(e.api_metrics, []) })),
     summary: { total, passed, failed, error, cancelled, running, queued, passRate },
   });
 });
 
 router.get('/batches/:batchId/junit.xml', authenticate, requireTokenScope('read:reports'), (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const batch = db.prepare('SELECT id, label, created_at FROM execution_batches WHERE id = ?').get(req.params.batchId) as any;
+  const batch = db
+    .prepare('SELECT id, project_id, label, created_at FROM execution_batches WHERE id = ?')
+    .get(req.params.batchId) as { id: string; project_id: string | null; label: string; created_at: string } | undefined;
   if (!batch) {
     res.status(404).json({ error: 'Lote CI/CD não encontrado' });
     return;
   }
+  if (!canAccessProject(req.user!, batch.project_id, false)) {
+    res.status(403).json({ error: 'Acesso negado ao projeto', code: 'PROJECT_ACCESS_DENIED' });
+    return;
+  }
 
-  const executions = db.prepare(`
+  const executions = db
+    .prepare(
+      `
     SELECT e.id, e.status, e.duration_ms, e.logs, tc.title AS tc_title
     FROM executions e
     LEFT JOIN test_cases tc ON tc.id = e.test_case_id
     WHERE e.batch_id = ?
     ORDER BY e.created_at ASC, e.rowid ASC
-  `).all(req.params.batchId) as any[];
+  `,
+    )
+    .all(req.params.batchId) as JUnitExecutionRow[];
 
   const xml = buildJUnitXml(batch, executions);
   res.set('Content-Type', 'application/xml; charset=utf-8');
@@ -177,7 +240,9 @@ router.get('/batches/:batchId/junit.xml', authenticate, requireTokenScope('read:
 
 router.get('/badges/:projectId.svg', (req: Request, res: Response) => {
   const db = getDb();
-  const project = db.prepare('SELECT id, name FROM projects WHERE id = ?').get(req.params.projectId) as any;
+  const project = db.prepare('SELECT id, name FROM projects WHERE id = ?').get(req.params.projectId) as
+    | { id: string; name: string }
+    | undefined;
 
   let label = 'goState QA';
   let statusText = 'sem execuções';
@@ -185,12 +250,16 @@ router.get('/badges/:projectId.svg', (req: Request, res: Response) => {
 
   if (project) {
     label = project.name.slice(0, 24);
-    const latestBatch = db.prepare(`
+    const latestBatch = db
+      .prepare(
+        `
       SELECT status, total_items, passed_items, failed_items
       FROM execution_batches
       WHERE project_id = ?
       ORDER BY created_at DESC LIMIT 1
-    `).get(project.id) as any;
+    `,
+      )
+      .get(project.id) as { status: string; total_items: number; passed_items: number; failed_items: number } | undefined;
 
     if (latestBatch && latestBatch.total_items > 0) {
       if (latestBatch.status === 'running' || latestBatch.status === 'queued') {
@@ -204,7 +273,9 @@ router.get('/badges/:projectId.svg', (req: Request, res: Response) => {
         color = '#dc2626';
       }
     } else {
-      const stats = db.prepare(`
+      const stats = db
+        .prepare(
+          `
         SELECT
           COUNT(*) AS total,
           COALESCE(SUM(CASE WHEN e.status = 'passed' THEN 1 ELSE 0 END), 0) AS passed
@@ -214,12 +285,14 @@ router.get('/badges/:projectId.svg', (req: Request, res: Response) => {
         LEFT JOIN scripts sc ON sc.id = e.script_id
         WHERE COALESCE(s.project_id, sc.project_id) = ?
           AND e.status IN ('passed', 'failed', 'error')
-      `).get(project.id) as any;
+      `,
+        )
+        .get(project.id) as { total: number; passed: number } | undefined;
 
       if (stats && stats.total > 0) {
         const pct = Math.round((stats.passed / stats.total) * 100);
         statusText = `${pct}% (${stats.passed}/${stats.total})`;
-        color = pct >= 90 ? '#16a34a' : (pct >= 70 ? '#d97706' : '#dc2626');
+        color = pct >= 90 ? '#16a34a' : pct >= 70 ? '#d97706' : '#dc2626';
       }
     }
   }
@@ -256,7 +329,7 @@ router.get('/templates', authenticate, (req: AuthRequest, res: Response) => {
   const testPlanId = req.query.test_plan_id ? String(req.query.test_plan_id) : undefined;
   const suiteId = req.query.suite_id ? String(req.query.suite_id) : undefined;
   const environmentId = req.query.environment_id ? String(req.query.environment_id) : undefined;
-  const maxParallel = Math.min(10, Math.max(1, Number(req.query.max_parallel || 3) || 3));
+  const maxParallel = Math.min(100, Math.max(1, Number(req.query.max_parallel || 3) || 3));
 
   const templates = buildPipelineTemplates({
     backendUrl,

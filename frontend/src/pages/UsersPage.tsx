@@ -1,9 +1,10 @@
 import { useState } from 'react';
+import { extractApiError } from '@shared/formatters';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { usersApi } from '../lib/api';
+import { usersApi, type JsonPayload } from '../lib/api';
 import { formatDate } from '../lib/utils';
-import { Plus, Trash2, Loader2, ShieldCheck, Eye, TestTube2, Pencil, RotateCcw } from 'lucide-react';
-import TechnicalDialog from '../components/TechnicalDialog';
+import { AlertTriangle, Plus, Trash2, Loader2, ShieldCheck, Eye, TestTube2, Pencil, RefreshCw, RotateCcw } from 'lucide-react';
+import TechnicalDialog from '@shared/components/TechnicalDialog';
 
 const ROLES = ['admin', 'tester', 'viewer'] as const;
 
@@ -11,11 +12,20 @@ export default function UsersPage() {
   const qc = useQueryClient();
   const [showForm, setShowForm] = useState(false);
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'tester' as (typeof ROLES)[number] });
-  const [editUser, setEditUser] = useState<any>(null);
+  interface UserRecord {
+    id: string;
+    name: string;
+    email: string;
+    role: (typeof ROLES)[number];
+    active: boolean | number;
+    created_at: string;
+  }
+  const [editUser, setEditUser] = useState<UserRecord | null>(null);
   const [editForm, setEditForm] = useState({ name: '', role: 'tester' as (typeof ROLES)[number], password: '' });
+  const [confirmDeactivate, setConfirmDeactivate] = useState<UserRecord | null>(null);
 
-  const { data, isLoading } = useQuery({ queryKey: ['users'], queryFn: () => usersApi.list() });
-  const users: any[] = data?.data?.users || [];
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ['users'], queryFn: () => usersApi.list() });
+  const users: UserRecord[] = (data?.data?.users as UserRecord[] | undefined) || [];
 
   const create = useMutation({
     mutationFn: () => usersApi.create(form),
@@ -27,7 +37,7 @@ export default function UsersPage() {
   });
 
   const update = useMutation({
-    mutationFn: (payload: any) => usersApi.update(editUser.id, payload),
+    mutationFn: (payload: JsonPayload) => usersApi.update(editUser!.id, payload),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['users'] });
       setEditUser(null);
@@ -44,7 +54,7 @@ export default function UsersPage() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['users'] }),
   });
 
-  const openEdit = (user: any) => {
+  const openEdit = (user: UserRecord) => {
     setEditUser(user);
     setEditForm({ name: user.name, role: user.role, password: '' });
   };
@@ -106,13 +116,23 @@ export default function UsersPage() {
           </div>
           {create.isError && (
             <p className="font-mono text-xs" style={{ color: 'var(--brand)' }}>
-              {(create.error as any)?.response?.data?.error}
+              {extractApiError(create.error, 'Erro ao criar usuário')}
             </p>
           )}
         </div>
       )}
 
-      {isLoading ? (
+      {isError ? (
+        <div role="alert" className="oc-pane oc-alert-error" style={{ color: 'var(--brand)', borderColor: 'var(--brand)' }}>
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            Não foi possível carregar os usuários.
+          </span>
+          <button type="button" className="btn-secondary min-h-8 py-1 px-2.5 text-xs" onClick={() => void refetch()}>
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Tentar novamente
+          </button>
+        </div>
+      ) : isLoading ? (
         <div className="oc-pane p-12 flex justify-center">
           <Loader2 className="w-6 h-6 animate-spin" style={{ color: 'var(--brand)' }} />
         </div>
@@ -175,9 +195,7 @@ export default function UsersPage() {
                             type="button"
                             className="opacity-70 sm:opacity-0 group-hover:opacity-100 p-1.5 rounded hover:bg-[var(--surface-3)] hover:text-[var(--brand)] transition-all cursor-pointer"
                             style={{ color: 'var(--muted)' }}
-                            onClick={() => {
-                              if (confirm('Desativar usuário?')) deactivate.mutate(user.id);
-                            }}
+                            onClick={() => setConfirmDeactivate(user)}
                             title="Desativar"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -219,7 +237,7 @@ export default function UsersPage() {
               className="btn-primary"
               disabled={update.isPending}
               onClick={() => {
-                const payload: any = { name: editForm.name, role: editForm.role };
+                const payload: JsonPayload = { name: editForm.name, role: editForm.role };
                 if (editForm.password) payload.password = editForm.password;
                 update.mutate(payload);
               }}
@@ -231,11 +249,11 @@ export default function UsersPage() {
       >
         <div className="p-5 space-y-3.5">
           <div>
-            <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1.5">Nome</label>
+            <label className="oc-label">Nome</label>
             <input className="input" value={editForm.name} onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))} />
           </div>
           <div>
-            <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1.5">Perfil</label>
+            <label className="oc-label">Perfil</label>
             <select className="input" value={editForm.role} onChange={(e) => setEditForm((f) => ({ ...f, role: e.target.value as (typeof ROLES)[number] }))}>
               {ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -245,16 +263,48 @@ export default function UsersPage() {
             </select>
           </div>
           <div>
-            <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1.5">
+            <label className="oc-label">
               Nova senha <span className="font-normal text-[var(--muted)]">(opcional)</span>
             </label>
             <input className="input" type="password" placeholder="••••••••" value={editForm.password} onChange={(e) => setEditForm((f) => ({ ...f, password: e.target.value }))} />
           </div>
           {update.isError && (
             <p className="font-mono text-xs" style={{ color: 'var(--brand)' }}>
-              {(update.error as any)?.response?.data?.error}
+              {extractApiError(update.error, 'Erro ao atualizar usuário')}
             </p>
           )}
+        </div>
+      </TechnicalDialog>
+      <TechnicalDialog
+        open={Boolean(confirmDeactivate)}
+        onClose={() => setConfirmDeactivate(null)}
+        eyebrow="Governança · Contas"
+        title="Desativar usuário"
+        size="sm"
+        footer={
+          <>
+            <button type="button" className="btn-secondary" onClick={() => setConfirmDeactivate(null)}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={deactivate.isPending}
+              onClick={() => {
+                if (!confirmDeactivate) return;
+                deactivate.mutate(confirmDeactivate.id);
+                setConfirmDeactivate(null);
+              }}
+            >
+              Confirmar Desativação
+            </button>
+          </>
+        }
+      >
+        <div className="p-5">
+          <p className="prose-copy text-sm" style={{ color: 'var(--muted-2)' }}>
+            Deseja desativar o acesso de <strong style={{ color: 'var(--ink)' }}>{confirmDeactivate?.name}</strong>?
+          </p>
         </div>
       </TechnicalDialog>
     </div>

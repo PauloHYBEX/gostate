@@ -7,10 +7,13 @@ import { InspectUrlRequest, inspectUrlWithPlaywright } from './inspector';
 import {
   detectInstalledBrowsers,
   ensureWorkDirNodeModules,
+  formatSafeError,
+  isSafeExecId,
   killRunningExecution,
   patchExecutionScript,
   pauseExecution,
   resolveAgentNodeModules,
+  resolveAgentWorkDir,
   resumeExecution,
   runExecution,
 } from './runner';
@@ -18,12 +21,12 @@ import { ExecConfig, ExecutionSemaphore, SemaphoreStats } from './semaphore';
 
 const BACKEND_URL = process.env.BACKEND_URL || 'http://localhost:4000';
 const AGENT_TOKEN = process.env.AGENT_TOKEN || '';
-const WORK_DIR = path.join(os.tmpdir(), 'gostate-agent');
+const WORK_DIR = resolveAgentWorkDir();
 const EPHEMERAL_ONCE = /^(?:1|true|yes)$/i.test(process.env.AGENT_EPHEMERAL_ONCE || '');
 const TARGET_EXEC_ID = (process.env.AGENT_TARGET_EXEC_ID || '').trim();
 const INITIAL_MAX_CONCURRENT = EPHEMERAL_ONCE
   ? 1
-  : Math.max(1, parseInt(process.env.AGENT_MAX_CONCURRENT || '3', 10) || 3);
+  : Math.max(1, parseInt(process.env.AGENT_MAX_CONCURRENT || '2', 10) || 2);
 const HOST_TYPE =
   process.env.AGENT_HOST_TYPE ||
   (EPHEMERAL_ONCE ? 'ephemeral' : fs.existsSync('/.dockerenv') ? 'docker' : 'local');
@@ -103,14 +106,18 @@ function startAgent(): void {
             status: outcome.status,
           });
         }
-      } catch {}
+      } catch (err: unknown) {
+        console.warn(`[Agent] Falha ao notificar conclusão efêmera: ${formatSafeError(err)}`);
+      }
       console.log(
         `[Agent] Modo efêmero concluído (${outcome.execId} → ${outcome.status}). Encerrando processo...`
       );
       setTimeout(() => {
         try {
           socket?.disconnect();
-        } catch {}
+        } catch (err: unknown) {
+          console.warn(`[Agent] Falha ao desconectar socket efêmero: ${formatSafeError(err)}`);
+        }
         process.exit(0);
       }, 350);
     }
@@ -119,7 +126,9 @@ function startAgent(): void {
   function emitHeartbeat(): void {
     try {
       fs.writeFileSync(path.join(WORK_DIR, '.heartbeat'), String(Date.now()));
-    } catch {}
+    } catch (err: unknown) {
+      console.warn(`[Agent] Falha ao atualizar .heartbeat: ${formatSafeError(err)}`);
+    }
 
     if (!socket?.connected) return;
     const stats = semaphore.getStats();
@@ -183,6 +192,10 @@ function startAgent(): void {
   });
 
   socket.on('exec:dispatch', (config: ExecConfig) => {
+    if (!isSafeExecId(config?.execId)) {
+      console.error(`[Agent] exec:dispatch rejeitado — execId inválido: ${String(config?.execId)}`);
+      return;
+    }
     if (EPHEMERAL_ONCE) {
       if (TARGET_EXEC_ID && config.execId !== TARGET_EXEC_ID) {
         console.log(
@@ -203,33 +216,47 @@ function startAgent(): void {
   });
 
   socket.on('exec:cancel', (data: { execId: string }) => {
-    if (!data?.execId) return;
+    if (!isSafeExecId(data?.execId)) return;
     semaphore.cancelQueued(data.execId);
     killRunningExecution(data.execId);
     emitHeartbeat();
   });
 
   socket.on('exec:pause', (data: { execId: string }) => {
-    if (!data?.execId) return;
+    if (!isSafeExecId(data?.execId)) return;
     pauseExecution(data.execId, socket);
   });
 
   socket.on('exec:resume', (data: { execId: string }) => {
-    if (!data?.execId) return;
+    if (!isSafeExecId(data?.execId)) return;
     resumeExecution(data.execId, socket);
   });
 
   socket.on('exec:code_patch', (data: { execId: string; content: string }) => {
     try {
-      if (typeof data?.execId !== 'string' || typeof data?.content !== 'string') return;
+      if (!isSafeExecId(data?.execId) || typeof data?.content !== 'string') {
+        socket?.emit('exec:code_patched', {
+          execId: typeof data?.execId === 'string' ? data.execId : '',
+          ok: false,
+          error: 'Payload de code_patch inválido',
+        });
+        return;
+      }
       const patched = patchExecutionScript(WORK_DIR, data.execId, data.content);
       if (patched) {
         console.log(`[Agent] Script atualizado via code_patch: ${data.execId}`);
         socket?.emit('exec:code_patched', { execId: data.execId, ok: true });
+      } else {
+        socket?.emit('exec:code_patched', {
+          execId: data.execId,
+          ok: false,
+          error: 'Arquivo de script da execução não encontrado',
+        });
       }
-    } catch (e: any) {
-      console.error(`[Agent] Erro ao aplicar code_patch: ${e.message}`);
-      socket?.emit('exec:code_patched', { execId: data.execId, ok: false, error: e.message });
+    } catch (err: unknown) {
+      const msg = formatSafeError(err);
+      console.error(`[Agent] Erro ao aplicar code_patch: ${msg}`);
+      socket?.emit('exec:code_patched', { execId: data?.execId, ok: false, error: msg });
     }
   });
 

@@ -1,8 +1,9 @@
 import { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
 import { AppError } from '../../platform/errors';
+import { redactSecrets } from '../utils';
 
-export function errorHandler(err: any, req: Request, res: Response, next: NextFunction): void {
+export function errorHandler(err: any, req: Request, res: Response, _next: NextFunction): void {
   if (err instanceof AppError) {
     res.status(err.statusCode).json({
       error: err.message,
@@ -21,10 +22,23 @@ export function errorHandler(err: any, req: Request, res: Response, next: NextFu
     return;
   }
 
-  console.error('[ERROR]', err);
-  const status = err.status || err.statusCode || 500;
-  const message = err.message || 'Erro interno do servidor';
-  res.status(status).json({ error: message, ...(process.env.NODE_ENV !== 'production' && { stack: err.stack }) });
+  const isProd = process.env.NODE_ENV === 'production';
+  const rawMessage = err instanceof Error ? err.message : String(err ?? 'Erro interno do servidor');
+  const safeMessage = redactSecrets(rawMessage);
+  const status = err?.status || err?.statusCode || 500;
+
+  if (isProd) {
+    console.error(`[ERROR] ${req.method} ${req.path} (${status}): ${safeMessage}`);
+  } else {
+    const safeStack = err?.stack ? redactSecrets(String(err.stack)) : '';
+    console.error(`[ERROR] ${req.method} ${req.path} (${status}): ${safeMessage}`, safeStack);
+  }
+
+  const clientError = status >= 500 && isProd ? 'Erro interno do servidor' : safeMessage || 'Erro interno do servidor';
+  res.status(status).json({
+    error: clientError,
+    ...(!isProd && err?.stack ? { stack: redactSecrets(String(err.stack)) } : {}),
+  });
 }
 
 export function notFound(req: Request, res: Response): void {

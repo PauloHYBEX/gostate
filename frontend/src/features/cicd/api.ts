@@ -46,5 +46,5 @@ export const cicdApi = {
     label?: string;
   }) => api.post<{ batchId: string; status: string; totalItems: number; statusUrl: string; junitUrl: string; portalUrl: string; batch: CicdBatch }>('/api/cicd/trigger', payload),
   downloadJunitXml: (batchId: string) =>
-    api.get<string>(`/api/cicd/batches/${encodeURIComponent(batchId)}/junit.xml`, { responseType: 'text' as any }),
+    api.get<string>(`/api/cicd/batches/${encodeURIComponent(batchId)}/junit.xml`, { responseType: 'text' as const }),
 };

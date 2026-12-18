@@ -2,6 +2,7 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import { getDb } from '../../../db/schema';
 import { requireRole, AuthRequest } from '../../../shared/middleware/auth';
+import { canAccessProject } from '../../../shared/middleware/project-scope';
 import { buildGuidedCase } from '../application/build-guided-case';
 import { inspectSelectorsForUrl } from '../application/selector-inspector.service';
 import { validateTestCaseQuality } from '../application/case-validator.service';
@@ -23,7 +24,7 @@ const InspectSelectorsSchema = z.object({
   targetHint: z.string().max(300).optional(),
 });
 
-router.post('/inspect-selectors', async (req: AuthRequest, res: Response) => {
+router.post('/inspect-selectors', requireRole('admin', 'tester'), async (req: AuthRequest, res: Response) => {
   const parse = InspectSelectorsSchema.safeParse(req.body);
   if (!parse.success) {
     res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() });
@@ -103,7 +104,7 @@ router.post('/ai-config/test', requireRole('admin'), async (req: AuthRequest, re
   res.json(result);
 });
 
-router.post('/ai-validate', async (req: AuthRequest, res: Response) => {
+router.post('/ai-validate', requireRole('admin', 'tester'), async (req: AuthRequest, res: Response) => {
   const parse = ValidateCaseSchema.safeParse(req.body);
   if (!parse.success) {
     res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() });
@@ -132,8 +133,32 @@ router.post('/from-essence-routine', (req: AuthRequest, res: Response) => {
     res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() });
     return;
   }
+  const db = getDb();
+  let targetProjectId: string | undefined = parse.data.projectId;
+  if (parse.data.suiteId) {
+    const suite = db.prepare('SELECT id, project_id FROM suites WHERE id = ?').get(parse.data.suiteId) as { id: string; project_id: string } | undefined;
+    if (!suite) {
+      res.status(404).json({ error: 'Suite não encontrada' });
+      return;
+    }
+    if (targetProjectId && targetProjectId !== suite.project_id) {
+      res.status(400).json({ error: 'Suite não pertence ao projeto informado' });
+      return;
+    }
+    targetProjectId = suite.project_id;
+  }
+  if (parse.data.save && !parse.data.suiteId) {
+    res.status(400).json({ error: 'suiteId é obrigatório quando save=true' });
+    return;
+  }
+  if (targetProjectId || parse.data.save) {
+    if (!canAccessProject(req.user!, targetProjectId, Boolean(parse.data.save))) {
+      res.status(403).json({ error: 'Acesso negado ao projeto', code: 'PROJECT_ACCESS_DENIED' });
+      return;
+    }
+  }
   try {
-    const generated = generateFromEssenceRoutine(getDb(), req.user!.id, parse.data);
+    const generated = generateFromEssenceRoutine(db, req.user!.id, parse.data);
     res.status(parse.data.save ? 201 : 200).json(generated);
   } catch (err: any) {
     res.status(400).json({ error: err?.message || 'Falha ao gerar caso a partir da rotina Essence' });

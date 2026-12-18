@@ -30,8 +30,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { projectsApi, searchApi, type SearchResultItem } from '../lib/api';
-import { navigateWithTransition } from '../lib/viewTransition';
-import TechnicalDialog from './TechnicalDialog';
+import { navigateWithTransition } from '@shared/viewTransition';
+import TechnicalDialog from '@shared/components/TechnicalDialog';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -40,6 +40,7 @@ interface CommandPaletteProps {
   theme: 'dark' | 'light';
   onToggleTheme: () => void;
   isAdmin: boolean;
+  isViewer?: boolean;
   adminUrl: string;
 }
 
@@ -88,6 +89,7 @@ export default function CommandPalette({
   theme,
   onToggleTheme,
   isAdmin,
+  isViewer = false,
   adminUrl,
 }: CommandPaletteProps) {
   const navigate = useNavigate();
@@ -161,15 +163,19 @@ export default function CommandPalette({
         Icon: ImageIcon,
         onSelect: () => go('/app/evidence'),
       },
-      {
-        id: 'nav-containers',
-        group: 'Navegação',
-        label: 'Containers & Efêmeros',
-        description: 'Controle Kiri/Docker, imagens e execuções isoladas',
-        keywords: 'containers docker kiri efemeros ephemeral images',
-        Icon: Box,
-        onSelect: () => go('/app/containers'),
-      },
+      ...(!isViewer
+        ? [
+            {
+              id: 'nav-containers',
+              group: 'Navegação' as const,
+              label: 'Containers & Efêmeros',
+              description: 'Controle Kiri/Docker, imagens e execuções isoladas',
+              keywords: 'containers docker kiri efemeros ephemeral images',
+              Icon: Box,
+              onSelect: () => go('/app/containers'),
+            },
+          ]
+        : []),
       {
         id: 'nav-cicd',
         group: 'Navegação',

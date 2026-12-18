@@ -1,6 +1,6 @@
 ﻿param(
   [ValidateRange(1, 20)]
-  [int]$Replicas = 2,
+  [int]$Replicas = 3,
   [switch]$Build
 )
 
@@ -32,4 +32,4 @@ if ($Build) {
 }
 
 Run-Kiri compose ps
-Write-Host "Agentes escalados para $Replicas réplica(s). Confira a capacidade da frota em http://localhost:4001"
+Write-Host "Agentes escalados para $Replicas réplica(s) (limite global backend MAX_GLOBAL_PARALLEL=6, padrão 2 slots/bot). Confira a capacidade da frota em http://localhost:4001"

@@ -1,24 +1,18 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
 
+export {
+  formatDate,
+  formatDateTime,
+  formatBytes,
+  timeSince,
+  normalizeIp,
+  extractApiError,
+  type ApiErrorShape,
+} from '@shared/formatters';
+
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
-}
-
-export function formatDate(date: string | null | undefined): string {
-  if (!date) return '—';
-  // SQLite returns 'YYYY-MM-DD HH:MM:SS' (space separator, no timezone)
-  // Replace space with 'T' and append 'Z' only if no timezone info present
-  const normalized = typeof date === 'string'
-    ? (date.includes('T') ? date : date.replace(' ', 'T') + (date.length === 19 ? 'Z' : ''))
-    : date;
-  const d = new Date(normalized);
-  if (isNaN(d.getTime())) return '—';
-  return new Intl.DateTimeFormat('pt-BR', {
-    day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit',
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-  }).format(d);
 }
 
 export function formatDuration(ms: number | null | undefined): string {

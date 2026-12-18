@@ -16,7 +16,8 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { api } from '../lib/api';
 import GoStateIcon from '../components/GoStateIcon';
-import StarfieldBackdrop from '../components/StarfieldBackdrop';
+import { extractApiError } from '@shared/formatters';
+import StarfieldBackdrop from '@shared/components/StarfieldBackdrop';
 
 const ROTATOR_PHRASES = [
   'um lote efêmero isolado.',
@@ -71,8 +72,8 @@ export default function LoginPage() {
     try {
       await login(email, password);
       navigate('/dashboard');
-    } catch (err: any) {
-      setError(err?.response?.data?.error || 'Credenciais inválidas. Verifique e-mail e senha.');
+    } catch (err: unknown) {
+      setError(extractApiError(err, 'Credenciais inválidas. Verifique e-mail e senha.'));
     } finally {
       setLoading(false);
     }
@@ -231,7 +232,7 @@ export default function LoginPage() {
                 <div>
                   <label
                     htmlFor="login-email"
-                    className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1.5"
+                    className="oc-label"
                     style={{ color: 'var(--ink)' }}
                   >
                     E-mail
@@ -259,7 +260,7 @@ export default function LoginPage() {
                 <div>
                   <label
                     htmlFor="login-password"
-                    className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1.5"
+                    className="oc-label"
                     style={{ color: 'var(--ink)' }}
                   >
                     Senha

@@ -14,8 +14,9 @@ import {
   X,
 } from 'lucide-react';
 import { useToast } from '../../components/Toast';
-import TechnicalDialog from '../../components/TechnicalDialog';
-import { api } from '../../lib/api';
+import TechnicalDialog from '@shared/components/TechnicalDialog';
+import { extractApiError } from '@shared/formatters';
+import { api, type Execution } from '../../lib/api';
 import { execEngineApi, type AutomationBaseConfig } from './api';
 
 export interface RerunModalProps {
@@ -89,9 +90,17 @@ export default function RerunWithBaseModal({
     enabled: open && Boolean(executionId || testCaseId),
   });
 
+  interface EphemeralTemplateOption {
+    id: string;
+    name: string;
+    base_image?: string;
+    memory_mb?: number;
+    ttl_seconds?: number;
+  }
+
   const templatesQuery = useQuery({
     queryKey: ['ephemeral-templates-select'],
-    queryFn: async () => (await api.get<{ templates: any[] }>('/api/containers/templates')).data.templates || [],
+    queryFn: async () => (await api.get<{ templates: EphemeralTemplateOption[] }>('/api/containers/templates')).data.templates || [],
     enabled: open && executionMode === 'ephemeral',
     retry: false,
   });
@@ -103,7 +112,7 @@ export default function RerunWithBaseModal({
     }
     if (baseQuery.data && !initialized) {
       const b = baseQuery.data.resolved_base || baseQuery.data.automation_base_override || baseQuery.data.automation_base || {};
-      setTargetMode((b.targetMode as any) || 'auto');
+      setTargetMode((b.targetMode as typeof targetMode | undefined) || 'auto');
       setBaseUrl(b.baseUrl || '');
       setLiveUrl(b.liveUrl || '');
       setExpectedHttpStatus(Number(b.expectedHttpStatus ?? 200));
@@ -172,7 +181,7 @@ export default function RerunWithBaseModal({
         if (persistToCase) {
           await execEngineApi.updateTestCaseAutomationBase(testCaseId, { automation_base: nextBase });
         }
-        const res = await api.post<{ execution: any }>('/api/executions', {
+        const res = await api.post<{ execution: Execution }>('/api/executions', {
           test_case_id: testCaseId,
           automation_base_override: nextBase,
           scriptContent: customScript.trim() || undefined,
@@ -203,8 +212,8 @@ export default function RerunWithBaseModal({
         else navigate(`/executions/${newId}`);
       }
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.error || err?.message || 'Erro ao re-executar');
+    onError: (err: unknown) => {
+      toast.error(extractApiError(err, 'Erro ao re-executar'));
     },
   });
 
@@ -300,7 +309,7 @@ export default function RerunWithBaseModal({
                         onChange={(e) => {
                           const id = e.target.value;
                           setTemplateId(id);
-                          const tpl = (templatesQuery.data || []).find((t: any) => t.id === id);
+                          const tpl = (templatesQuery.data || []).find((t) => t.id === id);
                           if (tpl) {
                             setEphemeralImage(tpl.base_image || 'gostate-agent:local');
                             setEphemeralMemoryMb(Number(tpl.memory_mb || 1024));
@@ -309,7 +318,7 @@ export default function RerunWithBaseModal({
                         }}
                       >
                         <option value="">Personalizado</option>
-                        {(templatesQuery.data || []).map((t: any) => (
+                        {(templatesQuery.data || []).map((t) => (
                           <option key={t.id} value={t.id}>
                             {t.name}
                           </option>
@@ -374,7 +383,7 @@ export default function RerunWithBaseModal({
                     <select
                       className="input mt-1 text-xs"
                       value={targetMode}
-                      onChange={(e) => setTargetMode(e.target.value as any)}
+                      onChange={(e) => setTargetMode(e.target.value as typeof targetMode)}
                     >
                       <option value="auto">Auto (Sandbox / Fixture)</option>
                       <option value="sandbox">Sandbox Determinístico</option>

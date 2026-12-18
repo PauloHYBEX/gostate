@@ -113,7 +113,7 @@ export interface QaSpecDetail {
   executionId: string | null;
   testCaseId: string | null;
   suiteId?: string | null;
-  runs: any[];
+  runs: Record<string, unknown>[];
   steps: QaStepItem[];
   apiMetrics: QaApiMetricItem[];
   evidence: QaEvidenceItem[];
@@ -124,14 +124,19 @@ export interface QaSpecDetail {
 
 export const qaHubApi = {
   sync: (workspacePath?: string) =>
-    api.post<QaSyncResult>('/api/qa-hub/sync', workspacePath ? { workspace_path: workspacePath } : {}),
+    api.post<QaSyncResult>('/api/qa-hub/sync', {
+      import_results: false,
+      import_evidences: false,
+      sync_scripts_and_plans: true,
+      ...(workspacePath ? { workspace_path: workspacePath } : {}),
+    }),
   summary: () => api.get<QaHubSummary>('/api/qa-hub/summary'),
   listSpecs: (params?: { sprint?: string; status?: string; search?: string; page?: number; limit?: number }) =>
     api.get<{ specs: QaSpecSummary[]; total: number; page: number; limit: number }>('/api/qa-hub/specs', { params }),
   getSpec: (id: string) => api.get<QaSpecDetail>(`/api/qa-hub/specs/${encodeURIComponent(id)}`),
   listEvidence: (params?: { sprint?: string; spec_id?: string; search?: string; type?: string; page?: number; limit?: number }) =>
     api.get<{ evidence: QaEvidenceItem[]; total: number; page: number; limit: number }>('/api/qa-hub/evidence', { params }),
-  listComponents: () => api.get<{ components: any[] }>('/api/qa-hub/components'),
+  listComponents: () => api.get<{ components: Record<string, unknown>[] }>('/api/qa-hub/components'),
   listDocs: (params?: { category?: string; sprint?: string; search?: string }) =>
     api.get<{ docs: QaDocItem[] }>('/api/qa-hub/docs', { params }),
 };

@@ -10,15 +10,17 @@ import {
   KeyRound,
   Loader2,
   Plus,
+  RefreshCw,
   Shield,
   Trash2,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { apiTokensApi, type ApiTokenItem } from '../lib/api';
-import TechnicalDialog from '../components/TechnicalDialog';
+import TechnicalDialog from '@shared/components/TechnicalDialog';
+import { extractApiError } from '@shared/formatters';
 
 const AVAILABLE_SCOPES = [
-  { id: 'ci:trigger', label: 'Disparar CI/CD (ci:trigger)' },
+  { id: 'ci:trigger', label: 'Disparar CI/CD (ci:trigger)', hideForViewer: true },
   { id: 'read:reports', label: 'Ler Relatórios & JUnit (read:reports)' },
   { id: 'admin:fleet', label: 'Gerenciar Frota (admin:fleet)', adminOnly: true },
 ];
@@ -57,17 +59,21 @@ function parseScopes(raw: string | string[] | undefined): string[] {
 
 function NewTokenModal({
   isAdmin,
+  isViewer,
   onClose,
   onCreate,
 }: {
   isAdmin: boolean;
+  isViewer: boolean;
   onClose: () => void;
   onCreate: (raw: string) => void;
 }) {
   const qc = useQueryClient();
   const [name, setName] = useState('');
   const [expires, setExpires] = useState('');
-  const [scopes, setScopes] = useState<string[]>(['ci:trigger', 'read:reports']);
+  const [scopes, setScopes] = useState<string[]>(
+    isViewer ? ['read:reports'] : ['ci:trigger', 'read:reports']
+  );
   const [error, setError] = useState('');
 
   const toggleScope = (scopeId: string) => {
@@ -87,8 +93,8 @@ function NewTokenModal({
       qc.invalidateQueries({ queryKey: ['api-tokens'] });
       onCreate(res.data.raw_token);
     },
-    onError: (err: any) => {
-      setError(err?.response?.data?.error || 'Erro ao criar token.');
+    onError: (err: unknown) => {
+      setError(extractApiError(err, 'Erro ao criar token.'));
     },
   });
 
@@ -124,7 +130,7 @@ function NewTokenModal({
         <div>
           <label
             htmlFor="token-name-input"
-            className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1.5"
+            className="oc-label"
           >
             Nome do token
           </label>
@@ -140,11 +146,11 @@ function NewTokenModal({
         </div>
 
         <div>
-          <span className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1.5">
+          <span className="oc-label">
             Escopos permitidos
           </span>
           <div className="space-y-1.5">
-            {AVAILABLE_SCOPES.filter((s) => !s.adminOnly || isAdmin).map((scope) => (
+            {AVAILABLE_SCOPES.filter((s) => (!s.adminOnly || isAdmin) && (!s.hideForViewer || !isViewer)).map((scope) => (
               <label
                 key={scope.id}
                 className="flex items-center gap-2.5 rounded-[4px] border px-3 py-2 text-xs cursor-pointer hover:bg-[var(--deep)]"
@@ -165,7 +171,7 @@ function NewTokenModal({
         <div>
           <label
             htmlFor="token-expires-input"
-            className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1.5"
+            className="oc-label"
           >
             Expiração <span className="font-normal text-[var(--muted)]">(opcional)</span>
           </label>
@@ -295,7 +301,7 @@ export default function ProfilePage() {
   const [rawToken, setRawToken] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['api-tokens'],
     queryFn: () => apiTokensApi.list(),
   });
@@ -319,6 +325,7 @@ export default function ProfilePage() {
       {showNewModal && (
         <NewTokenModal
           isAdmin={user?.role === 'admin'}
+          isViewer={user?.role === 'viewer'}
           onClose={() => setShowNewModal(false)}
           onCreate={handleCreate}
         />
@@ -399,6 +406,25 @@ export default function ProfilePage() {
         {isLoading ? (
           <div className="p-8 flex justify-center">
             <Loader2 className="w-5 h-5 animate-spin motion-reduce:animate-none" style={{ color: 'var(--brand)' }} aria-hidden="true" />
+          </div>
+        ) : isError ? (
+          <div
+            role="alert"
+            className="p-5 flex items-center justify-between gap-3 font-mono text-xs"
+            style={{ color: 'var(--brand)' }}
+          >
+            <span className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              Não foi possível carregar os API tokens.
+            </span>
+            <button
+              type="button"
+              className="btn-secondary min-h-8 py-1 px-2.5 text-xs"
+              onClick={() => void refetch()}
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              Tentar novamente
+            </button>
           </div>
         ) : tokens.length === 0 ? (
           <div className="p-10 text-center space-y-3">

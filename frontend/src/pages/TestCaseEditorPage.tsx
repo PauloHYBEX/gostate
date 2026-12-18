@@ -18,6 +18,7 @@ import {
   Loader2,
   Play,
   Plus,
+  RefreshCw,
   Save,
   ShieldCheck,
   Sliders,
@@ -27,8 +28,14 @@ import {
   Zap,
 } from 'lucide-react';
 import { useToast } from '../components/Toast';
-import TechnicalDialog from '../components/TechnicalDialog';
-import { testcasesApi, executionsApi, environmentsApi } from '../lib/api';
+import { useAuth } from '../contexts/AuthContext';
+import TechnicalDialog from '@shared/components/TechnicalDialog';
+import { extractApiError } from '@shared/formatters';
+import { testcasesApi, executionsApi, environmentsApi, type Execution } from '../lib/api';
+import { getStepMeta, type EditorStep } from '../features/editor/stepCatalog';
+
+type CanvasNodeData = Record<string, unknown>;
+type WindowWithEditorState = Window & { __gostateEditorDirty?: boolean };
 import RerunWithBaseModal from '../features/executions/RerunWithBaseModal';
 import CaseValidationPanel from '../features/qa-authoring/CaseValidationPanel';
 import type { FromEssenceRoutineResponse, ValidationAutoFix } from '../features/qa-authoring/api';
@@ -38,7 +45,6 @@ import VisualFlowCanvas from '../features/editor/VisualFlowCanvas';
 import StepsCodePanel from '../features/editor/StepsCodePanel';
 import RunConfigModal, { type RunConfigValues } from '../features/editor/RunConfigModal';
 import RunsHistoryTab from '../features/editor/RunsHistoryTab';
-import { getStepMeta } from '../features/editor/stepCatalog';
 
 type StudioTab = 'guided' | 'canvas' | 'code' | 'runs';
 
@@ -52,27 +58,29 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
+  const { user } = useAuth();
+  const canWrite = user?.role !== 'viewer';
 
   const [editorMode, setEditorMode] = useState<'canvas' | 'list'>('list');
   const [activeTab, setActiveTab] = useState<StudioTab>('code');
   const [guidedDesign, setGuidedDesign] = useState<{ description: string; type: 'web' | 'api' } | null>(null);
   const [saveError, setSaveError] = useState('');
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['tc', suiteId, tcId],
     queryFn: () => testcasesApi.get(suiteId, tcId),
   });
   const tc = data?.data?.test_case;
 
-  const [steps, setSteps] = useState<any[]>([]);
+  const [steps, setSteps] = useState<EditorStep[]>([]);
   const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
   const [dirty, setDirty] = useState(false);
   const [initialized, setInitialized] = useState(false);
 
   useEffect(() => {
-    (window as any).__gostateEditorDirty = dirty;
+    (window as WindowWithEditorState).__gostateEditorDirty = dirty;
     return () => {
-      (window as any).__gostateEditorDirty = false;
+      (window as WindowWithEditorState).__gostateEditorDirty = false;
     };
   }, [dirty]);
 
@@ -104,7 +112,7 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
 
   useEffect(() => {
     if (tc && !initialized) {
-      let parsed: any = [];
+      let parsed: EditorStep[] | { editorMode?: string; nodes?: Node[]; edges?: Edge[] } = [];
       try {
         parsed = typeof tc.steps === 'string' ? JSON.parse(tc.steps || '[]') : tc.steps || [];
       } catch {
@@ -118,13 +126,13 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
         setActiveTab('canvas');
       } else {
         const stepArr = Array.isArray(parsed) ? parsed : [];
-        setSteps(stepArr.map((s: any, i: number) => ({ ...s, _id: i })));
+        setSteps(stepArr.map((s: EditorStep, i: number) => ({ ...s, _id: i })));
         setEditorMode('list');
-        setActiveTab(stepArr.length === 0 ? 'guided' : 'code');
+        setActiveTab(stepArr.length === 0 && canWrite ? 'guided' : 'code');
       }
       setInitialized(true);
     }
-  }, [tc, initialized, setNodes, setEdges]);
+  }, [tc, initialized, canWrite, setNodes, setEdges]);
 
   if (tc && !tagsInitialized) {
     try {
@@ -141,7 +149,7 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
     queryFn: () => executionsApi.list({ test_case_id: tcId, limit: 20 }),
     enabled: activeTab === 'runs',
   });
-  const execHistory: any[] = execHistoryData?.data?.executions || [];
+  const execHistory: Execution[] = execHistoryData?.data?.executions || [];
 
   const flakiness = (() => {
     if (execHistory.length < 5) return null;
@@ -174,7 +182,7 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
     const x = 250 + ((nodes.length * 20) % 200);
     const y = 140 + ((nodes.length * 40) % 200);
 
-    let defaultData: Record<string, any> = { label: 'Novo Bloco' };
+    let defaultData: CanvasNodeData = { label: 'Novo Bloco' };
     if (type === 'webFlow') defaultData = { label: 'Navegação Web', url: 'https://', steps: [] };
     else if (type === 'ifCondition') defaultData = { label: 'Se (Condição)', selector: '' };
     else if (type === 'postgresQuery') defaultData = { label: 'Consulta Postgres', query: 'SELECT * FROM users;', variableName: 'dbUser', connectionString: '' };
@@ -194,7 +202,7 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
     setDirty(true);
   };
 
-  const updateNodeData = (nodeId: string, key: string, val: any) => {
+  const updateNodeData = (nodeId: string, key: string, val: unknown) => {
     setNodes((nds) =>
       nds.map((n) => (n.id === nodeId ? { ...n, data: { ...n.data, [key]: val } } : n))
     );
@@ -248,7 +256,7 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
       });
     },
     onSuccess: (res) => navigate(`/executions/${res.data.execution.id}`),
-    onError: (err: any) => toast.error(err?.message || 'Erro ao agendar execução no agente'),
+    onError: (err: unknown) => toast.error(extractApiError(err, 'Erro ao agendar execução no agente')),
   });
 
   const addTag = (raw: string) => {
@@ -338,7 +346,7 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
 
   const handleApplyAutoFix = (fix: ValidationAutoFix) => {
     if (Array.isArray(fix.patch?.steps)) {
-      setSteps(fix.patch.steps.map((s: any, i: number) => ({ ...s, _id: s._id ?? Date.now() + i })));
+      setSteps((fix.patch.steps as EditorStep[]).map((s, i) => ({ ...s, _id: s._id ?? Date.now() + i })));
       setDirty(true);
     } else if (fix.patch?.removeWaitSteps) {
       setSteps((prev) => prev.filter((s) => s.type !== 'wait'));
@@ -374,7 +382,7 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
   };
 
   const handleSwitchToListFromCanvas = () => {
-    const extracted: any[] = [];
+    const extracted: EditorStep[] = [];
     for (const n of nodes) {
       if (n.type === 'webFlow') {
         if (n.data?.url) extracted.push({ type: 'goto', label: n.data.label || 'Abrir URL', params: { url: n.data.url }, _id: Date.now() + extracted.length });
@@ -413,6 +421,19 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
     );
   }
 
+  if (isError) {
+    return (
+      <div className="page-shell-wide">
+        <div role="alert" className="oc-pane oc-alert-error" style={{ color: 'var(--brand)', borderColor: 'var(--brand)' }}>
+          <span>Não foi possível carregar o caso de teste.</span>
+          <button type="button" className="btn-secondary min-h-8 py-1 px-2.5 text-xs" onClick={() => void refetch()}>
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Tentar novamente
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="page-shell-wide flex min-h-full flex-col">
       {/* Studio Top Toolbar */}
@@ -431,16 +452,19 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
             {tags.map((tag) => (
               <span
                 key={tag}
-                className="inline-flex items-center gap-1 text-[11px] px-1.5 py-0.5 rounded bg-sky-500/10 text-sky-600 dark:text-sky-400 border border-sky-500/25"
+                className="oc-role-badge"
+                data-tone="cyan"
               >
                 <Tag className="w-2.5 h-2.5" />
                 {tag}
-                <button type="button" onClick={() => removeTag(tag)} className="hover:text-[var(--error)]" aria-label={`Remover tag ${tag}`}>
-                  <X className="w-2.5 h-2.5" />
-                </button>
+                {canWrite && (
+                  <button type="button" onClick={() => removeTag(tag)} className="hover:text-[var(--error)]" aria-label={`Remover tag ${tag}`}>
+                    <X className="w-2.5 h-2.5" />
+                  </button>
+                )}
               </span>
             ))}
-            {showTagInput ? (
+            {canWrite && (showTagInput ? (
               <input
                 autoFocus
                 className="input h-6 w-28 text-xs px-2 py-0"
@@ -468,7 +492,7 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
               >
                 <Plus className="w-2.5 h-2.5" /> Tag
               </button>
-            )}
+            ))}
           </div>
         </div>
 
@@ -516,52 +540,54 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {dirty && (
-            <span
-              role="status"
-              className="inline-flex items-center gap-1 rounded border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-2 py-1 text-xs font-medium text-[var(--warning)]"
+        {canWrite && (
+          <div className="flex flex-wrap items-center gap-2">
+            {dirty && (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1 rounded border border-[var(--warning)]/40 bg-[var(--warning)]/10 px-2 py-1 text-xs font-medium text-[var(--warning)]"
+              >
+                <AlertCircle className="w-3 h-3" aria-hidden="true" />
+                Não salvo
+              </span>
+            )}
+            <button
+              type="button"
+              className="btn-secondary min-h-9 py-1.5 text-xs sm:text-sm disabled:opacity-50"
+              onClick={() => save.mutate()}
+              disabled={save.isPending || !dirty}
             >
-              <AlertCircle className="w-3 h-3" aria-hidden="true" />
-              Não salvo
-            </span>
-          )}
-          <button
-            type="button"
-            className="btn-secondary min-h-9 py-1.5 text-xs sm:text-sm disabled:opacity-50"
-            onClick={() => save.mutate()}
-            disabled={save.isPending || !dirty}
-          >
-            {save.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-            <span>Salvar</span>
-          </button>
-          <button
-            type="button"
-            className="btn-secondary min-h-9 py-1.5 text-xs sm:text-sm"
-            onClick={() => setShowValidationDrawer(true)}
-          >
-            <ShieldCheck className="w-3.5 h-3.5 text-[var(--primary)]" />
-            <span>Qualidade & IA</span>
-          </button>
-          <button
-            type="button"
-            className="btn-secondary min-h-9 py-1.5 text-xs sm:text-sm"
-            onClick={() => setShowRerunBaseModal(true)}
-          >
-            <Sliders className="w-3.5 h-3.5 text-[var(--primary)]" />
-            <span>Alterar Base & Re-executar</span>
-          </button>
-          <button
-            type="button"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            disabled={hasReferences || (editorMode === 'list' && steps.length === 0)}
-            title={hasReferences ? 'Adapte os passos de referência antes de executar.' : undefined}
-            onClick={() => setShowRunModal(true)}
-          >
-            <Play className="w-3.5 h-3.5" />
-            <span>Executar</span>
-          </button>
-        </div>
+              {save.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+              <span>Salvar</span>
+            </button>
+            <button
+              type="button"
+              className="btn-secondary min-h-9 py-1.5 text-xs sm:text-sm"
+              onClick={() => setShowValidationDrawer(true)}
+            >
+              <ShieldCheck className="w-3.5 h-3.5 text-[var(--primary)]" />
+              <span>Qualidade & IA</span>
+            </button>
+            <button
+              type="button"
+              className="btn-secondary min-h-9 py-1.5 text-xs sm:text-sm"
+              onClick={() => setShowRerunBaseModal(true)}
+            >
+              <Sliders className="w-3.5 h-3.5 text-[var(--primary)]" />
+              <span>Alterar Base & Re-executar</span>
+            </button>
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs sm:text-sm rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled={hasReferences || (editorMode === 'list' && steps.length === 0)}
+              title={hasReferences ? 'Adapte os passos de referência antes de executar.' : undefined}
+              onClick={() => setShowRunModal(true)}
+            >
+              <Play className="w-3.5 h-3.5" />
+              <span>Executar</span>
+            </button>
+          </div>
+        )}
       </div>
 
       {saveError && (
@@ -586,6 +612,7 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
             hasContent={editorMode === 'canvas' ? nodes.length > 0 : steps.length > 0}
             projectId={tc?.project_id}
             suiteId={suiteId}
+            readOnly={!canWrite}
             onApply={handleApplyGuided}
             onApplyRoutine={handleApplyRoutine}
             onInsertComponentSteps={handleInsertComponentSteps}
@@ -608,6 +635,7 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
             updateNodeData={updateNodeData}
             onMarkDirty={() => setDirty(true)}
             onSwitchToEditableCanvas={handleSwitchToEditableCanvas}
+            readOnly={!canWrite}
             onEditListStep={(index) => {
               setExpandedIdx(index);
               setActiveTab('code');
@@ -629,6 +657,7 @@ function TestCaseEditor({ suiteId, tcId }: { suiteId: string; tcId: string }) {
             updateParam={updateParam}
             removeStep={removeStep}
             moveStep={moveStep}
+            readOnly={!canWrite}
             onAdaptReference={(idx, nextType, params) => {
               setSteps((current) => current.map((item, index) => (index === idx ? { ...item, type: nextType, params } : item)));
               setDirty(true);

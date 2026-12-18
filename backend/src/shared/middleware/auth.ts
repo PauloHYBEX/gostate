@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import crypto from 'crypto';
 import { JwtPayload } from '../types';
 import { getDb } from '../../db/schema';
+import { resolveCorsOrigin } from '../../platform/env-config';
 
 if (!process.env.JWT_SECRET) {
   if (process.env.NODE_ENV === 'production') {
@@ -18,15 +19,103 @@ export interface AuthRequest extends Request {
   user?: JwtPayload;
   projectRole?: ProjectRole;
   tokenScopes?: string[];
+  authMethod?: 'bearer' | 'cookie';
+}
+
+export function parseCookie(cookieHeader: string | undefined, name: string): string | undefined {
+  if (!cookieHeader) return undefined;
+  const pairs = cookieHeader.split(';');
+  for (const pair of pairs) {
+    const idx = pair.indexOf('=');
+    if (idx <= 0) continue;
+    const key = pair.slice(0, idx).trim();
+    if (key === name) {
+      const rawVal = pair.slice(idx + 1).trim();
+      try {
+        return decodeURIComponent(rawVal);
+      } catch {
+        return rawVal;
+      }
+    }
+  }
+  return undefined;
+}
+
+function getRequestOrigin(req: Request): string | null {
+  const originHeader = req.headers.origin;
+  if (typeof originHeader === 'string' && originHeader.trim() && originHeader.trim() !== 'null') {
+    try {
+      return new URL(originHeader.trim()).origin;
+    } catch {
+      return null;
+    }
+  }
+  const refererHeader = req.headers.referer;
+  if (typeof refererHeader === 'string' && refererHeader.trim()) {
+    try {
+      return new URL(refererHeader.trim()).origin;
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
+function isAllowedCsrfOrigin(req: Request, requestOrigin: string): boolean {
+  const corsRaw = resolveCorsOrigin(process.env.CORS_ORIGIN);
+  const allowed = new Set<string>();
+
+  if (Array.isArray(corsRaw)) {
+    for (const o of corsRaw) {
+      try { allowed.add(new URL(o).origin); } catch {}
+    }
+  } else if (typeof corsRaw === 'string' && corsRaw !== '*') {
+    try { allowed.add(new URL(corsRaw).origin); } catch {}
+  }
+
+  const host = req.get('host');
+  if (host) {
+    allowed.add(`http://${host}`);
+    allowed.add(`https://${host}`);
+  }
+
+  return allowed.has(requestOrigin);
 }
 
 export function authenticate(req: AuthRequest, res: Response, next: NextFunction): void {
   const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) {
+  let token: string | undefined;
+  let authMethod: 'bearer' | 'cookie' | undefined;
+
+  if (header?.startsWith('Bearer ')) {
+    token = header.slice(7).trim();
+    authMethod = 'bearer';
+  } else {
+    const cookieToken = parseCookie(req.headers.cookie, 'gostate_session');
+    if (cookieToken) {
+      token = cookieToken;
+      authMethod = 'cookie';
+    }
+  }
+
+  if (!token || !authMethod) {
     res.status(401).json({ error: 'Token não fornecido' });
     return;
   }
-  const token = header.slice(7);
+
+  // CSRF check for cookie-authenticated unsafe HTTP methods
+  if (
+    authMethod === 'cookie' &&
+    ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())
+  ) {
+    const requestOrigin = getRequestOrigin(req);
+    if (!requestOrigin || !isAllowedCsrfOrigin(req, requestOrigin)) {
+      res.status(403).json({ error: 'CSRF validation failed: origem inválida ou ausente', code: 'CSRF_FORBIDDEN' });
+      return;
+    }
+  }
+
+  req.authMethod = authMethod;
 
   // API personal tokens start with gst_
   if (token.startsWith('gst_')) {
@@ -64,10 +153,14 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
   }
 
   try {
-    const payload = jwt.verify(token, JWT_SECRET) as JwtPayload;
-    const current = getDb().prepare('SELECT id,email,name,role FROM users WHERE id=? AND active=1').get(payload.id) as JwtPayload | undefined;
-    if (!current) { res.status(401).json({error:'Usuário inativo ou removido'}); return; }
-    req.user = current;
+    const payload = jwt.verify(token, JWT_SECRET) as JwtPayload & { tv?: number };
+    const current = getDb().prepare('SELECT id, email, name, role, token_version FROM users WHERE id = ? AND active = 1').get(payload.id) as (JwtPayload & { token_version?: number }) | undefined;
+    if (!current) { res.status(401).json({ error: 'Usuário inativo ou removido' }); return; }
+    if (typeof payload.tv === 'number' && Number(current.token_version ?? 1) !== payload.tv) {
+      res.status(401).json({ error: 'Sessão revogada' });
+      return;
+    }
+    req.user = { id: current.id, email: current.email, name: current.name, role: current.role };
     next();
   } catch {
     res.status(401).json({ error: 'Token inválido ou expirado' });
@@ -97,23 +190,20 @@ export function requireTokenScope(requiredScope: string) {
 const PROJECT_ROLE_ORDER = ['viewer', 'editor', 'admin'] as const;
 type ProjectRole = typeof PROJECT_ROLE_ORDER[number];
 
+export interface ProjectAccessOptions {
+  allowMissing?: boolean;
+}
+
 /**
  * Middleware factory: verifica se o usuário tem acesso ao projeto.
  * - Admins globais sempre passam.
  * - Demais usuários precisam constar em project_members com role >= minRole.
- *
- * O project_id é extraído de (em ordem de prioridade):
- *   1. req.params.projectId  (rotas como /api/projects/:projectId/suites)
- *   2. req.params.project_id
- *   3. req.body.project_id
- *   4. req.query.project_id
- *
- * Para rotas onde o project_id é indireto (ex: suites/:suiteId/testcases),
- * passe um getter `resolveProjectId` que recebe a req e devolve o project_id.
+ * - Falha fechado (403) se projectId não for resolvido, salvo { allowMissing: true } para listagens globais filtradas por SQL.
  */
 export function requireProjectAccess(
   minRole: ProjectRole = 'viewer',
   resolveProjectId?: (req: AuthRequest) => string | undefined,
+  options?: ProjectAccessOptions,
 ) {
   return (req: AuthRequest, res: Response, next: NextFunction): void => {
     if (!req.user) { res.status(401).json({ error: 'Não autenticado' }); return; }
@@ -123,9 +213,16 @@ export function requireProjectAccess(
 
     const projectId: string | undefined = resolveProjectId
       ? resolveProjectId(req)
-      : (req.params.projectId || req.params.project_id || req.body?.project_id || req.query?.project_id as string | undefined);
+      : (req.params.projectId || req.params.project_id || req.body?.project_id || req.body?.projectId || (req.query?.project_id as string | undefined));
 
-    if (!projectId) { next(); return; }
+    if (!projectId) {
+      if (options?.allowMissing) {
+        next();
+        return;
+      }
+      res.status(403).json({ error: 'Projeto não identificado ou acesso negado', code: 'PROJECT_ACCESS_DENIED' });
+      return;
+    }
 
     const db = getDb();
     const member = db.prepare(

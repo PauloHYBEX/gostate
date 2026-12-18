@@ -10,13 +10,15 @@ import {
   Pencil,
   PlayCircle,
   Plus,
+  RefreshCw,
   Search,
   Trash2,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { projectsApi } from '../lib/api';
-import { navigateWithTransition } from '../lib/viewTransition';
-import TechnicalDialog from '../components/TechnicalDialog';
+import { navigateWithTransition } from '@shared/viewTransition';
+import { extractApiError } from '@shared/formatters';
+import TechnicalDialog from '@shared/components/TechnicalDialog';
 
 interface ProjectItem {
   id: string;
@@ -29,7 +31,7 @@ export default function ProjectsPage() {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const { user } = useAuth();
-  const canEdit = user?.role !== 'viewer';
+  const isAdmin = user?.role === 'admin';
 
   const [search, setSearch] = useState('');
   const [modal, setModal] = useState<{ mode: 'create' | 'edit'; project?: ProjectItem } | null>(null);
@@ -37,7 +39,7 @@ export default function ProjectsPage() {
   const [name, setName] = useState('');
   const [desc, setDesc] = useState('');
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['projects'],
     queryFn: () => projectsApi.list(),
   });
@@ -102,7 +104,8 @@ export default function ProjectsPage() {
 
   const isPending = create.isPending || update.isPending;
   const isMutationError = create.isError || update.isError;
-  const errMsg = ((create.error || update.error) as any)?.response?.data?.error;
+  const mutationError = create.error || update.error;
+  const errMsg = mutationError ? extractApiError(mutationError, 'Erro ao salvar projeto') : undefined;
 
   return (
     <div className="page-shell-wide page-transition">
@@ -115,7 +118,7 @@ export default function ProjectsPage() {
           </p>
         </div>
 
-        {canEdit && (
+        {isAdmin && (
           <button type="button" className="btn-primary" onClick={openCreate}>
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>Novo Projeto</span>
@@ -152,9 +155,14 @@ export default function ProjectsPage() {
           <span>CARREGANDO PROJETOS...</span>
         </div>
       ) : isError ? (
-        <div role="alert" className="oc-pane p-6 flex items-center gap-2.5 font-mono text-xs" style={{ color: 'var(--brand)' }}>
-          <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Não foi possível carregar os projetos.</span>
+        <div role="alert" className="oc-pane p-6 flex flex-wrap items-center justify-between gap-3 font-mono text-xs" style={{ color: 'var(--brand)' }}>
+          <span className="inline-flex items-center gap-2.5">
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>Não foi possível carregar os projetos.</span>
+          </span>
+          <button type="button" className="btn-secondary min-h-8 py-1 px-2.5 text-xs" onClick={() => void refetch()}>
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Tentar novamente
+          </button>
         </div>
       ) : projects.length === 0 ? (
         <div className="oc-pane p-12 text-center space-y-3">
@@ -165,7 +173,7 @@ export default function ProjectsPage() {
           <p className="prose-copy text-xs max-w-md mx-auto" style={{ color: 'var(--muted-2)' }}>
             Crie seu primeiro projeto para organizar casos de teste, planos de regressão e execuções paralelas.
           </p>
-          {canEdit && (
+          {isAdmin && (
             <button type="button" className="btn-primary mx-auto" onClick={openCreate}>
               <Plus className="w-4 h-4" aria-hidden="true" />
               <span>Criar Projeto</span>
@@ -205,7 +213,7 @@ export default function ProjectsPage() {
                   </span>
                 </button>
 
-                {canEdit && (
+                {isAdmin && (
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
@@ -291,7 +299,7 @@ export default function ProjectsPage() {
           <div>
             <label
               htmlFor="project-modal-name"
-              className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1.5"
+              className="oc-label"
               style={{ color: 'var(--ink)' }}
             >
               Nome do projeto
@@ -309,7 +317,7 @@ export default function ProjectsPage() {
           <div>
             <label
               htmlFor="project-modal-desc"
-              className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1.5"
+              className="oc-label"
               style={{ color: 'var(--ink)' }}
             >
               Descrição (opcional)

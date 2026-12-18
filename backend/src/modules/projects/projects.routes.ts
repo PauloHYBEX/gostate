@@ -2,7 +2,7 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../../db/schema';
-import { authenticate, AuthRequest } from '../../shared/middleware/auth';
+import { authenticate, requireRole, AuthRequest } from '../../shared/middleware/auth';
 import { logAudit } from '../../shared/audit';
 
 const router = Router();
@@ -69,7 +69,7 @@ router.get('/', (req: AuthRequest, res: Response) => {
   res.json({ projects });
 });
 
-router.post('/', (req: AuthRequest, res: Response) => {
+router.post('/', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const parse = ProjectSchema.safeParse(req.body);
   if (!parse.success) { res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() }); return; }
   const { name, description } = parse.data;
@@ -88,7 +88,7 @@ router.get('/:id', (req: AuthRequest, res: Response) => {
   res.json({ project });
 });
 
-router.put('/:id', (req: AuthRequest, res: Response) => {
+router.put('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const parse = ProjectSchema.safeParse(req.body);
   if (!parse.success) { res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() }); return; }
   const db = getDb();
@@ -100,7 +100,7 @@ router.put('/:id', (req: AuthRequest, res: Response) => {
   res.json({ project: { ...project, name, description } });
 });
 
-router.delete('/:id', (req: AuthRequest, res: Response) => {
+router.delete('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const db = getDb();
   const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(req.params.id) as any;
   if (!project) { res.status(404).json({ error: 'Projeto não encontrado' }); return; }

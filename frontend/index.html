@@ -11,19 +11,7 @@
       href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&family=Geist:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <script>
-      (function () {
-        try {
-          var t = localStorage.getItem('gostate:theme') || 'dark';
-          document.documentElement.setAttribute('data-theme', t);
-          if (t === 'light') {
-            document.documentElement.classList.remove('dark');
-          } else {
-            document.documentElement.classList.add('dark');
-          }
-        } catch (e) {}
-      })();
-    </script>
+    <script src="/theme-init.js"></script>
   </head>
   <body class="antialiased">
     <div id="root"></div>

@@ -5,11 +5,13 @@ import {
   Layers,
   Loader2,
   PlayCircle,
+  RefreshCw,
   Sparkles,
   Tag,
   Wand2,
 } from 'lucide-react';
 import { useToast } from '../../components/Toast';
+import { extractApiError } from '@shared/formatters';
 import { qaAuthoringApi, type EssenceRoutineItem, type FromEssenceRoutineResponse } from './api';
 
 export interface EssenceRoutinesPanelProps {
@@ -54,8 +56,8 @@ export default function EssenceRoutinesPanel({
       toast.success(saveToProject ? `Caso "${data.title}" criado na coleção.` : `Rotina "${data.title}" aplicada ao rascunho.`);
       onGenerated(data);
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.error || 'Não foi possível gerar o teste a partir da rotina.');
+    onError: (err: unknown) => {
+      toast.error(extractApiError(err, 'Não foi possível gerar o teste a partir da rotina.'));
     },
   });
 
@@ -70,8 +72,20 @@ export default function EssenceRoutinesPanel({
 
   if (routinesQuery.isError) {
     return (
-      <div className="card p-6 text-sm text-[var(--error)]">
-        Erro ao consultar `/api/qa-authoring/essence-routines`.
+      <div
+        role="alert"
+        className="oc-pane p-4 flex items-center justify-between gap-3 font-mono text-xs"
+        style={{ color: 'var(--brand)' }}
+      >
+        <span>Erro ao consultar /api/qa-authoring/essence-routines.</span>
+        <button
+          type="button"
+          className="btn-secondary min-h-8 py-1 px-2.5 text-xs"
+          onClick={() => void routinesQuery.refetch()}
+        >
+          <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+          Tentar novamente
+        </button>
       </div>
     );
   }

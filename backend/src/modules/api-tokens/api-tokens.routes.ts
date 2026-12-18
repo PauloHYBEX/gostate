@@ -9,10 +9,16 @@ import { parseJSON } from '../../shared/utils';
 const router = Router();
 router.use(authenticate);
 
+const ALLOWED_SCOPES_BY_ROLE: Record<string, readonly string[]> = {
+  viewer: ['read:reports'],
+  tester: ['ci:trigger', 'read:reports'],
+  admin: ['ci:trigger', 'read:reports', 'admin:fleet'],
+};
+
 const CreateTokenSchema = z.object({
   name: z.string().min(1).max(100),
   expires_at: z.string().datetime().optional(),
-  scopes: z.array(z.enum(['ci:trigger', 'read:reports', 'admin:fleet'])).min(1).default(['ci:trigger', 'read:reports']),
+  scopes: z.array(z.enum(['ci:trigger', 'read:reports', 'admin:fleet'])).min(1).optional(),
 });
 
 function generateApiToken(): { raw: string; hash: string; prefix: string } {
@@ -39,7 +45,20 @@ router.post('/', (req: AuthRequest, res: Response) => {
   const parse = CreateTokenSchema.safeParse(req.body);
   if (!parse.success) { res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() }); return; }
 
-  const { name, expires_at, scopes } = parse.data;
+  const role = req.user!.role;
+  const allowedScopes = ALLOWED_SCOPES_BY_ROLE[role] || ['read:reports'];
+  const requestedScopes = parse.data.scopes ?? (role === 'viewer' ? ['read:reports'] : ['ci:trigger', 'read:reports']);
+  const disallowed = requestedScopes.filter((s) => !allowedScopes.includes(s));
+  if (disallowed.length > 0) {
+    res.status(403).json({
+      error: `Permissão insuficiente para os escopos: ${disallowed.join(', ')}`,
+      code: 'FORBIDDEN_TOKEN_SCOPE',
+    });
+    return;
+  }
+
+  const { name, expires_at } = parse.data;
+  const scopes = Array.from(new Set(requestedScopes));
   const { raw, hash, prefix } = generateApiToken();
   const id = uuidv4();
   const db = getDb();

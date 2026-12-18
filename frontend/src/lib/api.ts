@@ -4,26 +4,31 @@ export const API_BASE = import.meta.env.VITE_API_BASE || '';
 
 export const api = axios.create({
   baseURL: API_BASE,
+  withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
-});
-
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('gostate:token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
 });
 
 api.interceptors.response.use(
   (res) => res,
   (err) => {
-    if (err.response?.status === 401 && !window.location.pathname.startsWith('/login')) {
-      localStorage.removeItem('gostate:token');
-      localStorage.removeItem('gostate:user');
+    const requestUrl = String(err?.config?.url || '');
+    const isAuthMe = requestUrl.includes('/api/auth/me');
+    if (err?.response?.status === 401 && !isAuthMe && !window.location.pathname.startsWith('/login')) {
       window.location.href = '/login';
     }
     return Promise.reject(err);
   }
 );
+
+export type UserRole = 'admin' | 'tester' | 'viewer';
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  created_at?: string;
+}
 
 export interface ApiTokenItem {
   id: string;
@@ -87,30 +92,150 @@ export interface QaHubSummary {
   [key: string]: unknown;
 }
 
+export interface EnvVariableDto {
+  key: string;
+  value: string;
+  secret: boolean;
+  has_value?: boolean;
+}
+
+export interface EnvironmentDto {
+  id: string;
+  project_id: string;
+  name: string;
+  variables: EnvVariableDto[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type JsonPayload = Record<string, unknown>;
+
+export interface TestCaseStepDto {
+  type: string;
+  label?: string;
+  params?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+export interface ExecutionSourceMeta {
+  ephemeral_name?: string | null;
+  specKey?: string;
+  sprint?: string;
+  routineId?: string;
+  [key: string]: unknown;
+}
+
+export interface ExecutionStreamMeta {
+  isLive: boolean;
+  frameCount: number;
+  fps: number;
+  lastFrameAt?: number | null;
+  ephemeralName?: string | null;
+}
+
+export interface ExecutionApiMetric {
+  method?: string;
+  endpoint?: string;
+  url?: string;
+  status?: number;
+  durationMs?: number;
+  contractOk?: boolean;
+  notes?: string;
+}
+
+export interface Execution {
+  id: string;
+  status: string;
+  test_case_id?: string | null;
+  script_id?: string | null;
+  test_plan_id?: string | null;
+  batch_id?: string | null;
+  agent_id?: string | null;
+  agent_name?: string | null;
+  tc_title?: string | null;
+  script_filename?: string | null;
+  project_name?: string | null;
+  suite_name?: string | null;
+  trigger_source?: string;
+  execution_mode?: 'standard' | 'ephemeral' | string;
+  ephemeral_container_id?: string | null;
+  ephemeral_name?: string | null;
+  source_meta?: ExecutionSourceMeta | string | null;
+  api_metrics?: ExecutionApiMetric[] | string;
+  result?: string | Record<string, unknown> | null;
+  quality_review_status?: 'pending' | 'approved' | 'approved_with_remarks' | 'rejected' | null;
+  quality_review_note?: string | null;
+  video_enabled?: number | boolean;
+  screenshot_enabled?: number | boolean;
+  browsers?: string | string[];
+  duration_ms?: number | null;
+  started_at?: string | null;
+  finished_at?: string | null;
+  created_at?: string;
+  [key: string]: unknown;
+}
+
+export interface ExecutionStepDto {
+  id?: string;
+  step_index: number;
+  name: string;
+  status: string;
+  type?: string;
+  action?: string;
+  duration_ms?: number | null;
+  error_message?: string | null;
+  screenshot_url?: string | null;
+  timestamp_ms?: number | null;
+}
+
+export interface ExecutionArtifactDto {
+  id?: string;
+  type: string;
+  filename: string;
+  url?: string;
+  size_bytes?: number;
+  timestamp_ms?: number;
+  created_at?: string;
+  __live?: boolean;
+  __receivedAt?: number;
+}
+
+export interface ExecutionCommentDto {
+  id: string;
+  content: string;
+  user_name?: string;
+  step_index?: number | null;
+  timestamp_ms?: number | null;
+  created_at?: string;
+}
+
 export const authApi = {
-  login: (email: string, password: string) => api.post('/api/auth/login', { email, password }),
-  me: () => api.get('/api/auth/me'),
+  login: (email: string, password: string) =>
+    api.post<{ user: AuthUser }>('/api/auth/login', { email, password }, { headers: { 'X-Auth-Mode': 'cookie' } }),
+  logout: () => api.post<{ ok: boolean }>('/api/auth/logout'),
+  me: () => api.get<{ user: AuthUser }>('/api/auth/me'),
 };
 
 export const usersApi = {
   list: () => api.get('/api/users'),
-  create: (data: any) => api.post('/api/users', data),
-  update: (id: string, data: any) => api.put(`/api/users/${id}`, data),
+  create: (data: JsonPayload) => api.post('/api/users', data),
+  update: (id: string, data: JsonPayload) => api.put(`/api/users/${id}`, data),
   remove: (id: string) => api.delete(`/api/users/${id}`),
 };
 
 export const projectsApi = {
   list: () => api.get('/api/projects'),
-  create: (data: any) => api.post('/api/projects', data),
+  create: (data: JsonPayload) => api.post('/api/projects', data),
   get: (id: string) => api.get(`/api/projects/${id}`),
-  update: (id: string, data: any) => api.put(`/api/projects/${id}`, data),
+  update: (id: string, data: JsonPayload) => api.put(`/api/projects/${id}`, data),
   remove: (id: string) => api.delete(`/api/projects/${id}`),
 };
 
 export const suitesApi = {
   list: (projectId: string) => api.get(`/api/projects/${projectId}/suites`),
-  create: (projectId: string, data: any) => api.post(`/api/projects/${projectId}/suites`, data),
-  update: (projectId: string, suiteId: string, data: any) =>
+  create: (projectId: string, data: { name: string; description?: string; order_index?: number }) =>
+    api.post(`/api/projects/${projectId}/suites`, data),
+  update: (projectId: string, suiteId: string, data: { name: string; description?: string; order_index?: number }) =>
     api.put(`/api/projects/${projectId}/suites/${suiteId}`, data),
   remove: (projectId: string, suiteId: string) =>
     api.delete(`/api/projects/${projectId}/suites/${suiteId}`),
@@ -118,9 +243,9 @@ export const suitesApi = {
 
 export const testcasesApi = {
   list: (suiteId: string) => api.get(`/api/suites/${suiteId}/testcases`),
-  create: (suiteId: string, data: any) => api.post(`/api/suites/${suiteId}/testcases`, data),
+  create: (suiteId: string, data: JsonPayload) => api.post(`/api/suites/${suiteId}/testcases`, data),
   get: (suiteId: string, tcId: string) => api.get(`/api/suites/${suiteId}/testcases/${tcId}`),
-  update: (suiteId: string, tcId: string, data: any) =>
+  update: (suiteId: string, tcId: string, data: JsonPayload) =>
     api.put(`/api/suites/${suiteId}/testcases/${tcId}`, data),
   remove: (suiteId: string, tcId: string) => api.delete(`/api/suites/${suiteId}/testcases/${tcId}`),
   versions: (suiteId: string, tcId: string) =>
@@ -138,21 +263,21 @@ export const testcasesApi = {
 
 export const scriptsApi = {
   list: (projectId?: string) =>
-    api.get('/api/scripts', { params: projectId ? { project_id: projectId } : {} }),
-  create: (data: any) => api.post('/api/scripts', data),
+    api.get('/api/scripts', { params: { limit: 250, ...(projectId ? { project_id: projectId } : {}) } }),
+  create: (data: JsonPayload) => api.post('/api/scripts', data),
   get: (id: string) => api.get(`/api/scripts/${id}`),
-  update: (id: string, data: any) => api.put(`/api/scripts/${id}`, data),
+  update: (id: string, data: JsonPayload) => api.put(`/api/scripts/${id}`, data),
   remove: (id: string) => api.delete(`/api/scripts/${id}`),
 };
 
 export const agentsApi = {
   list: () => api.get('/api/agents'),
-  create: (data: any) => api.post('/api/agents', data),
-  provision: (data: any) => api.post('/api/agents/provision', data),
+  create: (data: JsonPayload) => api.post('/api/agents', data),
+  provision: (data: JsonPayload) => api.post('/api/agents/provision', data),
   get: (id: string) => api.get(`/api/agents/${id}`),
   getToken: (id: string) => api.get(`/api/agents/${id}/token`),
-  update: (id: string, data: any) => api.put(`/api/agents/${id}`, data),
-  patch: (id: string, data: any) => api.patch(`/api/agents/${id}`, data),
+  update: (id: string, data: JsonPayload) => api.put(`/api/agents/${id}`, data),
+  patch: (id: string, data: JsonPayload) => api.patch(`/api/agents/${id}`, data),
   remove: (id: string) => api.delete(`/api/agents/${id}`),
   checkStatus: (id: string) => api.post(`/api/agents/${id}/check-status`),
 };
@@ -169,7 +294,7 @@ export const executionsApi = {
     date_from?: string;
     date_to?: string;
   }) => api.get('/api/executions', { params }),
-  create: (data: any) => api.post('/api/executions', data),
+  create: (data: JsonPayload) => api.post('/api/executions', data),
   get: (id: string) => api.get(`/api/executions/${id}`),
   getLogs: (id: string) => api.get(`/api/executions/${id}/logs`),
   cancel: (id: string) => api.post(`/api/executions/${id}/cancel`),
@@ -187,7 +312,7 @@ export const executionsApi = {
     data: {
       type: string;
       label: string;
-      payload?: Record<string, any>;
+      payload?: Record<string, unknown>;
       target_step_index?: number;
       target_timestamp_ms?: number;
     }
@@ -218,15 +343,15 @@ export const batchesApi = {
 export const qaHubApi = {
   sync: () => api.post('/api/qa-hub/sync'),
   summary: () => api.get<QaHubSummary>('/api/qa-hub/summary'),
-  specs: (params?: Record<string, any>) => api.get('/api/qa-hub/specs', { params }),
+  specs: (params?: Record<string, string | number | boolean | undefined>) => api.get('/api/qa-hub/specs', { params }),
   spec: (id: string) => api.get(`/api/qa-hub/specs/${id}`),
-  evidence: (params?: Record<string, any>) => api.get('/api/qa-hub/evidence', { params }),
+  evidence: (params?: Record<string, string | number | boolean | undefined>) => api.get('/api/qa-hub/evidence', { params }),
   components: () => api.get('/api/qa-hub/components'),
   docs: () => api.get('/api/qa-hub/docs'),
 };
 
 export const cicdApi = {
-  trigger: (data: any) => api.post('/api/cicd/trigger', data),
+  trigger: (data: JsonPayload) => api.post('/api/cicd/trigger', data),
   batches: (params?: { project_id?: string }) => api.get('/api/cicd/batches', { params }),
   batch: (batchId: string) => api.get(`/api/cicd/batches/${batchId}`),
   templates: () => api.get('/api/cicd/templates'),
@@ -248,16 +373,16 @@ export const auditApi = {
 
 export const schedulesApi = {
   list: () => api.get('/api/schedules'),
-  create: (data: any) => api.post('/api/schedules', data),
-  update: (id: string, data: any) => api.patch(`/api/schedules/${id}`, data),
+  create: (data: JsonPayload) => api.post('/api/schedules', data),
+  update: (id: string, data: JsonPayload) => api.patch(`/api/schedules/${id}`, data),
   remove: (id: string) => api.delete(`/api/schedules/${id}`),
 };
 
 export const integrationsApi = {
   list: (project_id?: string) =>
     api.get('/api/integrations', { params: project_id ? { project_id } : {} }),
-  create: (data: any) => api.post('/api/integrations', data),
-  update: (id: string, data: any) => api.patch(`/api/integrations/${id}`, data),
+  create: (data: JsonPayload) => api.post('/api/integrations', data),
+  update: (id: string, data: JsonPayload) => api.patch(`/api/integrations/${id}`, data),
   remove: (id: string) => api.delete(`/api/integrations/${id}`),
   test: (id: string) => api.post(`/api/integrations/${id}/test`),
 };
@@ -273,10 +398,11 @@ export const projectMembersApi = {
 };
 
 export const environmentsApi = {
-  list: (projectId: string) => api.get(`/api/projects/${projectId}/environments`),
-  create: (projectId: string, data: any) => api.post(`/api/projects/${projectId}/environments`, data),
-  update: (projectId: string, envId: string, data: any) =>
-    api.put(`/api/projects/${projectId}/environments/${envId}`, data),
+  list: (projectId: string) => api.get<{ items: EnvironmentDto[]; total: number }>(`/api/projects/${projectId}/environments`),
+  create: (projectId: string, data: { name: string; variables: EnvVariableDto[] }) =>
+    api.post<{ data: EnvironmentDto }>(`/api/projects/${projectId}/environments`, data),
+  update: (projectId: string, envId: string, data: { name: string; variables: EnvVariableDto[] }) =>
+    api.put<{ data: EnvironmentDto }>(`/api/projects/${projectId}/environments/${envId}`, data),
   remove: (projectId: string, envId: string) =>
     api.delete(`/api/projects/${projectId}/environments/${envId}`),
 };
@@ -293,11 +419,11 @@ export const tokensApi = apiTokensApi;
 export const testPlansApi = {
   list: (projectId: string) => api.get('/api/test-plans', { params: { project_id: projectId } }),
   get: (id: string) => api.get(`/api/test-plans/${id}`),
-  create: (data: any) => api.post('/api/test-plans', data),
-  update: (id: string, data: any) => api.put(`/api/test-plans/${id}`, data),
+  create: (data: JsonPayload) => api.post('/api/test-plans', data),
+  update: (id: string, data: JsonPayload) => api.put(`/api/test-plans/${id}`, data),
   remove: (id: string) => api.delete(`/api/test-plans/${id}`),
-  run: (id: string, data?: any) => api.post(`/api/test-plans/${id}/runs`, data || {}),
-  retry: (id: string, data?: any) => api.post(`/api/test-plans/${id}/runs/retry`, data || {}),
+  run: (id: string, data?: JsonPayload) => api.post(`/api/test-plans/${id}/runs`, data || {}),
+  retry: (id: string, data?: JsonPayload) => api.post(`/api/test-plans/${id}/runs/retry`, data || {}),
   latestRun: (id: string) => api.get(`/api/test-plans/${id}/runs/latest`),
 };
 
@@ -351,76 +477,24 @@ export const searchApi = {
 export const containersApi = {
   runtimeStatus: () => api.get('/api/containers/runtime-status'),
   images: () => api.get('/api/containers/images'),
-  buildCustomImage: (data: any) => api.post('/api/containers/images/build-custom', data),
+  buildCustomImage: (data: JsonPayload) => api.post('/api/containers/images/build-custom', data),
   list: () => api.get('/api/containers'),
-  spawn: (data: any) => api.post('/api/containers/spawn', data),
+  spawn: (data: JsonPayload) => api.post('/api/containers/spawn', data),
   restart: (id: string) => api.post(`/api/containers/${id}/restart`),
   stop: (id: string) => api.post(`/api/containers/${id}/stop`),
   remove: (id: string) => api.delete(`/api/containers/${id}`),
   listTemplates: () => api.get('/api/containers/templates'),
-  createTemplate: (data: any) => api.post('/api/containers/templates', data),
+  createTemplate: (data: JsonPayload) => api.post('/api/containers/templates', data),
   deleteTemplate: (id: string) => api.delete(`/api/containers/templates/${id}`),
 };
 
 export const automationBaseApi = {
   getForExecution: (execId: string) => api.get(`/api/executions/${execId}/automation-base`),
-  rerun: (execId: string, data?: any) => api.post(`/api/executions/${execId}/rerun`, data || {}),
+  rerun: (execId: string, data?: JsonPayload) => api.post(`/api/executions/${execId}/rerun`, data || {}),
   getForTestCase: (tcId: string) => api.get(`/api/testcases/${tcId}/automation-base`),
-  updateForTestCase: (tcId: string, data: any) =>
+  updateForTestCase: (tcId: string, data: JsonPayload) =>
     api.put(`/api/testcases/${tcId}/automation-base`, data),
 };
-
-export interface ExecutionSourceMeta {
-  ephemeral_name?: string | null;
-  specKey?: string;
-  sprint?: string;
-  routineId?: string;
-  [key: string]: unknown;
-}
-
-export interface ExecutionStreamMeta {
-  isLive: boolean;
-  frameCount: number;
-  fps: number;
-  lastFrameAt?: number | null;
-  ephemeralName?: string | null;
-}
-
-export interface ExecutionApiMetric {
-  method?: string;
-  endpoint?: string;
-  url?: string;
-  status?: number;
-  durationMs?: number;
-  contractOk?: boolean;
-  notes?: string;
-}
-
-export interface Execution {
-  id: string;
-  status: string;
-  test_case_id?: string | null;
-  script_id?: string | null;
-  test_plan_id?: string | null;
-  batch_id?: string | null;
-  agent_id?: string | null;
-  trigger_source?: string;
-  execution_mode?: 'standard' | 'ephemeral' | string;
-  ephemeral_container_id?: string | null;
-  ephemeral_name?: string | null;
-  source_meta?: ExecutionSourceMeta | string | null;
-  api_metrics?: ExecutionApiMetric[] | string;
-  quality_review_status?: 'pending' | 'approved' | 'approved_with_remarks' | 'rejected' | null;
-  quality_review_note?: string | null;
-  video_enabled?: number | boolean;
-  screenshot_enabled?: number | boolean;
-  browsers?: string | string[];
-  duration_ms?: number | null;
-  started_at?: string | null;
-  finished_at?: string | null;
-  created_at?: string;
-  [key: string]: unknown;
-}
 
 export type SelectorStrategy =
   | 'data-testid'
@@ -462,7 +536,7 @@ export interface ValidateCaseRequest {
   title?: string;
   url?: string;
   browser?: string;
-  steps?: any[];
+  steps?: TestCaseStepDto[];
   gherkin?: string;
   script?: string;
   automationBase?: Record<string, unknown>;
@@ -531,7 +605,7 @@ export interface EssenceRoutine {
   sampleSpecsCount: number;
   stepsCount: number;
   checkpoints: string[];
-  defaultSteps: any[];
+  defaultSteps: TestCaseStepDto[];
   sampleSpecKeys: string[];
 }
 
@@ -550,7 +624,7 @@ export interface FromEssenceRoutineResponse {
   type: string;
   priority: string;
   tags: string[];
-  steps: any[];
+  steps: TestCaseStepDto[];
   gherkin: string;
   script: string;
   automation_base: Record<string, unknown>;

@@ -12,7 +12,11 @@
     "dev:frontend": "npm run dev --prefix frontend",
     "dev:admin": "npm run dev --prefix admin",
     "install:all": "npm install && npm install --prefix backend && npm install --prefix frontend && npm install --prefix agent && npm install --prefix admin",
-    "agent": "npm run dev --prefix agent"
+    "agent": "npm run dev --prefix agent",
+    "build:all": "npm run build --prefix backend && npm run build --prefix agent && npm run build --prefix frontend && npm run build --prefix admin",
+    "typecheck": "node ./backend/node_modules/typescript/bin/tsc -p backend/tsconfig.json --noEmit && node ./agent/node_modules/typescript/bin/tsc -p agent/tsconfig.json --noEmit && node ./frontend/node_modules/typescript/bin/tsc -p frontend/tsconfig.json --noEmit && node ./admin/node_modules/typescript/bin/tsc -p admin/tsconfig.json --noEmit",
+    "test:backend": "node --test backend/tests/*.test.cjs",
+    "test:agent": "node --test agent/tests/*.test.cjs"
   },
   "devDependencies": {
     "concurrently": "^8.2.2",

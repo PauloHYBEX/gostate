@@ -11,6 +11,8 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useToast } from '../../components/Toast';
+import { extractApiError } from '@shared/formatters';
+import type { JsonPayload, TestCaseStepDto } from '../../lib/api';
 import {
   qaAuthoringApi,
   type AiValidateResponse,
@@ -22,19 +24,19 @@ export interface CaseValidationPanelProps {
   title?: string;
   url?: string;
   browser?: string;
-  steps?: any[];
+  steps?: TestCaseStepDto[];
   gherkin?: string;
   script?: string;
-  automationBase?: Record<string, any>;
+  automationBase?: JsonPayload;
   onApplyAutoFix?: (fix: ValidationAutoFix) => void;
 }
 
 const GRADE_STYLE: Record<string, string> = {
-  A: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-600 dark:text-emerald-300',
-  B: 'border-sky-500/40 bg-sky-500/15 text-sky-600 dark:text-sky-300',
-  C: 'border-amber-500/40 bg-amber-500/15 text-amber-600 dark:text-amber-300',
-  D: 'border-orange-500/40 bg-orange-500/15 text-orange-600 dark:text-orange-300',
-  F: 'border-rose-500/40 bg-rose-500/15 text-rose-600 dark:text-rose-300',
+  A: 'border-emerald-500/40 bg-emerald-500/15 text-[var(--emerald)]',
+  B: 'border-cyan-500/40 bg-cyan-500/15 text-[var(--cyan)]',
+  C: 'border-amber-500/40 bg-amber-500/15 text-[var(--amber)]',
+  D: 'border-rose-500/40 bg-rose-500/15 text-[var(--rose)]',
+  F: 'border-red-500/40 bg-red-500/15 text-[var(--brand)]',
 };
 
 export default function CaseValidationPanel({
@@ -64,7 +66,7 @@ export default function CaseValidationPanel({
       setReport(res.data);
       toast.success(`Validação concluída: Nota ${res.data.grade} (${res.data.score}/100).`);
     },
-    onError: (err: any) => toast.error(err?.response?.data?.error || 'Erro ao validar caso de teste.'),
+    onError: (err: unknown) => toast.error(extractApiError(err, 'Erro ao validar caso de teste.')),
   });
 
   const aiValidateMutation = useMutation({
@@ -73,7 +75,7 @@ export default function CaseValidationPanel({
       setReport(res.data);
       toast.success(`Análise IA (${res.data.providerUsed}) concluída: Nota ${res.data.grade}.`);
     },
-    onError: (err: any) => toast.error(err?.response?.data?.error || 'Erro na validação com IA.'),
+    onError: (err: unknown) => toast.error(extractApiError(err, 'Erro na validação com IA.')),
   });
 
   const aiConfig = aiConfigQuery.data;

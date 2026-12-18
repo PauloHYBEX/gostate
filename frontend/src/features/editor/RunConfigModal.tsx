@@ -1,5 +1,5 @@
 import { Loader2, Play } from 'lucide-react';
-import TechnicalDialog from '../../components/TechnicalDialog';
+import TechnicalDialog from '@shared/components/TechnicalDialog';
 
 const BROWSER_OPTIONS = [
   { id: 'chromium', label: 'Chromium' },

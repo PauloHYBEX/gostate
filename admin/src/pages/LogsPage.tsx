@@ -1,72 +1,21 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
-  ScrollText,
-  Loader2,
-  X,
-  Filter,
-  ChevronLeft,
-  ChevronRight,
+  AlertTriangle,
   Download,
   Eye,
-  AlertTriangle,
+  Filter,
+  Loader2,
   RefreshCw,
+  ScrollText,
+  X,
 } from 'lucide-react';
-import { auditApi, usersApi, AuditLogEntry, AdminUser } from '../api';
-import TechnicalDialog from '../components/TechnicalDialog';
-import { ToastBanner, ToastState } from '../components/Toast';
-
-function formatDate(d: string | null | undefined) {
-  if (!d) return '—';
-  const normalized = d.includes('T') ? d : d.replace(' ', 'T') + 'Z';
-  try {
-    return new Intl.DateTimeFormat('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    }).format(new Date(normalized));
-  } catch {
-    return d;
-  }
-}
-
-function normalizeIp(raw: string | null | undefined): string {
-  if (!raw) return '—';
-  if (raw === '::1' || raw === '::ffff:127.0.0.1') return '127.0.0.1';
-  if (raw.startsWith('::ffff:')) return raw.slice(7);
-  return raw;
-}
-
-const ACTION_TONE: Record<string, 'success' | 'primary' | 'error' | 'warning' | 'neutral'> = {
-  create: 'success',
-  provision: 'success',
-  update: 'primary',
-  settings: 'primary',
-  sync: 'primary',
-  login: 'primary',
-  delete: 'error',
-  revoke: 'error',
-  cancel: 'warning',
-};
-
-const ENTITY_LABELS: Record<string, string> = {
-  execution: 'Execução',
-  execution_batch: 'Lote de Execução',
-  project: 'Projeto',
-  testcase: 'Caso de Teste',
-  suite: 'Suíte',
-  user: 'Usuário',
-  schedule: 'Agendamento',
-  agent: 'Agente',
-  integration: 'Integração',
-  settings: 'Configurações',
-  qa_hub: 'QA Hub',
-  api_token: 'API Token',
-};
+import { formatDateTime, normalizeIp, extractApiError } from '@shared';
+import { AdminUser, auditApi, AuditLogEntry, usersApi } from '../api';
+import { useToast } from '../components/Toast';
+import { ACTION_TONE, ENTITY_LABELS, LogDetailDialog } from '../features/logs/LogDetailDialog';
+import { LogsPagination } from '../features/logs/LogsPagination';
 
 const PAGE_SIZE = 15;
 
@@ -75,103 +24,11 @@ function escapeCsv(value: unknown): string {
   return `"${s.replace(/"/g, '""')}"`;
 }
 
-function LogDetailDialog({
-  log,
-  onClose,
-}: {
-  log: AuditLogEntry | null;
-  onClose: () => void;
-}) {
-  const formattedDetail = useMemo(() => {
-    if (!log?.detail) return null;
-    try {
-      const parsed = JSON.parse(log.detail);
-      return JSON.stringify(parsed, null, 2);
-    } catch {
-      return log.detail;
-    }
-  }, [log?.detail]);
-
-  return (
-    <TechnicalDialog
-      open={Boolean(log)}
-      onClose={onClose}
-      eyebrow="Inspeção de Auditoria"
-      title={
-        log ? `${ENTITY_LABELS[log.entity] || log.entity} · ${log.action}` : 'Inspeção de Auditoria'
-      }
-      size="lg"
-      footer={
-        <div className="flex w-full items-center justify-between gap-2">
-          <span className="font-mono text-[11px]" style={{ color: 'var(--muted)' }}>
-            ID: {log?.id || '—'}
-          </span>
-          <button type="button" className="btn-secondary !min-h-8 text-xs" onClick={onClose}>
-            Fechar
-          </button>
-        </div>
-      }
-    >
-      {log && (
-        <div className="space-y-4 p-5 text-sm">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="card-muted p-3">
-              <p className="eyebrow">Data / Hora</p>
-              <p className="mt-1 font-mono text-xs tabular-nums" style={{ color: 'var(--ink)' }}>
-                {formatDate(log.created_at)}
-              </p>
-            </div>
-            <div className="card-muted p-3">
-              <p className="eyebrow">Origem (IP)</p>
-              <p className="mt-1 font-mono text-xs tabular-nums" style={{ color: 'var(--ink)' }}>
-                {normalizeIp(log.ip)}
-              </p>
-            </div>
-            <div className="card-muted p-3">
-              <p className="eyebrow">Usuário</p>
-              <p className="mt-1 font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
-                {log.user_name || 'Sistema'}
-              </p>
-              {log.user_email && (
-                <p className="mt-0.5 font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
-                  {log.user_email}
-                </p>
-              )}
-            </div>
-            <div className="card-muted p-3">
-              <p className="eyebrow">Entidade / ID</p>
-              <p className="mt-1 font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
-                {ENTITY_LABELS[log.entity] || log.entity}
-              </p>
-              <p className="mt-0.5 break-all font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
-                {log.entity_id || '—'}
-              </p>
-            </div>
-          </div>
-
-          <div>
-            <p className="eyebrow mb-1.5">Payload / Detalhes</p>
-            {formattedDetail ? (
-              <pre className="code-block max-h-64 overflow-auto whitespace-pre-wrap break-words p-3.5 text-xs leading-relaxed">
-                {formattedDetail}
-              </pre>
-            ) : (
-              <div className="card-muted p-3 font-mono text-xs" style={{ color: 'var(--muted)' }}>
-                Sem detalhes adicionais registrados para este evento.
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-    </TechnicalDialog>
-  );
-}
-
 export default function LogsPage() {
+  const { notify } = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedLog, setSelectedLog] = useState<AuditLogEntry | null>(null);
   const [exporting, setExporting] = useState(false);
-  const [toast, setToast] = useState<ToastState | null>(null);
 
   const entityFilter = searchParams.get('entity') || '';
   const actionFilter = searchParams.get('action') || '';
@@ -254,11 +111,9 @@ export default function LogsPage() {
       a.download = `gostate-audit-${new Date().toISOString().slice(0, 10)}.csv`;
       a.click();
       URL.revokeObjectURL(url);
-      setToast({ message: `${rows.length} registro(s) exportado(s) em CSV.`, tone: 'success' });
-      setTimeout(() => setToast(null), 3000);
-    } catch {
-      setToast({ message: 'Erro ao exportar CSV de auditoria.', tone: 'error' });
-      setTimeout(() => setToast(null), 3500);
+      notify(`${rows.length} registro(s) exportado(s) em CSV.`, 'success');
+    } catch (err: unknown) {
+      notify(extractApiError(err, 'Erro ao exportar CSV de auditoria.'), 'error');
     } finally {
       setExporting(false);
     }
@@ -266,10 +121,8 @@ export default function LogsPage() {
 
   return (
     <div className="admin-page">
-      <ToastBanner toast={toast} onClose={() => setToast(null)} />
       <LogDetailDialog log={selectedLog} onClose={() => setSelectedLog(null)} />
 
-      {/* Header */}
       <header className="page-header">
         <div>
           <span className="eyebrow">Segurança & Rastreabilidade · T5</span>
@@ -303,7 +156,6 @@ export default function LogsPage() {
         </div>
       </header>
 
-      {/* Filters */}
       <div className="surface-bar grid grid-cols-1 gap-3 sm:grid-cols-4">
         <div>
           <label htmlFor="audit-entity" className="field-label mb-1 flex items-center gap-1.5">
@@ -377,7 +229,6 @@ export default function LogsPage() {
         </div>
       </div>
 
-      {/* Swiss Ledger Table */}
       {isLoading ? (
         <div className="oc-pane flex items-center justify-center gap-2 py-16 font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -394,14 +245,21 @@ export default function LogsPage() {
           </button>
         </div>
       ) : logs.length === 0 ? (
-        <div className="oc-pane p-12 text-center space-y-2">
+        <div className="oc-pane space-y-3 p-12 text-center">
           <ScrollText className="mx-auto h-9 w-9" style={{ color: 'var(--muted)' }} aria-hidden="true" />
           <p className="font-mono text-sm font-semibold" style={{ color: 'var(--ink)' }}>
             Nenhum registro encontrado
           </p>
           <p className="text-xs" style={{ color: 'var(--muted-2)' }}>
-            Eventos administrativos e de execução aparecerão aqui conforme ocorrerem.
+            {hasFilters
+              ? 'Nenhum evento corresponde aos filtros selecionados.'
+              : 'Eventos administrativos e de execução aparecerão aqui conforme ocorrerem.'}
           </p>
+          {hasFilters && (
+            <button type="button" className="btn-secondary !min-h-8 text-xs" onClick={clearFilters}>
+              Limpar filtros
+            </button>
+          )}
         </div>
       ) : (
         <div className="table-shell">
@@ -421,8 +279,8 @@ export default function LogsPage() {
               <tbody>
                 {logs.map((log) => (
                   <tr key={log.id} className="table-row">
-                    <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap tabular-nums" style={{ color: 'var(--muted-2)' }}>
-                      {formatDate(log.created_at)}
+                    <td className="whitespace-nowrap px-4 py-2.5 font-mono text-xs tabular-nums" style={{ color: 'var(--muted-2)' }}>
+                      {formatDateTime(log.created_at)}
                     </td>
                     <td className="px-4 py-2.5">
                       <p className="font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
@@ -477,70 +335,12 @@ export default function LogsPage() {
             </table>
           </div>
 
-          <div
-            className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-3"
-            style={{ borderColor: 'var(--hair)' }}
-          >
-            <span className="font-mono text-xs tabular-nums" style={{ color: 'var(--muted-2)' }}>
-              Página {page + 1} de {totalPages} · {total.toLocaleString('pt-BR')} registros
-            </span>
-
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                className="btn-secondary !min-h-8 !px-2.5 text-xs"
-                disabled={page === 0}
-                onClick={() => updateFilter('page', String(page))}
-              >
-                <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Anterior</span>
-              </button>
-
-              {Array.from({ length: Math.min(totalPages, 7) }, (_, i) => {
-                let p: number;
-                if (totalPages <= 7) p = i;
-                else if (page < 4) p = i < 5 ? i : i === 5 ? -1 : totalPages - 1;
-                else if (page > totalPages - 5) p = i === 0 ? 0 : i === 1 ? -1 : totalPages - 7 + i;
-                else p = i === 0 ? 0 : i === 1 ? -1 : i === 2 ? page - 1 : i === 3 ? page : i === 4 ? page + 1 : i === 5 ? -1 : totalPages - 1;
-
-                if (p === -1) {
-                  return (
-                    <span key={`ellipsis-${i}`} className="px-1.5 font-mono text-xs" style={{ color: 'var(--muted)' }}>
-                      …
-                    </span>
-                  );
-                }
-
-                const active = p === page;
-                return (
-                  <button
-                    key={p}
-                    type="button"
-                    aria-current={active ? 'page' : undefined}
-                    onClick={() => updateFilter('page', String(p + 1))}
-                    className="h-8 min-w-[2rem] rounded-[4px] border px-2 font-mono text-xs font-semibold tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
-                    style={
-                      active
-                        ? { background: 'var(--brand-2)', borderColor: 'var(--brand-2)', color: '#ffffff' }
-                        : { borderColor: 'transparent', color: 'var(--muted-2)' }
-                    }
-                  >
-                    {p + 1}
-                  </button>
-                );
-              })}
-
-              <button
-                type="button"
-                className="btn-secondary !min-h-8 !px-2.5 text-xs"
-                disabled={page >= totalPages - 1}
-                onClick={() => updateFilter('page', String(page + 2))}
-              >
-                <span>Próxima</span>
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            </div>
-          </div>
+          <LogsPagination
+            page={page}
+            totalPages={totalPages}
+            total={total}
+            onPageChange={(nextPage) => updateFilter('page', nextPage)}
+          />
         </div>
       )}
     </div>

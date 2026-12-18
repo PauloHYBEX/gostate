@@ -4,7 +4,7 @@ export interface ExecConfig {
   script_id?: string;
   scriptContent?: string;
   scriptFilename?: string;
-  steps?: any[];
+  steps?: unknown[];
   framework: string;
   language: string;
   browsers: string[];
@@ -13,8 +13,8 @@ export interface ExecConfig {
   timeout: number;
   backendUrl: string;
   env?: Record<string, string>;
-  automationBase?: Record<string, any> | string;
-  automation_base?: Record<string, any> | string;
+  automationBase?: Record<string, unknown> | string;
+  automation_base?: Record<string, unknown> | string;
 }
 
 export interface SemaphoreStats {
@@ -23,7 +23,7 @@ export interface SemaphoreStats {
   queuedCount: number;
 }
 
-export type ExecutionTask = (config: ExecConfig) => Promise<any>;
+export type ExecutionTask = (config: ExecConfig) => Promise<unknown>;
 
 /**
  * Dynamic concurrency semaphore for Playwright test executions.

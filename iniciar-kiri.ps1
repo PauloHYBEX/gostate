@@ -29,7 +29,8 @@ if (-not (Test-Path -LiteralPath $envFile)) {
     'INTERNAL_BACKEND_URL=http://backend:4000',
     'QA_WORKSPACE_PATH=/qa-source',
     'AUTO_SYNC_QA=true',
-    'AGENT_MAX_CONCURRENT=3',
+    'MAX_GLOBAL_PARALLEL=6',
+    'AGENT_MAX_CONCURRENT=2',
     'TZ=America/Sao_Paulo'
   )
   [System.IO.File]::WriteAllLines($envFile, $lines, [System.Text.UTF8Encoding]::new($false))

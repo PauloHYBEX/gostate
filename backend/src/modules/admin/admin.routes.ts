@@ -9,13 +9,75 @@ import { parsePagination } from '../../platform/pagination';
 import { queryCache } from '../../platform/query-cache';
 import { getRateLimitTelemetry } from '../../platform/rate-limits';
 import { dockerClient } from '../container-runtime/docker-engine.client';
-import { isManagedDockerContainer } from '../container-runtime/containers.routes';
+import { isManagedDockerContainer } from '../container-runtime/container-security';
 import { getMaskedAiConfig } from '../qa-authoring/application/ai-validator.service';
 import { resolveQaWorkspacePath } from '../qa-hub/qa-sync.service';
 import { drainExecutionQueue } from '../execution-engine/queue-dispatcher';
-import { emitPulseUpdate } from '../stats/pulse.routes';
+import { emitPulseUpdate } from '../stats/pulse.service';
 import { getIo } from '../../realtime/gateway';
 import { logAudit } from '../../shared/audit';
+import { redactSecrets } from '../../shared/utils';
+
+interface UserOverviewRow {
+  total: number;
+  active: number;
+  admins: number;
+}
+
+interface AgentOverviewRow {
+  total: number;
+  online: number;
+  busy: number;
+  offline: number;
+  draining: number;
+  active_slots: number;
+  max_concurrent: number;
+}
+
+interface ExecOverviewRow {
+  total: number;
+  queued: number;
+  running: number;
+  passed: number;
+  failed: number;
+  error: number;
+  cancelled: number;
+}
+
+interface BatchOverviewRow {
+  total: number;
+  queued: number;
+  running: number;
+  completed: number;
+}
+
+interface ArtifactAggRow {
+  count?: number;
+  total?: number;
+  total_size_bytes: number;
+}
+
+interface QaCountsRow {
+  sprints: number;
+  specs: number;
+  runs: number;
+  evidences: number;
+}
+
+interface EphemeralAggRow {
+  total_ephemeral_runs: number;
+  active_ephemeral: number;
+}
+
+function summarizeSafePath(rawPath: string | null | undefined): string | null {
+  if (!rawPath) return null;
+  if (/^[a-z]+:\/\//i.test(rawPath)) {
+    const proto = rawPath.split('://')[0].toLowerCase();
+    return `${proto}-runtime`;
+  }
+  const base = path.posix.basename(rawPath.replace(/\\/g, '/'));
+  return base || null;
+}
 
 const router = Router();
 router.use(authenticate);
@@ -34,15 +96,21 @@ router.get('/overview', async (_req: AuthRequest, res) => {
   const db = getDb();
 
   const dbAgg = queryCache.getOrSet('admin:overview', 5000, () => {
-    const users = db.prepare(`
+    const users = db
+      .prepare(
+        `
       SELECT
         COUNT(*) AS total,
         COALESCE(SUM(CASE WHEN active = 1 THEN 1 ELSE 0 END), 0) AS active,
         COALESCE(SUM(CASE WHEN role = 'admin' AND active = 1 THEN 1 ELSE 0 END), 0) AS admins
       FROM users
-    `).get() as any;
+    `,
+      )
+      .get() as UserOverviewRow;
 
-    const agents = db.prepare(`
+    const agents = db
+      .prepare(
+        `
       SELECT
         COUNT(*) AS total,
         COALESCE(SUM(CASE WHEN status = 'online' THEN 1 ELSE 0 END), 0) AS online,
@@ -53,9 +121,13 @@ router.get('/overview', async (_req: AuthRequest, res) => {
         COALESCE(SUM(CASE WHEN status IN ('online','busy') AND COALESCE(draining, 0) = 0 THEN COALESCE(max_concurrent, 3) ELSE 0 END), 0) AS max_concurrent
       FROM agents
       WHERE COALESCE(host_type, 'docker') != 'ephemeral'
-    `).get() as any;
+    `,
+      )
+      .get() as AgentOverviewRow;
 
-    const executions = db.prepare(`
+    const executions = db
+      .prepare(
+        `
       SELECT
         COUNT(*) AS total,
         COALESCE(SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END), 0) AS queued,
@@ -65,60 +137,91 @@ router.get('/overview', async (_req: AuthRequest, res) => {
         COALESCE(SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END), 0) AS error,
         COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0) AS cancelled
       FROM executions
-    `).get() as any;
+    `,
+      )
+      .get() as ExecOverviewRow;
 
-    const batches = db.prepare(`
+    const batches = db
+      .prepare(
+        `
       SELECT
         COUNT(*) AS total,
         COALESCE(SUM(CASE WHEN status = 'queued' THEN 1 ELSE 0 END), 0) AS queued,
         COALESCE(SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END), 0) AS running,
         COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0) AS completed
       FROM execution_batches
-    `).get() as any;
+    `,
+      )
+      .get() as BatchOverviewRow;
 
-    const artifactAgg = db.prepare(`
+    const artifactAgg = db
+      .prepare(
+        `
       SELECT COUNT(*) AS count, COALESCE(SUM(COALESCE(size_bytes, 0)), 0) AS total_size_bytes
       FROM exec_artifacts
-    `).get() as any;
+    `,
+      )
+      .get() as ArtifactAggRow | undefined;
 
     const dbPath = process.env.GOSTATE_DB_PATH || path.join(__dirname, '..', '..', '..', 'data', 'gostate.db');
     let dbSizeBytes = 0;
     try {
       if (fs.existsSync(dbPath)) dbSizeBytes = fs.statSync(dbPath).size;
-    } catch {}
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn('[admin] Falha ao ler tamanho do SQLite:', redactSecrets(msg));
+    }
 
     const settings = getPlatformSettings(db);
     const qaSourcePath = resolveQaWorkspacePath(db);
-    const lastSyncedAt = (db.prepare("SELECT value FROM settings WHERE key = 'qa_hub_last_synced_at'").get() as any)?.value || null;
-    const qaCounts = db.prepare(`
+    const lastSyncedAt =
+      (db.prepare("SELECT value FROM settings WHERE key = 'qa_hub_last_synced_at'").get() as { value?: string } | undefined)
+        ?.value || null;
+    const qaCounts = db
+      .prepare(
+        `
       SELECT
         (SELECT COUNT(DISTINCT sprint) FROM qa_hub_specs) AS sprints,
         (SELECT COUNT(*) FROM qa_hub_specs) AS specs,
         (SELECT COUNT(*) FROM qa_hub_runs) AS runs,
         (SELECT COUNT(*) FROM qa_hub_evidences) AS evidences
-    `).get() as any;
+    `,
+      )
+      .get() as QaCountsRow | undefined;
 
-    const recentAudit = db.prepare(`
+    const recentAudit = db
+      .prepare(
+        `
       SELECT al.*, u.name AS user_name, u.email AS user_email
       FROM audit_logs al
       LEFT JOIN users u ON u.id = al.user_id
       ORDER BY al.created_at DESC
       LIMIT 10
-    `).all();
+    `,
+      )
+      .all();
 
-    const ephAgg = db.prepare(`
+    const ephAgg = db
+      .prepare(
+        `
       SELECT
         COUNT(*) AS total_ephemeral_runs,
         COALESCE(SUM(CASE WHEN status IN ('creating', 'running') THEN 1 ELSE 0 END), 0) AS active_ephemeral
       FROM ephemeral_containers
-    `).get() as any;
+    `,
+      )
+      .get() as EphemeralAggRow | undefined;
 
-    const ephemeralRuns = db.prepare(`
+    const ephemeralRuns = db
+      .prepare(
+        `
       SELECT id, name, execution_id, image_tag, status, started_at, ttl_expires_at, destroyed_at, destroy_reason
       FROM ephemeral_containers
       ORDER BY COALESCE(started_at, destroyed_at) DESC
       LIMIT 10
-    `).all();
+    `,
+      )
+      .all();
 
     return {
       users,
@@ -134,7 +237,8 @@ router.get('/overview', async (_req: AuthRequest, res) => {
       qa_hub: {
         synced: (qaCounts?.specs ?? 0) > 0,
         source_detected: Boolean(qaSourcePath),
-        source_path: qaSourcePath,
+        source_configured: Boolean(qaSourcePath),
+        source_path: summarizeSafePath(qaSourcePath),
         sprints: qaCounts?.sprints ?? 0,
         specs: qaCounts?.specs ?? 0,
         runs: qaCounts?.runs ?? 0,
@@ -153,7 +257,10 @@ router.get('/overview', async (_req: AuthRequest, res) => {
     try {
       const list = await dockerClient.listContainers(true);
       managedContainers = list.filter(isManagedDockerContainer).length;
-    } catch {}
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn('[admin] Falha ao listar containers no overview:', redactSecrets(msg));
+    }
   }
 
   res.json({
@@ -168,7 +275,8 @@ router.get('/overview', async (_req: AuthRequest, res) => {
     ephemeral_runs: dbAgg.ephemeral_runs,
     runtime: {
       available: ping.available,
-      socket_path: ping.socketPath,
+      socket_configured: Boolean(ping.socketPath),
+      socket_path: summarizeSafePath(ping.socketPath),
       engine_version: ping.engineVersion || null,
       managed_containers: managedContainers,
       active_ephemeral: dbAgg.ephAgg?.active_ephemeral ?? 0,
@@ -221,19 +329,34 @@ router.get('/artifacts', (req: AuthRequest, res) => {
   const { limit, offset } = parsePagination(req.query as Record<string, unknown>, { limit: 50, maxLimit: 200 });
 
   const conditions: string[] = [];
-  const params: any[] = [];
-  if (type) { conditions.push('ea.type = ?'); params.push(type); }
-  if (from) { conditions.push('date(ea.created_at) >= date(?)'); params.push(from); }
-  if (to) { conditions.push('date(ea.created_at) <= date(?)'); params.push(to); }
+  const params: unknown[] = [];
+  if (type) {
+    conditions.push('ea.type = ?');
+    params.push(type);
+  }
+  if (from) {
+    conditions.push('date(ea.created_at) >= date(?)');
+    params.push(from);
+  }
+  if (to) {
+    conditions.push('date(ea.created_at) <= date(?)');
+    params.push(to);
+  }
   const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
-  const agg = db.prepare(`
+  const agg = db
+    .prepare(
+      `
     SELECT COUNT(*) AS total, COALESCE(SUM(COALESCE(ea.size_bytes, 0)), 0) AS total_size_bytes
     FROM exec_artifacts ea
     ${where}
-  `).get(...params) as any;
+  `,
+    )
+    .get(...params) as ArtifactAggRow | undefined;
 
-  const artifacts = db.prepare(`
+  const artifacts = db
+    .prepare(
+      `
     SELECT ea.*, e.status AS execution_status, tc.title AS tc_title
     FROM exec_artifacts ea
     LEFT JOIN executions e ON e.id = ea.execution_id
@@ -241,7 +364,9 @@ router.get('/artifacts', (req: AuthRequest, res) => {
     ${where}
     ORDER BY ea.created_at DESC
     LIMIT ? OFFSET ?
-  `).all(...params, limit, offset);
+  `,
+    )
+    .all(...params, limit, offset);
 
   res.json({
     artifacts,
@@ -257,27 +382,42 @@ router.delete('/artifacts', (req: AuthRequest, res) => {
   try {
     const { from, to } = req.body as { from?: string; to?: string };
 
-    let query = `SELECT id, path FROM exec_artifacts WHERE 1=1`;
-    const params: any[] = [];
-    if (from) { query += ` AND date(created_at) >= date(?)`; params.push(from); }
-    if (to)   { query += ` AND date(created_at) <= date(?)`; params.push(to); }
+    let query = 'SELECT id, path FROM exec_artifacts WHERE 1=1';
+    const params: unknown[] = [];
+    if (from) {
+      query += ' AND date(created_at) >= date(?)';
+      params.push(from);
+    }
+    if (to) {
+      query += ' AND date(created_at) <= date(?)';
+      params.push(to);
+    }
 
     const rows = db.prepare(query).all(...params) as Array<{ id: string; path: string }>;
 
     let deleted_files = 0;
     for (const row of rows) {
       if (row.path) {
-        const abs = path.isAbsolute(row.path)
-          ? row.path
-          : path.join(__dirname, '..', '..', '..', 'data', row.path);
-        try { fs.unlinkSync(abs); deleted_files++; } catch { /* file may not exist */ }
+        const abs = path.isAbsolute(row.path) ? row.path : path.join(__dirname, '..', '..', '..', 'data', row.path);
+        try {
+          fs.unlinkSync(abs);
+          deleted_files++;
+        } catch {
+          // Artifact file may already have been pruned from disk
+        }
       }
     }
 
-    let delQuery = `DELETE FROM exec_artifacts WHERE 1=1`;
-    const delParams: any[] = [];
-    if (from) { delQuery += ` AND date(created_at) >= date(?)`; delParams.push(from); }
-    if (to)   { delQuery += ` AND date(created_at) <= date(?)`; delParams.push(to); }
+    let delQuery = 'DELETE FROM exec_artifacts WHERE 1=1';
+    const delParams: unknown[] = [];
+    if (from) {
+      delQuery += ' AND date(created_at) >= date(?)';
+      delParams.push(from);
+    }
+    if (to) {
+      delQuery += ' AND date(created_at) <= date(?)';
+      delParams.push(to);
+    }
     const result = db.prepare(delQuery).run(...delParams);
 
     logAudit({
@@ -289,8 +429,10 @@ router.delete('/artifacts', (req: AuthRequest, res) => {
     });
 
     res.json({ deleted_records: result.changes, deleted_files });
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Erro interno';
+    console.error('[admin] Erro ao limpar artefatos:', redactSecrets(msg));
+    res.status(500).json({ error: 'Erro interno ao limpar artefatos' });
   }
 });
 

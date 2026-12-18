@@ -3,7 +3,7 @@ import type { Edge, Node } from 'reactflow';
 import { ChevronDown, ChevronUp, Code, Crosshair, Eye, EyeOff, Plus, Trash2 } from 'lucide-react';
 import CodeViewer from '../shared/CodeViewer';
 import SelectorInspectorPanel from '../qa-authoring/SelectorInspectorPanel';
-import { ALL_STEP_TYPES, COLOR_MAP, STEP_CATALOG, generatePlaywrightPreview, getStepMeta } from './stepCatalog';
+import { ALL_STEP_TYPES, COLOR_MAP, STEP_CATALOG, generatePlaywrightPreview, getStepMeta, type EditorStep } from './stepCatalog';
 
 export default function StepsCodePanel({
   title,
@@ -19,10 +19,11 @@ export default function StepsCodePanel({
   moveStep,
   onAdaptReference,
   onSwitchToListMode,
+  readOnly = false,
 }: {
   title: string;
   editorMode: 'canvas' | 'list';
-  steps: any[];
+  steps: EditorStep[];
   nodes: Node[];
   edges: Edge[];
   expandedIdx: number | null;
@@ -33,6 +34,7 @@ export default function StepsCodePanel({
   moveStep: (from: number, to: number) => void;
   onAdaptReference: (idx: number, nextType: string, params: Record<string, string>) => void;
   onSwitchToListMode: () => void;
+  readOnly?: boolean;
 }) {
   const [showCodePreview, setShowCodePreview] = useState(true);
   const [showInspector, setShowInspector] = useState(false);
@@ -49,17 +51,29 @@ export default function StepsCodePanel({
 
   if (editorMode === 'canvas') {
     return (
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-        <section className="card p-4 sm:p-5 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h2 className="font-semibold text-sm text-[var(--text)]">Blocos do Fluxo Visual ({nodes.length})</h2>
-              <p className="text-xs text-[var(--text-muted)]">Resumo dos nós configurados no canvas.</p>
-            </div>
-            <button type="button" className="btn-secondary text-xs" onClick={onSwitchToListMode}>
-              Converter para Lista de Passos
-            </button>
+      <div className="space-y-3">
+        {readOnly && (
+          <div
+            role="status"
+            className="rounded-lg border px-3.5 py-2 text-xs font-mono"
+            style={{ borderColor: 'var(--hair)', background: 'var(--deep)', color: 'var(--muted-2)' }}
+          >
+            Modo somente leitura (perfil visualizador) — edição, adição e conversão de passos estão desabilitadas.
           </div>
+        )}
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+          <section className="card p-4 sm:p-5 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="font-semibold text-sm text-[var(--text)]">Blocos do Fluxo Visual ({nodes.length})</h2>
+                <p className="text-xs text-[var(--text-muted)]">Resumo dos nós configurados no canvas.</p>
+              </div>
+              {!readOnly && (
+                <button type="button" className="btn-secondary text-xs" onClick={onSwitchToListMode}>
+                  Converter para Lista de Passos
+                </button>
+              )}
+            </div>
           {nodes.length === 0 ? (
             <p className="text-sm text-[var(--text-muted)] py-6 text-center">Nenhum bloco no canvas ainda.</p>
           ) : (
@@ -75,7 +89,7 @@ export default function StepsCodePanel({
                   {node.data?.url && <p className="break-all text-xs font-mono text-[var(--text-muted)]">{node.data.url}</p>}
                   {Array.isArray(node.data?.steps) && node.data.steps.length > 0 && (
                     <ul className="ml-4 list-disc space-y-0.5 text-xs text-[var(--text-muted)]">
-                      {node.data.steps.map((step: any, index: number) => (
+                      {(node.data.steps as EditorStep[]).map((step, index) => (
                         <li key={index}>{step.label || getStepMeta(step.type)?.label || step.type}</li>
                       ))}
                     </ul>
@@ -90,24 +104,38 @@ export default function StepsCodePanel({
           <CodeViewer code={playwrightCode} filename={`${slug || 'teste'}.spec.mjs`} language="playwright" maxHeight="560px" />
         </section>
       </div>
+      </div>
     );
   }
 
   return (
     <div className="space-y-4">
+      {readOnly && (
+        <div
+          role="status"
+          className="rounded-lg border px-3.5 py-2 text-xs font-mono"
+          style={{ borderColor: 'var(--hair)', background: 'var(--deep)', color: 'var(--muted-2)' }}
+        >
+          Modo somente leitura (perfil visualizador) — adição, edição e remoção de passos estão desabilitadas.
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-[var(--text-muted)]">
-          Monte os passos à esquerda e visualize o código Playwright gerado em tempo real.
+          {readOnly
+            ? 'Inspecione os passos configurados e copie o código Playwright gerado.'
+            : 'Monte os passos à esquerda e visualize o código Playwright gerado em tempo real.'}
         </p>
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="btn-secondary text-xs min-h-8 py-1"
-            onClick={() => setShowInspector((v) => !v)}
-          >
-            <Crosshair className="w-3.5 h-3.5 text-[var(--primary)]" />
-            <span>{showInspector ? 'Fechar Inspetor de Seletores' : 'Capturar Seletores Reais'}</span>
-          </button>
+          {!readOnly && (
+            <button
+              type="button"
+              className="btn-secondary text-xs min-h-8 py-1"
+              onClick={() => setShowInspector((v) => !v)}
+            >
+              <Crosshair className="w-3.5 h-3.5 text-[var(--primary)]" />
+              <span>{showInspector ? 'Fechar Inspetor de Seletores' : 'Capturar Seletores Reais'}</span>
+            </button>
+          )}
           <button
             type="button"
             className="btn-secondary text-xs min-h-8 py-1"
@@ -119,7 +147,7 @@ export default function StepsCodePanel({
         </div>
       </div>
 
-      {showInspector && (
+      {!readOnly && showInspector && (
         <SelectorInspectorPanel
           compact
           initialUrl={steps.find((s) => s.type === 'goto' && s.params?.url)?.params?.url || ''}
@@ -137,8 +165,19 @@ export default function StepsCodePanel({
         />
       )}
 
-      <div className={`grid gap-4 ${showCodePreview ? 'grid-cols-1 xl:grid-cols-[220px_minmax(0,1fr)_minmax(0,1fr)]' : 'grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)]'}`}>
+      <div
+        className={`grid gap-4 ${
+          readOnly
+            ? showCodePreview
+              ? 'grid-cols-1 xl:grid-cols-2'
+              : 'grid-cols-1'
+            : showCodePreview
+              ? 'grid-cols-1 xl:grid-cols-[220px_minmax(0,1fr)_minmax(0,1fr)]'
+              : 'grid-cols-1 md:grid-cols-[220px_minmax(0,1fr)]'
+        }`}
+      >
         {/* [01] Step Catalog */}
+        {!readOnly && (
         <div className="oc-pane flex flex-col max-h-60 md:max-h-[600px] overflow-hidden">
           <div className="oc-pane-head flex-shrink-0">
             <span>[01] PASSOS</span>
@@ -173,6 +212,7 @@ export default function StepsCodePanel({
             ))}
           </div>
         </div>
+        )}
 
         {/* [02] Step List */}
         <div className="space-y-2 min-w-0">
@@ -215,82 +255,86 @@ export default function StepsCodePanel({
                       <span className="text-sm font-medium text-[var(--text)] block truncate">{step.label || meta.label}</span>
                       <p className="text-xs truncate text-[var(--text-muted)]">{meta.summary(step.params || {})}</p>
                     </div>
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      {idx > 0 && (
+                    {!readOnly && (
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {idx > 0 && (
+                          <button
+                            type="button"
+                            className="p-1 rounded hover:bg-[var(--surface-3)] text-[var(--text-muted)]"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              moveStep(idx, idx - 1);
+                            }}
+                            title="Mover para cima"
+                          >
+                            <ChevronUp className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {idx < steps.length - 1 && (
+                          <button
+                            type="button"
+                            className="p-1 rounded hover:bg-[var(--surface-3)] text-[var(--text-muted)]"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              moveStep(idx, idx + 1);
+                            }}
+                            title="Mover para baixo"
+                          >
+                            <ChevronDown className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         <button
                           type="button"
-                          className="p-1 rounded hover:bg-[var(--surface-3)] text-[var(--text-muted)]"
+                          className="p-1 rounded hover:bg-[var(--error)]/10 text-[var(--text-muted)] hover:text-[var(--error)]"
                           onClick={(e) => {
                             e.stopPropagation();
-                            moveStep(idx, idx - 1);
+                            removeStep(idx);
                           }}
-                          title="Mover para cima"
+                          title="Remover passo"
                         >
-                          <ChevronUp className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
-                      )}
-                      {idx < steps.length - 1 && (
-                        <button
-                          type="button"
-                          className="p-1 rounded hover:bg-[var(--surface-3)] text-[var(--text-muted)]"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            moveStep(idx, idx + 1);
-                          }}
-                          title="Mover para baixo"
-                        >
-                          <ChevronDown className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="p-1 rounded hover:bg-[var(--error)]/10 text-[var(--text-muted)] hover:text-[var(--error)]"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          removeStep(idx);
-                        }}
-                        title="Remover passo"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                      </div>
+                    )}
                   </div>
 
                   {isExpanded && (
-                    <div className="px-4 pb-4 pt-3 border-t border-[var(--border)] space-y-3 bg-[var(--surface-2)]/40">
+                    <fieldset disabled={readOnly} className="px-4 pb-4 pt-3 border-t border-[var(--border)] space-y-3 bg-[var(--surface-2)]/40 min-w-0">
                       {step.type === 'reference' && (
                         <div className="space-y-2 text-xs">
                           <p className="break-words text-[var(--text-muted)]">{step.params?.source}</p>
-                          <label className="block font-medium text-[var(--text)]">
-                            Adaptar para uma ação executável
-                            <select
-                              className="input mt-1 w-full"
-                              value=""
-                              onChange={(event) => {
-                                const next = getStepMeta(event.target.value);
-                                if (!next) return;
-                                const params = Object.fromEntries(
-                                  next.fields.map((field) => [field.key, field.key === 'timeout' ? '30000' : ''])
-                                );
-                                if (next.type === 'api_call') params.method = 'GET';
-                                onAdaptReference(idx, next.type, params);
-                              }}
-                            >
-                              <option value="">Selecione uma ação</option>
-                              {ALL_STEP_TYPES.map((action) => (
-                                <option key={action.type} value={action.type}>
-                                  {action.label}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
+                          {!readOnly && (
+                            <label className="block font-medium text-[var(--text)]">
+                              Adaptar para uma ação executável
+                              <select
+                                className="input mt-1 w-full"
+                                value=""
+                                onChange={(event) => {
+                                  const next = getStepMeta(event.target.value);
+                                  if (!next) return;
+                                  const params = Object.fromEntries(
+                                    next.fields.map((field) => [field.key, field.key === 'timeout' ? '30000' : ''])
+                                  );
+                                  if (next.type === 'api_call') params.method = 'GET';
+                                  onAdaptReference(idx, next.type, params);
+                                }}
+                              >
+                                <option value="">Selecione uma ação</option>
+                                {ALL_STEP_TYPES.map((action) => (
+                                  <option key={action.type} value={action.type}>
+                                    {action.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+                          )}
                         </div>
                       )}
                       {meta.fields.map((field) => (
                         <div key={field.key}>
                           <div className="flex items-center justify-between gap-2 mb-1">
                             <label className="block text-xs font-medium text-[var(--text-muted)]">{field.label}</label>
-                            {field.key === 'selector' && (
+                            {!readOnly && field.key === 'selector' && (
                               <button
                                 type="button"
                                 onClick={() => setShowInspector(true)}
@@ -323,7 +367,7 @@ export default function StepsCodePanel({
                           )}
                         </div>
                       ))}
-                    </div>
+                    </fieldset>
                   )}
                 </div>
               );

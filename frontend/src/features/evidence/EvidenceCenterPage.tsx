@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   Box,
   Bug,
   Download,
@@ -11,10 +12,11 @@ import {
   Image as ImageIcon,
   Layers,
   Loader2,
+  RefreshCw,
   Search,
 } from 'lucide-react';
-import TechnicalDialog from '../../components/TechnicalDialog';
-import { navigateWithTransition } from '../../lib/viewTransition';
+import TechnicalDialog from '@shared/components/TechnicalDialog';
+import { navigateWithTransition } from '@shared/viewTransition';
 import { formatDate } from '../../lib/utils';
 import { AuthImage, downloadAuthMedia, resolveApiUrl } from '../shared/AuthImage';
 import Lightbox, { isBugEvidence, type LightboxItem } from '../shared/Lightbox';
@@ -73,72 +75,70 @@ export default function EvidenceCenterPage() {
   const liveEvidenceQuery = useQuery({
     queryKey: ['evidence-live-executions', projectFilter],
     queryFn: async () => {
-      const execRes = await evidenceApi.listRecentExecutions({
+      const res = await evidenceApi.listRecentArtifacts({
         project_id: projectFilter || undefined,
-        limit: 20,
+        limit: 300,
       });
-      const execs = (execRes.data.executions || []).filter((e: any) => e.status !== 'queued');
-      const details = await Promise.all(
-        execs.slice(0, 15).map((e: any) =>
-          evidenceApi.getExecutionDetail(e.id).then((r) => ({ exec: e, artifacts: r.data.artifacts || [] })).catch(() => null)
-        )
-      );
+      const artifacts = res.data.artifacts || [];
       const items: UnifiedEvidenceItem[] = [];
-      for (const d of details) {
-        if (!d) continue;
-        for (const art of d.artifacts) {
-          if (!art.url) continue;
-          const mappedType = mapArtifactType(art.type, art.filename || '');
-          const isEph = Boolean(d.exec.ephemeral_name || d.exec.execution_mode === 'ephemeral');
-          items.push({
-            id: `live-${art.id || art.filename}`,
-            source: 'live-execution',
-            type: mappedType,
-            label: d.exec.tc_title || d.exec.script_filename || art.filename,
-            fileName: art.filename,
-            url: art.url,
-            projectId: d.exec.project_id,
-            projectName: d.exec.project_name,
-            executionId: d.exec.id,
-            isBug: mappedType === 'bug' || d.exec.status === 'failed',
-            isEphemeral: isEph,
-            ephemeralName: d.exec.ephemeral_name || null,
-            createdAt: art.created_at || d.exec.created_at,
-          });
-        }
+      for (const art of artifacts) {
+        if (!art.url) continue;
+        const mappedType = mapArtifactType(art.type, art.filename || '');
+        const isEph = Boolean(art.ephemeral_name || art.execution_mode === 'ephemeral');
+        items.push({
+          id: `live-${art.id || art.filename}`,
+          source: 'live-execution',
+          type: mappedType,
+          label: art.tc_title || art.script_filename || art.filename,
+          fileName: art.filename,
+          url: art.url,
+          sprint: art.sprint || undefined,
+          projectId: art.project_id || undefined,
+          projectName: art.project_name || undefined,
+          executionId: art.execution_id,
+          isBug: mappedType === 'bug' || art.execution_status === 'failed',
+          isEphemeral: isEph,
+          ephemeralName: art.ephemeral_name || null,
+          createdAt: art.created_at || art.execution_created_at || undefined,
+        });
       }
       return items;
     },
-    enabled: !sprintFilter,
     retry: false,
   });
 
   const qaProjectId = summaryQuery.data?.projectId || null;
 
   const combinedItems = useMemo(() => {
+    const liveItems = liveEvidenceQuery.data || [];
+    const liveIds = new Set(liveItems.map((i) => i.id.replace(/^live-/, '')));
     const qaItems: UnifiedEvidenceItem[] =
       projectFilter && qaProjectId && projectFilter !== qaProjectId
         ? []
-        : (qaEvidenceQuery.data?.evidence || []).map((ev) => {
-            const bug = ev.isBug || ev.type === 'bug' || isBugEvidence({ filename: ev.fileName, label: ev.label, url: ev.mediaUrl });
-            const type: UnifiedEvidenceItem['type'] =
-              ev.type === 'video' ? 'video' : ev.type === 'report' ? 'report' : bug ? 'bug' : 'screenshot';
-            return {
-              id: `qa-${ev.id}`,
-              source: 'qa-archive',
-              type,
-              label: ev.label || ev.fileName,
-              fileName: ev.fileName,
-              url: ev.mediaUrl,
-              sprint: ev.sprint,
-              projectId: qaProjectId || undefined,
-              projectName: 'Essence QA Archive',
-              specId: ev.specId,
-              isBug: bug,
-            };
-          });
+        : (qaEvidenceQuery.data?.evidence || [])
+            .filter((ev) => !liveIds.has(ev.id))
+            .map((ev) => {
+              const bug =
+                ev.isBug ||
+                ev.type === 'bug' ||
+                isBugEvidence({ filename: ev.fileName, label: ev.label, url: ev.mediaUrl });
+              const type: UnifiedEvidenceItem['type'] =
+                ev.type === 'video' ? 'video' : ev.type === 'report' ? 'report' : bug ? 'bug' : 'screenshot';
+              return {
+                id: `qa-${ev.id}`,
+                source: 'qa-archive',
+                type,
+                label: ev.label || ev.fileName,
+                fileName: ev.fileName,
+                url: ev.mediaUrl,
+                sprint: ev.sprint,
+                projectId: qaProjectId || undefined,
+                projectName: 'Essence',
+                specId: ev.specId,
+                isBug: bug,
+              };
+            });
 
-    const liveItems = liveEvidenceQuery.data || [];
     const merged = [...liveItems, ...qaItems];
     const term = search.trim().toLowerCase();
 
@@ -203,19 +203,19 @@ export default function EvidenceCenterPage() {
       {/* Telemetry Ribbon */}
       <section aria-label="Resumo de evidências" className="oc-ribbon">
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Total Filtrado</p>
+          <p className="oc-kicker">Total Filtrado</p>
           <p className="text-2xl font-bold font-mono text-[var(--text)] mt-1 tabular-nums">{combinedItems.length}</p>
         </div>
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Screenshots</p>
+          <p className="oc-kicker">Screenshots</p>
           <p className="text-2xl font-bold font-mono text-[var(--primary)] mt-1 tabular-nums">{screenshotCount}</p>
         </div>
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Bugs Sinalizados</p>
+          <p className="oc-kicker">Bugs Sinalizados</p>
           <p className="text-2xl font-bold font-mono text-[var(--error)] mt-1 tabular-nums">{bugCount}</p>
         </div>
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Vídeos &amp; Relatórios</p>
+          <p className="oc-kicker">Vídeos &amp; Relatórios</p>
           <p className="text-2xl font-bold font-mono text-[var(--success)] mt-1 tabular-nums">{videoCount + reportCount}</p>
         </div>
       </section>
@@ -327,6 +327,29 @@ export default function EvidenceCenterPage() {
       </section>
 
       {/* Gallery */}
+      {(liveEvidenceQuery.isError || qaEvidenceQuery.isError) && (
+        <div
+          role="alert"
+          className="oc-pane oc-alert-error"
+          style={{ borderColor: 'var(--brand)', color: 'var(--brand)' }}
+        >
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            Não foi possível carregar todas as evidências.
+          </span>
+          <button
+            type="button"
+            className="btn-secondary min-h-8 py-1 px-2.5 text-xs"
+            onClick={() => {
+              void liveEvidenceQuery.refetch();
+              void qaEvidenceQuery.refetch();
+            }}
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Tentar novamente
+          </button>
+        </div>
+      )}
+
       {isLoading ? (
         <div className="card p-12 flex items-center justify-center gap-2 text-sm text-[var(--text-muted)]">
           <Loader2 className="w-5 h-5 animate-spin text-[var(--primary)]" />
@@ -363,7 +386,7 @@ export default function EvidenceCenterPage() {
                           setLightboxOpen(true);
                         }
                       }}
-                      className="relative aspect-video w-full overflow-hidden bg-slate-950 cursor-pointer group"
+                      className="relative aspect-video w-full overflow-hidden bg-[#050505] cursor-pointer group"
                     >
                       <AuthImage
                         src={item.url}
@@ -371,12 +394,26 @@ export default function EvidenceCenterPage() {
                         className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03]"
                       />
                       {item.isBug && (
-                        <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-md border border-rose-500/50 bg-rose-950/90 px-2 py-0.5 text-[11px] font-semibold text-rose-200">
+                        <span
+                          className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 font-mono text-[11px] font-semibold"
+                          style={{
+                            borderColor: 'var(--brand)',
+                            background: 'rgba(8, 8, 10, 0.9)',
+                            color: '#ef4444',
+                          }}
+                        >
                           <Bug className="w-3 h-3" /> (bug)
                         </span>
                       )}
                       {item.sprint && (
-                        <span className="absolute bottom-2 right-2 rounded bg-slate-950/85 px-1.5 py-0.5 font-mono text-[10px] text-slate-200 border border-slate-700">
+                        <span
+                          className="absolute bottom-2 right-2 rounded-[4px] border px-1.5 py-0.5 font-mono text-[10px]"
+                          style={{
+                            background: 'rgba(8, 8, 10, 0.9)',
+                            borderColor: 'var(--hair)',
+                            color: '#ffffff',
+                          }}
+                        >
                           {item.sprint}
                         </span>
                       )}
@@ -385,12 +422,19 @@ export default function EvidenceCenterPage() {
                     <button
                       type="button"
                       onClick={() => setVideoPreview(item)}
-                      className="relative flex aspect-video w-full flex-col items-center justify-center gap-2 bg-slate-950 text-slate-200 hover:bg-slate-900 cursor-pointer"
+                      className="relative flex aspect-video w-full flex-col items-center justify-center gap-2 bg-[#050505] text-white hover:bg-[#08080a] cursor-pointer"
                     >
-                      <Film className="w-8 h-8 text-sky-400" />
-                      <span className="text-xs font-medium">Reproduzir vídeo (.webm)</span>
+                      <Film className="w-8 h-8" style={{ color: 'var(--cyan)' }} />
+                      <span className="font-mono text-xs font-medium">Reproduzir vídeo (.webm)</span>
                       {item.isEphemeral && (
-                        <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-md border border-cyan-500/45 bg-cyan-950/90 px-2 py-0.5 text-[10px] font-mono font-semibold text-cyan-200">
+                        <span
+                          className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-[4px] border px-2 py-0.5 text-[10px] font-mono font-semibold"
+                          style={{
+                            borderColor: 'var(--cyan)',
+                            background: 'rgba(8, 8, 10, 0.9)',
+                            color: 'var(--cyan)',
+                          }}
+                        >
                           <Box className="w-3 h-3" /> {item.ephemeralName || 'Efêmero'}
                         </span>
                       )}

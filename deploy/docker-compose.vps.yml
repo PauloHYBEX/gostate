@@ -31,10 +31,15 @@ services:
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@gostate.dev}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}
       DEFAULT_AGENT_TOKEN: ${DEFAULT_AGENT_TOKEN:?DEFAULT_AGENT_TOKEN is required}
+      MAX_GLOBAL_PARALLEL: ${MAX_GLOBAL_PARALLEL:-6}
       ARTIFACT_RETENTION_DAYS: ${ARTIFACT_RETENTION_DAYS:-30}
       QA_WORKSPACE_PATH: ${QA_WORKSPACE_PATH:-/qa-source}
       AUTO_SYNC_QA: ${AUTO_SYNC_QA:-true}
       TZ: ${TZ:-America/Sao_Paulo}
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     volumes:
       - gostate_vps_data:/app/data
       - ${QA_HOST_PATH:-../essence-qa-automation/qa-playwright}:/qa-source:ro
@@ -53,11 +58,20 @@ services:
   frontend:
     image: gostate-frontend:${GOSTATE_TAG:-vps}
     build:
-      context: ../frontend
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: frontend/Dockerfile
       args:
         VITE_API_BASE: ${VITE_API_BASE:-}
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - CHOWN
+      - SETUID
+      - SETGID
     ports:
       - "${FRONTEND_BIND:-0.0.0.0}:${FRONTEND_PORT:-80}:80"
     depends_on:
@@ -72,11 +86,20 @@ services:
   admin:
     image: gostate-admin:${GOSTATE_TAG:-vps}
     build:
-      context: ../admin
-      dockerfile: Dockerfile
+      context: ..
+      dockerfile: admin/Dockerfile
       args:
         VITE_API_BASE: ${VITE_API_BASE:-}
     restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+      - CHOWN
+      - SETUID
+      - SETGID
     ports:
       - "${ADMIN_BIND:-127.0.0.1}:${ADMIN_PORT:-4001}:80"
     depends_on:
@@ -96,11 +119,13 @@ services:
     restart: unless-stopped
     init: true
     shm_size: '2gb'
+    security_opt:
+      - no-new-privileges:true
     environment:
       AGENT_TOKEN: ${DEFAULT_AGENT_TOKEN:?DEFAULT_AGENT_TOKEN is required}
       BACKEND_URL: ${INTERNAL_BACKEND_URL:-http://backend:4000}
       NODE_ENV: production
-      AGENT_MAX_CONCURRENT: ${AGENT_MAX_CONCURRENT:-4}
+      AGENT_MAX_CONCURRENT: ${AGENT_MAX_CONCURRENT:-2}
       AGENT_HOST_TYPE: ${AGENT_HOST_TYPE:-vps-docker}
       PLAYWRIGHT_BROWSERS_PATH: /root/.cache/ms-playwright
       TZ: ${TZ:-America/Sao_Paulo}

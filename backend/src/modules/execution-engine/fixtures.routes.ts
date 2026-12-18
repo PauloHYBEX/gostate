@@ -22,13 +22,22 @@ function escapeHtml(value: unknown): string {
 function resolveScenarioState(specKey: string, req: Request) {
   const db = getDb();
   const spec = db.prepare(`
-    SELECT sp.id, sp.spec_key, sp.sprint, sp.title, r.status AS latest_status, r.steps_json
+    SELECT sp.id, sp.spec_key, sp.sprint, sp.title, r.status AS latest_status, r.steps_json, tc.automation_base
     FROM qa_hub_specs sp
+    LEFT JOIN test_cases tc ON tc.id = sp.test_case_id
     LEFT JOIN qa_hub_runs r ON r.spec_id = sp.id
     WHERE sp.spec_key = ?
     ORDER BY COALESCE(r.finished_at, r.started_at, r.updated_at) DESC
     LIMIT 1
-  `).get(specKey) as any;
+  `).get(specKey) as {
+    id: string;
+    spec_key: string;
+    sprint: string;
+    title: string;
+    latest_status: string | null;
+    steps_json: string | null;
+    automation_base: string | null;
+  } | undefined;
 
   const q = req.query as Record<string, string | undefined>;
   const b = (req.body || {}) as Record<string, unknown>;
@@ -57,8 +66,23 @@ function resolveScenarioState(specKey: string, req: Request) {
   }
 
   const rawSteps = parseJSON<Array<{ name?: string; status?: string; details?: string }>>(spec?.steps_json, []);
-  const checkpoints = rawSteps.length > 0
-    ? rawSteps.map((s) => ({
+  const baseCheckpoints = parseJSON<{ checkpoints?: Array<{ name?: string; expectedStatus?: string; details?: string }> }>(
+    spec?.automation_base,
+    {},
+  ).checkpoints;
+  const resolvedSteps =
+    rawSteps.length > 0
+      ? rawSteps
+      : Array.isArray(baseCheckpoints) && baseCheckpoints.length > 0
+        ? baseCheckpoints.map((cp) => ({
+            name: cp.name,
+            status: cp.expectedStatus || 'OK',
+            details: cp.details || '',
+          }))
+        : [];
+
+  const checkpoints = resolvedSteps.length > 0
+    ? resolvedSteps.map((s) => ({
         name: s.name || 'CT01',
         status: simulateFix ? 'OK' : (simulateRegression ? 'FALHOU' : (s.status || 'OK')),
         details: s.details || '',

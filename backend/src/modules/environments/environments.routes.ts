@@ -2,10 +2,13 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../../db/schema';
-import { authenticate, AuthRequest } from '../../shared/middleware/auth';
+import { authenticate, requireProjectAccess, AuthRequest } from '../../shared/middleware/auth';
+import { parseJSON } from '../../shared/utils';
 
 const router = Router({ mergeParams: true });
 router.use(authenticate);
+
+const SECRET_MASK = '********';
 
 const VariableSchema = z.object({
   key: z.string().min(1).max(128),
@@ -18,8 +21,34 @@ const EnvSchema = z.object({
   variables: z.array(VariableSchema).default([]),
 });
 
+interface EnvVariable {
+  key: string;
+  value: string;
+  secret: boolean;
+  has_value?: boolean;
+}
+
+function maskEnvVariables(rawVariables: string | EnvVariable[] | null | undefined): EnvVariable[] {
+  const list = Array.isArray(rawVariables)
+    ? rawVariables
+    : parseJSON<EnvVariable[]>(rawVariables, []);
+  return list.map((v) => {
+    const isSecret = Boolean(v?.secret);
+    const hasValue = Boolean(v?.value);
+    if (!isSecret) {
+      return { key: String(v?.key || ''), value: String(v?.value || ''), secret: false };
+    }
+    return {
+      key: String(v?.key || ''),
+      value: hasValue ? SECRET_MASK : '',
+      secret: true,
+      has_value: hasValue,
+    };
+  });
+}
+
 // GET /api/projects/:projectId/environments
-router.get('/', (req: AuthRequest, res: Response) => {
+router.get('/', requireProjectAccess('viewer'), (req: AuthRequest, res: Response) => {
   const db = getDb();
   const envs = db.prepare(`
     SELECT e.*, u.name AS created_by_name
@@ -31,18 +60,16 @@ router.get('/', (req: AuthRequest, res: Response) => {
   `).all(req.params.projectId) as any[];
 
   res.json({
-    items: envs.map(e => ({
+    items: envs.map((e) => ({
       ...e,
-      variables: (() => {
-        try { return JSON.parse(e.variables || '[]'); } catch { return []; }
-      })(),
+      variables: maskEnvVariables(e.variables),
     })),
     total: envs.length,
   });
 });
 
 // GET /api/projects/:projectId/environments/:envId
-router.get('/:envId', (req: AuthRequest, res: Response) => {
+router.get('/:envId', requireProjectAccess('viewer'), (req: AuthRequest, res: Response) => {
   const db = getDb();
   const env = db.prepare(`
     SELECT e.*, u.name AS created_by_name
@@ -56,13 +83,13 @@ router.get('/:envId', (req: AuthRequest, res: Response) => {
   res.json({
     data: {
       ...env,
-      variables: (() => { try { return JSON.parse(env.variables || '[]'); } catch { return []; } })(),
+      variables: maskEnvVariables(env.variables),
     },
   });
 });
 
 // POST /api/projects/:projectId/environments
-router.post('/', (req: AuthRequest, res: Response) => {
+router.post('/', requireProjectAccess('editor'), (req: AuthRequest, res: Response) => {
   const parse = EnvSchema.safeParse(req.body);
   if (!parse.success) {
     res.status(400).json({ error: 'Dados inválidos', code: 'VALIDATION_ERROR', details: parse.error.flatten() });
@@ -84,12 +111,12 @@ router.post('/', (req: AuthRequest, res: Response) => {
 
   const created = db.prepare('SELECT * FROM environments WHERE id = ?').get(id) as any;
   res.status(201).json({
-    data: { ...created, variables },
+    data: { ...created, variables: maskEnvVariables(variables) },
   });
 });
 
 // PUT /api/projects/:projectId/environments/:envId
-router.put('/:envId', (req: AuthRequest, res: Response) => {
+router.put('/:envId', requireProjectAccess('editor'), (req: AuthRequest, res: Response) => {
   const parse = EnvSchema.safeParse(req.body);
   if (!parse.success) {
     res.status(400).json({ error: 'Dados inválidos', code: 'VALIDATION_ERROR', details: parse.error.flatten() });
@@ -97,23 +124,37 @@ router.put('/:envId', (req: AuthRequest, res: Response) => {
   }
 
   const db = getDb();
-  const env = db.prepare('SELECT id FROM environments WHERE id = ? AND project_id = ?').get(req.params.envId, req.params.projectId);
+  const env = db.prepare('SELECT id, variables FROM environments WHERE id = ? AND project_id = ?')
+    .get(req.params.envId, req.params.projectId) as { id: string; variables?: string } | undefined;
   if (!env) { res.status(404).json({ error: 'Ambiente não encontrado', code: 'NOT_FOUND' }); return; }
+
+  const existingVars = parseJSON<EnvVariable[]>(env.variables, []);
+  const existingByKey = new Map(existingVars.map((v) => [v.key, v]));
 
   const now = new Date().toISOString();
   const { name, variables } = parse.data;
 
+  const mergedVariables = variables.map((v) => {
+    if (v.secret && v.value === SECRET_MASK) {
+      const prev = existingByKey.get(v.key);
+      if (prev && prev.secret) {
+        return { ...v, value: prev.value };
+      }
+    }
+    return v;
+  });
+
   db.prepare(`
     UPDATE environments SET name = ?, variables = ?, updated_at = ? WHERE id = ?
-  `).run(name, JSON.stringify(variables), now, req.params.envId);
+  `).run(name, JSON.stringify(mergedVariables), now, req.params.envId);
 
   res.json({
-    data: { id: req.params.envId, name, variables },
+    data: { id: req.params.envId, name, variables: maskEnvVariables(mergedVariables) },
   });
 });
 
 // DELETE /api/projects/:projectId/environments/:envId
-router.delete('/:envId', (req: AuthRequest, res: Response) => {
+router.delete('/:envId', requireProjectAccess('editor'), (req: AuthRequest, res: Response) => {
   const db = getDb();
   const env = db.prepare('SELECT id FROM environments WHERE id = ? AND project_id = ?').get(req.params.envId, req.params.projectId);
   if (!env) { res.status(404).json({ error: 'Ambiente não encontrado', code: 'NOT_FOUND' }); return; }

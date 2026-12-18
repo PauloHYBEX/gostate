@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { extractApiError } from '@shared/formatters';
+import type { Execution } from '../lib/api';
 import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { testPlansApi, suitesApi, testcasesApi } from '../lib/api';
@@ -21,11 +23,43 @@ import {
   GripVertical,
   ListOrdered,
 } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/Toast';
-import TechnicalDialog from '../components/TechnicalDialog';
+import TechnicalDialog from '@shared/components/TechnicalDialog';
 import { execEngineApi } from '../features/executions/api';
 
-function PlanProgressBar({ passed, failed, error, running, total }: any) {
+interface TestPlanItem {
+  id: string;
+  name: string;
+  description?: string | null;
+  max_parallel?: number;
+  test_case_ids?: string[];
+  tc_titles?: Array<{ id: string; title: string }>;
+  last_run_at?: string | null;
+  last_run_status?: string | null;
+}
+
+interface SuiteSummary {
+  id: string;
+  name: string;
+}
+
+interface TestCaseSummary {
+  id: string;
+  title: string;
+}
+
+interface PlanProgressSummary {
+  total?: number;
+  passed?: number;
+  failed?: number;
+  error?: number;
+  running?: number;
+  progress_pct?: number;
+  executions?: Execution[];
+}
+
+function PlanProgressBar({ passed = 0, failed = 0, error = 0, running = 0, total = 0 }: PlanProgressSummary) {
   if (!total) return null;
   const pct = (n: number) => `${Math.round((n / total) * 100)}%`;
   return (
@@ -50,8 +84,11 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
+  const { user } = useAuth();
+  const canWrite = user?.role !== 'viewer';
 
   const [showForm, setShowForm] = useState(false);
+  const [confirmDeletePlan, setConfirmDeletePlan] = useState<TestPlanItem | null>(null);
   const [expandedPlan, setExpandedPlan] = useState<string | null>(null);
   const [showTcOrder, setShowTcOrder] = useState<string | null>(null);
   const [form, setForm] = useState({ name: '', description: '', max_parallel: 1 });
@@ -60,18 +97,18 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
   const [dragOverIdx, setDragOverIdx] = useState<number | null>(null);
   const [orderedTcIds, setOrderedTcIds] = useState<string[]>([]);
 
-  const { data: plansData, isLoading, isError } = useQuery({
+  const { data: plansData, isLoading, isError, refetch } = useQuery({
     queryKey: ['test-plans', projectId],
     queryFn: () => testPlansApi.list(projectId!),
   });
-  const plans: any[] = plansData?.data?.items || [];
+  const plans: TestPlanItem[] = (plansData?.data?.items as TestPlanItem[] | undefined) || [];
 
   const { data: suitesData } = useQuery({
     queryKey: ['suites', projectId],
     queryFn: () => suitesApi.list(projectId!),
     enabled: showForm,
   });
-  const suites: any[] = suitesData?.data?.suites || [];
+  const suites: SuiteSummary[] = (suitesData?.data?.suites as SuiteSummary[] | undefined) || [];
 
   const tcQueries = useQuery({
     queryKey: ['all-testcases-for-plan', projectId, suites.map((s) => s.id).join(',')],
@@ -81,7 +118,7 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
     },
     enabled: showForm && suites.length > 0,
   });
-  const suiteGroups: any[] = tcQueries.data || [];
+  const suiteGroups: Array<{ suite: SuiteSummary; testcases: TestCaseSummary[] }> = (tcQueries.data as Array<{ suite: SuiteSummary; testcases: TestCaseSummary[] }> | undefined) || [];
 
   const { data: latestRun, refetch: refetchRun } = useQuery({
     queryKey: ['plan-latest-run', expandedPlan],
@@ -121,7 +158,7 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
   });
 
   const runPlan = useMutation({
-    mutationFn: (plan: any) =>
+    mutationFn: (plan: TestPlanItem) =>
       execEngineApi
         .createBatch({
           project_id: projectId,
@@ -146,7 +183,7 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
       qc.invalidateQueries({ queryKey: ['test-plans', projectId] });
       toast.success('Re-executando casos com falha');
     },
-    onError: (e: any) => toast.error(e?.response?.data?.error || 'Nenhuma falha para re-executar'),
+    onError: (e: unknown) => toast.error(extractApiError(e, 'Nenhuma falha para re-executar')),
   });
 
   const updatePlan = useMutation({
@@ -177,7 +214,7 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
     });
   };
 
-  const openTcOrder = (plan: any) => {
+  const openTcOrder = (plan: TestPlanItem) => {
     const ids: string[] = plan.test_case_ids || [];
     setOrderedTcIds([...ids]);
     setShowTcOrder(plan.id);
@@ -200,8 +237,8 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
     setDragOverIdx(null);
   };
 
-  const toggleSuiteAll = (testcases: any[]) => {
-    const ids = testcases.map((tc: any) => tc.id);
+  const toggleSuiteAll = (testcases: TestCaseSummary[]) => {
+    const ids = testcases.map((tc) => tc.id);
     const allSelected = ids.every((id) => selectedTcIds.has(id));
     setSelectedTcIds((prev) => {
       const n = new Set(prev);
@@ -223,18 +260,20 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
             Agrupe e execute múltiplos casos de teste em lote com controle de paralelismo.
           </p>
         </div>
-        <button type="button" className="btn-primary w-full sm:w-auto shrink-0" onClick={() => setShowForm((v) => !v)}>
-          <Plus className="w-4 h-4" aria-hidden="true" /> Novo Plano
-        </button>
+        {canWrite && (
+          <button type="button" className="btn-primary w-full sm:w-auto shrink-0" onClick={() => setShowForm((v) => !v)}>
+            <Plus className="w-4 h-4" aria-hidden="true" /> Novo Plano
+          </button>
+        )}
       </header>
 
-      {showForm && (
+      {showForm && canWrite && (
         <div className="oc-pane p-5 space-y-4" style={{ borderColor: 'var(--brand)' }}>
           <h2 className="font-mono text-xs font-semibold uppercase tracking-wider">Novo Test Plan</h2>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
-              <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1">Nome *</label>
+              <label className="oc-label mb-1">Nome *</label>
               <input
                 className="input w-full"
                 placeholder="Ex: Smoke Test — Produção"
@@ -243,7 +282,7 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
               />
             </div>
             <div>
-              <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1">Paralelos simultâneos</label>
+              <label className="oc-label mb-1">Paralelos simultâneos</label>
               <select className="input w-full" value={form.max_parallel} onChange={(e) => setForm((f) => ({ ...f, max_parallel: Number(e.target.value) }))}>
                 {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
                   <option key={n} value={n}>
@@ -254,7 +293,7 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
             </div>
           </div>
           <div>
-            <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1">Descrição</label>
+            <label className="oc-label mb-1">Descrição</label>
             <input
               className="input w-full"
               placeholder="Opcional"
@@ -264,7 +303,7 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
           </div>
 
           <div>
-            <label className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-2">
+            <label className="oc-label mb-2">
               Casos de Teste *
               {selectedTcIds.size > 0 && (
                 <span className="oc-role-badge ml-2" data-tone="cyan">
@@ -289,14 +328,14 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
                         <input
                           type="checkbox"
                           className="accent-[#dc2626]"
-                          checked={testcases.every((tc: any) => selectedTcIds.has(tc.id))}
+                          checked={testcases.every((tc) => selectedTcIds.has(tc.id))}
                           onChange={() => toggleSuiteAll(testcases)}
                         />
                         <span className="font-mono text-xs font-semibold">{suite.name}</span>
                         <span className="font-mono text-xs" style={{ color: 'var(--muted)' }}>({testcases.length})</span>
                       </label>
                       <div className="space-y-1 pl-5">
-                        {testcases.map((tc: any) => (
+                        {testcases.map((tc) => (
                           <label key={tc.id} className="flex items-center gap-2 cursor-pointer">
                             <input
                               type="checkbox"
@@ -340,9 +379,12 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
       )}
 
       {isError ? (
-        <p role="alert" className="oc-pane p-4 font-mono text-xs" style={{ color: 'var(--brand)' }}>
-          Não foi possível consultar este módulo para o projeto selecionado.
-        </p>
+        <div role="alert" className="oc-pane oc-alert-error" style={{ color: 'var(--brand)' }}>
+          <span>Não foi possível consultar este módulo para o projeto selecionado.</span>
+          <button type="button" className="btn-secondary min-h-8 py-1 px-2.5 text-xs" onClick={() => void refetch()}>
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Tentar novamente
+          </button>
+        </div>
       ) : isLoading ? (
         <div className="oc-pane p-10 flex justify-center">
           <Loader2 className="w-5 h-5 animate-spin" style={{ color: 'var(--brand)' }} />
@@ -354,13 +396,15 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
           <p className="prose-copy text-xs" style={{ color: 'var(--muted-2)' }}>
             Crie um Test Plan para executar múltiplos casos de teste de uma vez.
           </p>
-          <button type="button" className="btn-primary mt-3 mx-auto" onClick={() => setShowForm(true)}>
-            <Plus className="w-4 h-4" /> Criar primeiro plano
-          </button>
+          {canWrite && (
+            <button type="button" className="btn-primary mt-3 mx-auto" onClick={() => setShowForm(true)}>
+              <Plus className="w-4 h-4" /> Criar primeiro plano
+            </button>
+          )}
         </div>
       ) : (
         <div className="oc-ledger divide-y divide-[var(--hair)] cv-auto">
-          {plans.map((plan: any) => {
+          {plans.map((plan) => {
             const isExpanded = expandedPlan === plan.id;
             const tcCount = plan.test_case_ids?.length || 0;
             const isRunning = runningPlan(plan);
@@ -375,7 +419,7 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
                         <span className="oc-role-badge tabular-nums">
                           {tcCount} caso{tcCount !== 1 ? 's' : ''}
                         </span>
-                        {plan.max_parallel > 1 && (
+                        {(plan.max_parallel ?? 1) > 1 && (
                           <span className="oc-role-badge tabular-nums" data-tone="cyan">
                             {plan.max_parallel}x paralelo
                           </span>
@@ -416,36 +460,40 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        className="btn-primary min-h-8 px-3 py-1 text-xs"
-                        disabled={runPlan.isPending}
-                        onClick={() => runPlan.mutate(plan)}
-                        title="Executar plano em paralelo"
-                      >
-                        {runPlan.isPending && (runPlan.variables as any)?.id === plan.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <Play className="w-3.5 h-3.5" />
-                        )}
-                        Executar
-                      </button>
-                      <button
-                        type="button"
-                        className="btn-ghost p-1.5 hover:text-[var(--amber)]"
-                        title="Re-executar falhos"
-                        disabled={retryPlan.isPending}
-                        onClick={() => retryPlan.mutate(plan.id)}
-                      >
-                        {retryPlan.isPending && retryPlan.variables === plan.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <RotateCcw className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                      <button type="button" className="btn-ghost p-1.5" onClick={() => openTcOrder(plan)} title="Reordenar casos de teste">
-                        <ListOrdered className="w-3.5 h-3.5" />
-                      </button>
+                      {canWrite && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn-primary min-h-8 px-3 py-1 text-xs"
+                            disabled={runPlan.isPending}
+                            onClick={() => runPlan.mutate(plan)}
+                            title="Executar plano em paralelo"
+                          >
+                            {runPlan.isPending && (runPlan.variables as TestPlanItem | undefined)?.id === plan.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Play className="w-3.5 h-3.5" />
+                            )}
+                            Executar
+                          </button>
+                          <button
+                            type="button"
+                            className="btn-ghost p-1.5 hover:text-[var(--amber)]"
+                            title="Re-executar falhos"
+                            disabled={retryPlan.isPending}
+                            onClick={() => retryPlan.mutate(plan.id)}
+                          >
+                            {retryPlan.isPending && retryPlan.variables === plan.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <RotateCcw className="w-3.5 h-3.5" />
+                            )}
+                          </button>
+                          <button type="button" className="btn-ghost p-1.5" onClick={() => openTcOrder(plan)} title="Reordenar casos de teste">
+                            <ListOrdered className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      )}
                       <button
                         type="button"
                         className="btn-ghost p-1.5"
@@ -454,16 +502,16 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
                       >
                         {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
                       </button>
-                      <button
-                        type="button"
-                        className="btn-ghost p-1.5 hover:text-[var(--brand)]"
-                        onClick={() => {
-                          if (confirm(`Remover plano "${plan.name}"?`)) deletePlan.mutate(plan.id);
-                        }}
-                        title="Remover plano"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {canWrite && (
+                        <button
+                          type="button"
+                          className="btn-ghost p-1.5 hover:text-[var(--brand)]"
+                          onClick={() => setConfirmDeletePlan(plan)}
+                          title="Remover plano"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -512,7 +560,7 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
 
                         {runData.executions?.length > 0 && (
                           <div className="divide-y divide-[var(--hair)] border border-[var(--hair)] rounded-[4px] max-h-48 overflow-y-auto bg-[var(--pane-solid)]">
-                            {runData.executions.map((exec: any) => (
+                            {(runData.executions as Execution[]).map((exec) => (
                               <div
                                 key={exec.id}
                                 className="flex items-center gap-2 py-2 px-3 cursor-pointer hover:bg-[var(--deep)] transition-colors"
@@ -541,7 +589,7 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
 
       {reorderPlan && (() => {
         const tcMeta: Record<string, string> = {};
-        (reorderPlan.tc_titles || []).forEach((t: any) => {
+        (reorderPlan.tc_titles || []).forEach((t) => {
           if (t.id) tcMeta[t.id] = t.title;
         });
         return (
@@ -598,10 +646,42 @@ export default function TestPlansPage({ projectId }: { projectId: string }) {
           </TechnicalDialog>
         );
       })()}
+      <TechnicalDialog
+        open={Boolean(confirmDeletePlan)}
+        onClose={() => setConfirmDeletePlan(null)}
+        eyebrow="Planos de Teste"
+        title="Remover plano"
+        size="sm"
+        footer={
+          <>
+            <button type="button" className="btn-secondary" onClick={() => setConfirmDeletePlan(null)}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={deletePlan.isPending}
+              onClick={() => {
+                if (!confirmDeletePlan) return;
+                deletePlan.mutate(confirmDeletePlan.id);
+                setConfirmDeletePlan(null);
+              }}
+            >
+              Confirmar Remoção
+            </button>
+          </>
+        }
+      >
+        <div className="p-5">
+          <p className="prose-copy text-sm" style={{ color: 'var(--muted-2)' }}>
+            Deseja remover o plano <strong style={{ color: 'var(--ink)' }}>{confirmDeletePlan?.name}</strong>?
+          </p>
+        </div>
+      </TechnicalDialog>
     </div>
   );
 }
 
-function runningPlan(plan: any): boolean {
+function runningPlan(plan: TestPlanItem): boolean {
   return plan.last_run_status === 'running' || plan.last_run_status === 'queued';
 }

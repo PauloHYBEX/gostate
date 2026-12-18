@@ -1,6 +1,7 @@
 import fs from 'fs';
 import http from 'http';
 import os from 'os';
+import { redactSecrets } from '../../shared/utils';
 
 export interface DockerConnectionTarget {
   socketPath?: string;
@@ -9,22 +10,34 @@ export interface DockerConnectionTarget {
   display: string;
 }
 
-export interface DockerResponse<T = any> {
+export interface DockerResponse<T = unknown> {
   statusCode: number;
   data: T;
   rawText: string;
+}
+
+interface DockerErrorBody {
+  message?: string;
+}
+
+interface DockerVersionResponse extends DockerErrorBody {
+  Version?: string;
+  ApiVersion?: string;
+}
+
+interface DockerInspectResponse extends DockerErrorBody {
+  Config?: { Labels?: Record<string, string> };
+  NetworkSettings?: { Networks?: Record<string, unknown> };
 }
 
 export function resolveDockerTarget(): DockerConnectionTarget | null {
   const envHost = (process.env.DOCKER_HOST || '').trim();
   if (envHost) {
     if (envHost.startsWith('unix://')) {
-      const p = envHost.slice('unix://'.length);
-      return { socketPath: p, display: envHost };
+      return { socketPath: envHost.slice('unix://'.length), display: envHost };
     }
     if (envHost.startsWith('npipe://')) {
-      const p = envHost.slice('npipe://'.length).replace(/\//g, '\\');
-      return { socketPath: p, display: envHost };
+      return { socketPath: envHost.slice('npipe://'.length).replace(/\//g, '\\'), display: envHost };
     }
     if (envHost.startsWith('tcp://') || envHost.startsWith('http://')) {
       try {
@@ -45,8 +58,7 @@ export function resolveDockerTarget(): DockerConnectionTarget | null {
     return { socketPath: '\\\\.\\pipe\\docker_engine', display: '\\\\.\\pipe\\docker_engine' };
   }
 
-  const sockCandidates = ['/var/run/docker.sock', '/run/kiri/docker.sock', '/run/docker.sock'];
-  for (const sock of sockCandidates) {
+  for (const sock of ['/var/run/docker.sock', '/run/kiri/docker.sock', '/run/docker.sock']) {
     if (fs.existsSync(sock)) {
       return { socketPath: sock, display: sock };
     }
@@ -65,8 +77,8 @@ export function buildTarBuffer(files: Array<{ name: string; content: string | Bu
     header.write('0000644\0', 100, 8, 'ascii');
     header.write('0000000\0', 108, 8, 'ascii');
     header.write('0000000\0', 116, 8, 'ascii');
-    header.write(data.length.toString(8).padStart(11, '0') + '\0', 124, 12, 'ascii');
-    const mtime = Math.floor(Date.now() / 1000).toString(8).padStart(11, '0') + '\0';
+    header.write(`${data.length.toString(8).padStart(11, '0')}\0`, 124, 12, 'ascii');
+    const mtime = `${Math.floor(Date.now() / 1000).toString(8).padStart(11, '0')}\0`;
     header.write(mtime, 136, 12, 'ascii');
     header.write('        ', 148, 8, 'ascii');
     header.write('0', 156, 1, 'ascii');
@@ -75,7 +87,7 @@ export function buildTarBuffer(files: Array<{ name: string; content: string | Bu
 
     let checksum = 0;
     for (let i = 0; i < 512; i++) checksum += header[i];
-    header.write(checksum.toString(8).padStart(6, '0') + '\0 ', 148, 8, 'ascii');
+    header.write(`${checksum.toString(8).padStart(6, '0')}\0 `, 148, 8, 'ascii');
 
     chunks.push(header);
     chunks.push(data);
@@ -103,7 +115,7 @@ export class DockerEngineClient {
     return this.target !== null;
   }
 
-  request<T = any>(
+  request<T = unknown>(
     method: string,
     pathWithQuery: string,
     options: { body?: unknown; rawBody?: Buffer; headers?: Record<string, string>; timeoutMs?: number } = {},
@@ -141,13 +153,13 @@ export class DockerEngineClient {
         res.on('end', () => {
           const rawText = Buffer.concat(bufs).toString('utf8');
           const statusCode = res.statusCode || 500;
-          let data: any = rawText;
+          let data: unknown = rawText;
           try {
             if (rawText.trim()) data = JSON.parse(rawText);
           } catch {
-            // non-JSON or NDJSON stream (e.g. /build)
+            // Non-JSON or NDJSON stream (e.g. /build)
           }
-          resolve({ statusCode, data, rawText });
+          resolve({ statusCode, data: data as T, rawText });
         });
       });
 
@@ -165,7 +177,7 @@ export class DockerEngineClient {
       return { available: false, socketPath: null, error: 'Socket Docker/Kiri não montado' };
     }
     try {
-      const res = await this.request<any>('GET', '/version', { timeoutMs: 3000 });
+      const res = await this.request<DockerVersionResponse>('GET', '/version', { timeoutMs: 3000 });
       if (res.statusCode >= 200 && res.statusCode < 300) {
         return {
           available: true,
@@ -174,8 +186,9 @@ export class DockerEngineClient {
         };
       }
       return { available: false, socketPath: this.target.display, error: `HTTP ${res.statusCode}` };
-    } catch (err: any) {
-      return { available: false, socketPath: this.target.display, error: err?.message || 'Socket inacessível' };
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Socket inacessível';
+      return { available: false, socketPath: this.target.display, error: msg };
     }
   }
 
@@ -183,59 +196,74 @@ export class DockerEngineClient {
     const hostname = os.hostname();
     if (!hostname) return null;
     try {
-      const res = await this.request<any>('GET', `/containers/${encodeURIComponent(hostname)}/json`, { timeoutMs: 3000 });
+      const res = await this.request<DockerInspectResponse>('GET', `/containers/${encodeURIComponent(hostname)}/json`, {
+        timeoutMs: 3000,
+      });
       if (res.statusCode === 200 && res.data?.NetworkSettings?.Networks) {
         const nets = Object.keys(res.data.NetworkSettings.Networks);
         return nets[0] || null;
       }
-    } catch {}
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn('[DockerClient] Falha ao detectar rede do container backend:', redactSecrets(msg));
+    }
     return null;
   }
 
-  async listImages() {
-    const res = await this.request<any>('GET', '/images/json');
+  async listImages(): Promise<Array<Record<string, unknown>>> {
+    const res = await this.request<Array<Record<string, unknown>> & DockerErrorBody>('GET', '/images/json');
     if (res.statusCode >= 400) throw new Error(res.data?.message || `HTTP ${res.statusCode}`);
     return Array.isArray(res.data) ? res.data : [];
   }
 
-  async listContainers(all = true) {
-    const res = await this.request<any>('GET', `/containers/json?all=${all ? '1' : '0'}`);
+  async listContainers(all = true): Promise<Array<Record<string, unknown>>> {
+    const res = await this.request<Array<Record<string, unknown>> & DockerErrorBody>(
+      'GET',
+      `/containers/json?all=${all ? '1' : '0'}`,
+    );
     if (res.statusCode >= 400) throw new Error(res.data?.message || `HTTP ${res.statusCode}`);
     return Array.isArray(res.data) ? res.data : [];
   }
 
-  async inspectContainer(id: string) {
-    const res = await this.request<any>('GET', `/containers/${encodeURIComponent(id)}/json`);
+  async inspectContainer(id: string): Promise<DockerInspectResponse | null> {
+    const res = await this.request<DockerInspectResponse>('GET', `/containers/${encodeURIComponent(id)}/json`);
     if (res.statusCode === 404) return null;
     if (res.statusCode >= 400) throw new Error(res.data?.message || `HTTP ${res.statusCode}`);
     return res.data;
   }
 
-  async createContainer(name: string, payload: Record<string, unknown>) {
-    const res = await this.request<any>('POST', `/containers/create?name=${encodeURIComponent(name)}`, { body: payload, timeoutMs: 20000 });
+  async createContainer(name: string, payload: Record<string, unknown>): Promise<{ Id: string; Warnings?: string[] }> {
+    const res = await this.request<({ Id: string; Warnings?: string[] } & DockerErrorBody)>(
+      'POST',
+      `/containers/create?name=${encodeURIComponent(name)}`,
+      { body: payload, timeoutMs: 20000 },
+    );
     if (res.statusCode >= 400) throw new Error(res.data?.message || `HTTP ${res.statusCode}`);
-    return res.data as { Id: string; Warnings?: string[] };
+    return res.data;
   }
 
-  async startContainer(id: string) {
-    const res = await this.request<any>('POST', `/containers/${encodeURIComponent(id)}/start`);
+  async startContainer(id: string): Promise<void> {
+    const res = await this.request<DockerErrorBody>('POST', `/containers/${encodeURIComponent(id)}/start`);
     if (res.statusCode >= 400 && res.statusCode !== 304) throw new Error(res.data?.message || `HTTP ${res.statusCode}`);
   }
 
-  async stopContainer(id: string, timeoutSec = 5) {
-    const res = await this.request<any>('POST', `/containers/${encodeURIComponent(id)}/stop?t=${timeoutSec}`);
+  async stopContainer(id: string, timeoutSec = 5): Promise<void> {
+    const res = await this.request<DockerErrorBody>('POST', `/containers/${encodeURIComponent(id)}/stop?t=${timeoutSec}`);
     if (res.statusCode >= 400 && res.statusCode !== 304 && res.statusCode !== 404) {
       throw new Error(res.data?.message || `HTTP ${res.statusCode}`);
     }
   }
 
-  async restartContainer(id: string, timeoutSec = 5) {
-    const res = await this.request<any>('POST', `/containers/${encodeURIComponent(id)}/restart?t=${timeoutSec}`);
+  async restartContainer(id: string, timeoutSec = 5): Promise<void> {
+    const res = await this.request<DockerErrorBody>(
+      'POST',
+      `/containers/${encodeURIComponent(id)}/restart?t=${timeoutSec}`,
+    );
     if (res.statusCode >= 400) throw new Error(res.data?.message || `HTTP ${res.statusCode}`);
   }
 
-  async removeContainer(id: string, force = true, removeVolumes = true) {
-    const res = await this.request<any>(
+  async removeContainer(id: string, force = true, removeVolumes = true): Promise<void> {
+    const res = await this.request<DockerErrorBody>(
       'DELETE',
       `/containers/${encodeURIComponent(id)}?force=${force ? '1' : '0'}&v=${removeVolumes ? '1' : '0'}`,
     );
@@ -250,7 +278,7 @@ export class DockerEngineClient {
     if (Object.keys(labels).length > 0) {
       params.set('labels', JSON.stringify(labels));
     }
-    const res = await this.request<any>('POST', `/build?${params.toString()}`, {
+    const res = await this.request<DockerErrorBody>('POST', `/build?${params.toString()}`, {
       rawBody: tar,
       headers: { 'Content-Type': 'application/x-tar' },
       timeoutMs: 120000,
@@ -264,13 +292,13 @@ export class DockerEngineClient {
       const trimmed = line.trim();
       if (!trimmed) continue;
       try {
-        const parsed = JSON.parse(trimmed);
+        const parsed = JSON.parse(trimmed) as { error?: string; stream?: string };
         if (parsed.error) throw new Error(parsed.error);
         if (typeof parsed.stream === 'string' && parsed.stream.trim()) {
           logs.push(parsed.stream.trimEnd());
         }
-      } catch (e: any) {
-        if (e?.message && !e.message.includes('JSON')) throw e;
+      } catch (e: unknown) {
+        if (e instanceof Error && !e.message.includes('JSON')) throw e;
       }
     }
     return logs;

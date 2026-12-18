@@ -12,11 +12,13 @@ services:
     restart: unless-stopped
     init: true
     shm_size: '2gb'
+    security_opt:
+      - no-new-privileges:true
     environment:
       AGENT_TOKEN: ${AGENT_TOKEN:?AGENT_TOKEN is required}
       BACKEND_URL: ${BACKEND_URL:?BACKEND_URL is required (e.g. https://gostate.suaempresa.com or http://IP:4000)}
       NODE_ENV: production
-      AGENT_MAX_CONCURRENT: ${AGENT_MAX_CONCURRENT:-3}
+      AGENT_MAX_CONCURRENT: ${AGENT_MAX_CONCURRENT:-2}
       AGENT_HOST_TYPE: ${AGENT_HOST_TYPE:-vps}
       PLAYWRIGHT_BROWSERS_PATH: /root/.cache/ms-playwright
       TZ: ${TZ:-America/Sao_Paulo}

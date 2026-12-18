@@ -61,7 +61,7 @@ RUN npm run build
 
 # Runtime environment defaults (override via docker-compose or -e flags)
 ENV NODE_ENV=production
-ENV AGENT_MAX_CONCURRENT=3
+ENV AGENT_MAX_CONCURRENT=2
 ENV AGENT_HOST_TYPE=docker
 ENV BACKEND_URL=http://host.docker.internal:4000
 

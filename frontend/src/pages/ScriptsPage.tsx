@@ -3,14 +3,24 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { scriptsApi, projectsApi, executionsApi, agentsApi } from '../lib/api';
 import { formatDate, statusBadgeClass, statusLabel } from '../lib/utils';
 import {
-  Code2, Plus, Trash2, Play, Save, Loader2, FileCode,
+  AlertTriangle, Code2, Plus, Trash2, Play, Save, Loader2, FileCode,
   ChevronDown, RefreshCw, Video, Circle
 } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../components/Toast';
-import TechnicalDialog from '../components/TechnicalDialog';
-import { navigateWithTransition } from '../lib/viewTransition';
+import TechnicalDialog from '@shared/components/TechnicalDialog';
+import { extractApiError } from '@shared/formatters';
+import { navigateWithTransition } from '@shared/viewTransition';
 import { normalizeRecordedScript } from '../lib/scriptNormalizer';
+
+type ProjectItem = Awaited<ReturnType<typeof projectsApi.list>>['data']['projects'][number];
+type ScriptItem = Awaited<ReturnType<typeof scriptsApi.list>>['data']['scripts'][number];
+interface OnlineAgent {
+  id: string;
+  name: string;
+  status?: string;
+}
 
 const DEFAULT_SCRIPT = `const { test, expect } = require('@playwright/test');
 
@@ -25,11 +35,13 @@ export default function ScriptsPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
+  const { user } = useAuth();
+  const canWrite = user?.role !== 'viewer';
 
-  const [selected, setSelected] = useState<any | null>(null);
+  const [selected, setSelected] = useState<ScriptItem | null>(null);
   const [editorContent, setEditorContent] = useState('');
   const [dirty, setDirty] = useState(false);
-  const [pendingScript, setPendingScript] = useState<any | null>(null);
+  const [pendingScript, setPendingScript] = useState<ScriptItem | null>(null);
   const [showDiscardModal, setShowDiscardModal] = useState(false);
   const [showNew, setShowNew] = useState(false);
   const [newName, setNewName] = useState('');
@@ -55,25 +67,25 @@ export default function ScriptsPage() {
     queryKey: ['projects'],
     queryFn: () => projectsApi.list(),
   });
-  const projects: any[] = projectsData?.data?.projects || [];
+  const projects: ProjectItem[] = projectsData?.data?.projects || [];
 
   const [search] = useSearchParams();
   const [filterProject, setFilterProject] = useState(() => search.get('projectId') ?? '');
 
-  const { data: scriptsData, isLoading } = useQuery({
+  const { data: scriptsData, isLoading, isError, refetch } = useQuery({
     queryKey: ['scripts', filterProject],
     queryFn: () => scriptsApi.list(filterProject || undefined),
   });
-  const scripts: any[] = scriptsData?.data?.scripts || [];
+  const scripts: ScriptItem[] = scriptsData?.data?.scripts || [];
 
   const { data: agentsData } = useQuery({
     queryKey: ['agents'],
     queryFn: () => agentsApi.list(),
   });
-  const agents: any[] = (agentsData?.data?.agents || []).filter((a: any) => a.status === 'online');
+  const agents: OnlineAgent[] = ((agentsData?.data?.agents as OnlineAgent[] | undefined) || []).filter((a) => a.status === 'online');
 
   const createScript = useMutation({
-    mutationFn: (data: any) => scriptsApi.create(data),
+    mutationFn: (data: Parameters<typeof scriptsApi.create>[0]) => scriptsApi.create(data),
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['scripts'] });
       const s = res.data.script;
@@ -86,7 +98,7 @@ export default function ScriptsPage() {
   });
 
   const updateScript = useMutation({
-    mutationFn: ({ id, data }: any) => scriptsApi.update(id, data),
+    mutationFn: ({ id, data }: { id: string; data: Parameters<typeof scriptsApi.update>[1] }) => scriptsApi.update(id, data),
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['scripts'] });
       setSelected(res.data.script);
@@ -117,11 +129,11 @@ export default function ScriptsPage() {
       setEditorContent('');
       toast.success('Script excluído');
     },
-    onError: (error: any) => toast.error(error?.response?.data?.error || 'Erro ao excluir script'),
+    onError: (error: unknown) => toast.error(extractApiError(error, 'Erro ao excluir script')),
   });
 
   const runScript = useMutation({
-    mutationFn: (data: any) => executionsApi.create(data),
+    mutationFn: (data: Parameters<typeof executionsApi.create>[0]) => executionsApi.create(data),
     onSuccess: (res) => {
       setShowRunModal(false);
       toast.success('Execução criada — redirecionando...');
@@ -130,23 +142,38 @@ export default function ScriptsPage() {
     onError: () => toast.error('Erro ao criar execução'),
   });
 
-  function selectScript(s: any) {
+  async function openSelectedScript(s: ScriptItem) {
+    if (typeof s.content === 'string' && s.content.length > 0) {
+      setSelected(s);
+      setEditorContent(s.content);
+      setDirty(false);
+      return;
+    }
+    try {
+      const res = await scriptsApi.get(s.id);
+      const full = (res.data?.script as ScriptItem | undefined) || s;
+      setSelected(full);
+      setEditorContent(full.content || '');
+      setDirty(false);
+    } catch {
+      toast.error('Erro ao carregar conteúdo do script');
+    }
+  }
+
+  function selectScript(s: ScriptItem) {
     if (dirty) {
       setPendingScript(s);
       setShowDiscardModal(true);
       return;
     }
-    setSelected(s);
-    setEditorContent(s.content);
-    setDirty(false);
+    void openSelectedScript(s);
   }
 
   function confirmDiscard() {
     if (pendingScript) {
-      setSelected(pendingScript);
-      setEditorContent(pendingScript.content);
-      setDirty(false);
+      const target = pendingScript;
       setPendingScript(null);
+      void openSelectedScript(target);
     }
     setShowDiscardModal(false);
   }
@@ -232,24 +259,26 @@ export default function ScriptsPage() {
           <span className="oc-eyebrow">T2 · ADE Scripts IDE</span>
           <h1 className="text-lg font-bold text-[var(--text)]">Editor de Scripts Playwright</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            className="btn-secondary text-xs"
-            onClick={() => setShowRecorder(true)}
-          >
-            <Circle className="w-3 h-3 text-[var(--brand)] fill-[var(--brand)]" />
-            <span>Importar Recorder</span>
-          </button>
-          <button
-            type="button"
-            className="btn-primary text-xs"
-            onClick={() => setShowNew(true)}
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Novo Script</span>
-          </button>
-        </div>
+        {canWrite && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              className="btn-secondary text-xs"
+              onClick={() => setShowRecorder(true)}
+            >
+              <Circle className="w-3 h-3 text-[var(--brand)] fill-[var(--brand)]" />
+              <span>Importar Recorder</span>
+            </button>
+            <button
+              type="button"
+              className="btn-primary text-xs"
+              onClick={() => setShowNew(true)}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>Novo Script</span>
+            </button>
+          </div>
+        )}
       </header>
 
       <div className="grid grid-cols-1 lg:grid-cols-[260px_minmax(0,1fr)] gap-3 flex-1 min-h-0">
@@ -342,14 +371,24 @@ export default function ScriptsPage() {
               <option value="">Todos os projetos</option>
               {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
-            <ChevronDown className="w-3 h-3 text-slate-500 absolute right-0 top-0.5 pointer-events-none" />
+            <ChevronDown className="w-3 h-3 text-[var(--muted)] absolute right-0 top-0.5 pointer-events-none" />
           </div>
         </div>
 
         {/* Script list */}
         <div className="flex-1 overflow-y-auto">
-          {isLoading ? (
-            <div className="flex justify-center py-8"><Loader2 className="w-4 h-4 animate-spin text-slate-500" /></div>
+          {isError ? (
+            <div role="alert" className="p-4 space-y-2 text-xs font-mono" style={{ color: 'var(--brand)' }}>
+              <p className="flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                Erro ao carregar scripts.
+              </p>
+              <button type="button" className="btn-secondary min-h-7 py-1 px-2 text-[11px]" onClick={() => void refetch()}>
+                <RefreshCw className="w-3 h-3" aria-hidden="true" /> Tentar novamente
+              </button>
+            </div>
+          ) : isLoading ? (
+            <div className="flex justify-center py-8"><Loader2 className="w-4 h-4 animate-spin text-[var(--muted)]" /></div>
           ) : scripts.length === 0 ? (
             <div className="p-6 text-center">
               <FileCode className="w-8 h-8 mx-auto mb-2" style={{ color: 'var(--text-muted)' }} />
@@ -400,40 +439,42 @@ export default function ScriptsPage() {
                   />
                 ) : (
                   <span
-                    className="text-xs font-mono truncate cursor-pointer hover:text-[var(--primary)] transition-colors"
+                    className={`text-xs font-mono truncate ${canWrite ? 'cursor-pointer hover:text-[var(--primary)]' : ''} transition-colors`}
                     style={{ color: 'var(--text)' }}
-                    title="Clique para renomear"
-                    onClick={() => { setFilenameVal(selected.filename); setEditingFilename(true); }}
+                    title={canWrite ? 'Clique para renomear' : undefined}
+                    onClick={() => { if (canWrite) { setFilenameVal(selected.filename); setEditingFilename(true); } }}
                   >{selected.filename}</span>
                 )}
                 {dirty && <span className="text-[11px] text-[var(--warning)] font-medium shrink-0">● não salvo</span>}
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  className="btn-secondary min-h-7 py-1 px-2.5 text-xs"
-                  onClick={handleSave}
-                  disabled={updateScript.isPending || !dirty}
-                >
-                  {updateScript.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
-                  Salvar
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary min-h-7 py-1 px-2.5 text-xs"
-                  onClick={() => setShowRunModal(true)}
-                >
-                  <Play className="w-3 h-3" /> Executar
-                </button>
-                <button
-                  type="button"
-                  className="btn-ghost p-1 text-[var(--error)]"
-                  onClick={() => setShowDeleteModal(true)}
-                  title="Excluir script"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
-              </div>
+              {canWrite && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    className="btn-secondary min-h-7 py-1 px-2.5 text-xs"
+                    onClick={handleSave}
+                    disabled={updateScript.isPending || !dirty}
+                  >
+                    {updateScript.isPending ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3" />}
+                    Salvar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary min-h-7 py-1 px-2.5 text-xs"
+                    onClick={() => setShowRunModal(true)}
+                  >
+                    <Play className="w-3 h-3" /> Executar
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-ghost p-1 text-[var(--error)]"
+                    onClick={() => setShowDeleteModal(true)}
+                    title="Excluir script"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
             </div>
 
             {/* Code editor */}
@@ -441,16 +482,18 @@ export default function ScriptsPage() {
               {/* Line numbers */}
               <div className="absolute left-0 top-0 bottom-0 w-10 flex flex-col pt-4 pb-4 text-right pr-2 select-none pointer-events-none bg-[#050505] border-r border-white/10">
                 {editorContent.split('\n').map((_, i) => (
-                  <span key={i} className="text-xs leading-5 text-slate-600">{i + 1}</span>
+                  <span key={i} className="text-xs leading-5 text-[#7b8494]">{i + 1}</span>
                 ))}
               </div>
               <textarea
                 className="absolute inset-0 left-10 w-[calc(100%-2.5rem)] h-full resize-none font-mono text-sm text-emerald-200 p-4 focus:outline-none bg-transparent"
                 style={{ lineHeight: '1.25rem', caretColor: '#ef4444', tabSize: 2 }}
                 value={editorContent}
+                readOnly={!canWrite}
                 onChange={handleEditorChange}
                 spellCheck={false}
                 onKeyDown={(e) => {
+                  if (!canWrite) return;
                   if (e.key === 'Tab') {
                     e.preventDefault();
                     const start = e.currentTarget.selectionStart;
@@ -472,10 +515,12 @@ export default function ScriptsPage() {
             </div>
           </>
         ) : (
-          <div className="flex-1 flex flex-col items-center justify-center text-center p-8 bg-[#050505]">
-            <Code2 className="w-12 h-12 text-slate-600 mb-4" />
-            <p className="text-slate-300 font-medium font-mono text-sm">Selecione um script para editar</p>
-            <p className="text-xs text-slate-500 mt-1">ou crie um novo clicando em <strong>Novo Script</strong></p>
+          <div className="flex-1 flex flex-col items-center justify-center text-center p-8 bg-[var(--deep)]">
+            <Code2 className="w-12 h-12 text-[var(--muted)] mb-4" />
+            <p className="text-[var(--ink)] font-medium font-mono text-sm">Selecione um script para editar</p>
+            <p className="text-xs text-[var(--muted)] mt-1">
+              {canWrite ? <>ou crie um novo clicando em <strong>Novo Script</strong></> : 'Selecione um script no explorador à esquerda'}
+            </p>
           </div>
         )}
       </div>
@@ -564,7 +609,7 @@ export default function ScriptsPage() {
                   <code>npx playwright codegen {recorderUrl !== 'https://' ? recorderUrl : 'https://sua-url.com'}</code>
                   <button
                     type="button"
-                    className="text-slate-400 hover:text-slate-200 transition-colors flex-shrink-0"
+                    className="text-[#9ca3af] hover:text-white transition-colors flex-shrink-0"
                     onClick={() => navigator.clipboard.writeText(`npx playwright codegen ${recorderUrl !== 'https://' ? recorderUrl : 'https://sua-url.com'}`)}
                     title="Copiar comando"
                   >
@@ -593,7 +638,7 @@ export default function ScriptsPage() {
                 />
               </div>
               <div>
-                <label className="text-xs text-slate-400 mb-1 block">Nome do script</label>
+                <label className="text-xs text-[var(--muted-2)] mb-1 block">Nome do script</label>
                 <input
                   className="input w-full font-mono"
                   placeholder="gravacao.spec.js"
@@ -604,7 +649,7 @@ export default function ScriptsPage() {
             </div>
 
             <div>
-              <label className="text-xs text-slate-400 mb-1 block">Projeto</label>
+              <label className="text-xs text-[var(--muted-2)] mb-1 block">Projeto</label>
               <select className="input w-full" value={recorderProject} onChange={e => setRecorderProject(e.target.value)}>
                 <option value="">Selecione um projeto...</option>
                 {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -612,10 +657,10 @@ export default function ScriptsPage() {
             </div>
 
             <div>
-              <label className="text-xs text-slate-400 mb-1 block">Cole o código gerado pelo Recorder</label>
+              <label className="text-xs text-[var(--muted-2)] mb-1 block">Cole o código gerado pelo Recorder</label>
               <textarea
                 className="w-full h-40 font-mono text-xs rounded-xl px-3 py-2.5 resize-none outline-none"
-                style={{ background: '#0a0f1a', border: '1px solid var(--border)', color: '#a3e635', lineHeight: '1.4' }}
+                style={{ background: '#050505', border: '1px solid var(--hair)', color: '#22c55e', lineHeight: '1.4' }}
                 placeholder={`const { test, expect } = require('@playwright/test');
 
 test('test', async ({ page }) => {
@@ -643,7 +688,7 @@ test('test', async ({ page }) => {
                     setRecorderChanges([]);
                   }
                 }}
-                className="w-4 h-4 rounded accent-blue-500"
+                className="w-4 h-4 rounded accent-[#dc2626]"
               />
               <span className="text-sm" style={{ color: 'var(--text)' }}>Normalizar código automaticamente ao importar</span>
             </label>
@@ -662,10 +707,10 @@ test('test', async ({ page }) => {
                 )}
                 {recorderPreview && recorderPreview !== recorderPasted && (
                   <div>
-                    <label className="text-xs text-slate-400 mb-1 block">Prévia normalizada</label>
+                    <label className="text-xs text-[var(--muted-2)] mb-1 block">Prévia normalizada</label>
                     <textarea
                       className="w-full h-36 font-mono text-xs rounded-xl px-3 py-2.5 resize-none outline-none"
-                      style={{ background: '#0a0f1a', border: '1px solid var(--border)', color: '#93c5fd', lineHeight: '1.4' }}
+                      style={{ background: '#050505', border: '1px solid var(--hair)', color: '#22d3ee', lineHeight: '1.4' }}
                       value={recorderPreview}
                       readOnly
                       spellCheck={false}

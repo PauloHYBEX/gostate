@@ -1,0 +1,52 @@
+{
+  "executedAt": "2026-12-17T02:08:35.577Z",
+  "batchId": "ea553ec2-7046-4880-978f-8ea594666d17",
+  "projectId": "bceeb440-0aae-4729-a86d-ced5cc1a7ae5",
+  "kiriFleet": [
+    {
+      "id": "13a23a15-b028-4a29-a5a6-e20c4fee1291",
+      "name": "gostate-bot-02",
+      "max_concurrent": 2,
+      "host_type": "kiri"
+    },
+    {
+      "id": "380e93b2-e7af-4375-8b4d-ea9ce14c0018",
+      "name": "gostate-bot-03",
+      "max_concurrent": 2,
+      "host_type": "kiri"
+    },
+    {
+      "id": "708223f4-5c66-40a2-a431-94b86c6ac1a1",
+      "name": "agente-local",
+      "max_concurrent": 2,
+      "host_type": "kiri"
+    }
+  ],
+  "totalSpecsSynced": 93,
+  "totalTestCasesExecuted": 93,
+  "passed": 93,
+  "failed": 0,
+  "wallClockMs": 71847,
+  "throughputTestsPerMin": 77.7,
+  "peakActiveSlotsObserved": 6,
+  "agentDistribution": {
+    "gostate-bot-03": 31,
+    "agente-local": 32,
+    "gostate-bot-02": 30
+  },
+  "qaHubSummaryCounts": {
+    "sprints": 7,
+    "specs": 93,
+    "runs": 93,
+    "evidences": 694,
+    "docs": 27,
+    "components": 27,
+    "approved": 93,
+    "approved_with_remarks": 0,
+    "rejected": 0,
+    "inconclusive": 0
+  },
+  "specsWithLiveExecution": 93,
+  "specsWithApiMetrics": 93,
+  "hostFreeRamAfterRunMb": 1991
+}

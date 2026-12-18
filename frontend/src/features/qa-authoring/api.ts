@@ -1,4 +1,4 @@
-import { api } from '../../lib/api';
+import { api, type JsonPayload, type TestCaseStepDto } from '../../lib/api';
 
 export interface SelectorCandidate {
   selector: string;
@@ -38,7 +38,7 @@ export interface ValidationIssueItem {
 export interface ValidationAutoFix {
   id: string;
   label: string;
-  patch: Record<string, any>;
+  patch: JsonPayload;
 }
 
 export interface ValidateCaseResponse {
@@ -90,8 +90,8 @@ export interface FromEssenceRoutineResponse {
   steps: { type: string; label?: string; params: Record<string, string> }[];
   gherkin: string;
   script: string;
-  automation_base: Record<string, any>;
-  test_case?: any;
+  automation_base: JsonPayload;
+  test_case?: { id: string; title?: string; [key: string]: unknown };
 }
 
 export const qaAuthoringApi = {
@@ -101,21 +101,21 @@ export const qaAuthoringApi = {
     title?: string;
     url?: string;
     browser?: string;
-    steps?: any[];
+    steps?: TestCaseStepDto[];
     gherkin?: string;
     script?: string;
-    automationBase?: Record<string, any>;
+    automationBase?: JsonPayload;
   }) => api.post<ValidateCaseResponse>('/api/qa-authoring/validate-case', payload),
   getAiConfig: () => api.get<{ config: AiConfigSummary }>('/api/qa-authoring/ai-config'),
   aiValidate: (payload: {
     title?: string;
     url?: string;
     browser?: string;
-    steps?: any[];
+    steps?: TestCaseStepDto[];
     gherkin?: string;
     script?: string;
     selector?: string;
-    automationBase?: Record<string, any>;
+    automationBase?: JsonPayload;
   }) => api.post<AiValidateResponse>('/api/qa-authoring/ai-validate', payload),
   getEssenceRoutines: () => api.get<{ routines: EssenceRoutineItem[] }>('/api/qa-authoring/essence-routines'),
   fromEssenceRoutine: (payload: {

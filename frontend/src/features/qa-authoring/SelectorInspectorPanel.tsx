@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useToast } from '../../components/Toast';
+import { extractApiError } from '@shared/formatters';
 import { qaAuthoringApi, type InspectSelectorsResponse, type SelectorCandidate } from './api';
 
 export interface SelectorInspectorPanelProps {
@@ -20,17 +21,17 @@ export interface SelectorInspectorPanelProps {
 }
 
 const STRATEGY_BADGE: Record<SelectorCandidate['strategy'], string> = {
-  'data-testid': 'border-emerald-500/40 bg-emerald-500/12 text-emerald-600 dark:text-emerald-300',
-  role: 'border-sky-500/40 bg-sky-500/12 text-sky-600 dark:text-sky-300',
-  label: 'border-cyan-500/40 bg-cyan-500/12 text-cyan-600 dark:text-cyan-300',
-  placeholder: 'border-teal-500/40 bg-teal-500/12 text-teal-600 dark:text-teal-300',
-  id: 'border-amber-500/40 bg-amber-500/12 text-amber-600 dark:text-amber-300',
+  'data-testid': 'border-emerald-500/40 bg-emerald-500/12 text-[var(--emerald)]',
+  role: 'border-cyan-500/40 bg-cyan-500/12 text-[var(--cyan)]',
+  label: 'border-cyan-500/40 bg-cyan-500/12 text-[var(--cyan)]',
+  placeholder: 'border-emerald-500/40 bg-emerald-500/12 text-[var(--emerald)]',
+  id: 'border-amber-500/40 bg-amber-500/12 text-[var(--amber)]',
   css: 'border-[var(--border)] bg-[var(--surface-2)] text-[var(--text-muted)]',
 };
 
 function scoreTone(score: number) {
   if (score >= 85) return 'text-[var(--success)] border-emerald-500/35 bg-emerald-500/10';
-  if (score >= 65) return 'text-sky-600 dark:text-sky-300 border-sky-500/35 bg-sky-500/10';
+  if (score >= 65) return 'text-[var(--cyan)] border-cyan-500/35 bg-cyan-500/10';
   if (score >= 45) return 'text-[var(--warning)] border-amber-500/35 bg-amber-500/10';
   return 'text-[var(--error)] border-rose-500/35 bg-rose-500/10';
 }
@@ -58,8 +59,8 @@ export default function SelectorInspectorPanel({
       setResult(res.data);
       toast.success(`${res.data.selectors.length} seletores capturados (${res.data.source === 'agent' ? 'Agente Playwright' : 'DOM HTTP'}).`);
     },
-    onError: (err: any) => {
-      toast.error(err?.response?.data?.error || 'Falha ao inspecionar seletores da URL.');
+    onError: (err: unknown) => {
+      toast.error(extractApiError(err, 'Falha ao inspecionar seletores da URL.'));
     },
   });
 
@@ -97,7 +98,7 @@ export default function SelectorInspectorPanel({
             <Globe className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               className="input pl-8 font-mono text-xs"
-              placeholder="http://localhost:4000/api/qa-fixtures/..."
+              placeholder={typeof window !== 'undefined' ? `${window.location.origin}/api/qa-fixtures/...` : 'https://app.exemplo.com/login'}
               value={url}
               onChange={(e) => setUrl(e.target.value)}
             />

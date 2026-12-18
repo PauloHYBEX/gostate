@@ -20,8 +20,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useToast } from '../../components/Toast';
+import TechnicalDialog from '@shared/components/TechnicalDialog';
+import { useAuth } from '../../contexts/AuthContext';
 import { useThrottledQueryInvalidation } from '../../lib/socket';
-import { formatDate } from '../../lib/utils';
+import { extractApiError, formatDate, formatBytes } from '@shared/formatters';
 import { containersFeatureApi } from './containersApi';
 
 const ALLOWLISTED_BASES = [
@@ -31,18 +33,16 @@ const ALLOWLISTED_BASES = [
   'nginx:alpine',
 ];
 
-function formatBytes(bytes?: number) {
-  if (!bytes) return '—';
-  if (bytes > 1024 * 1024 * 1024) return `${(bytes / 1024 / 1024 / 1024).toFixed(2)} GB`;
-  return `${Math.round(bytes / 1024 / 1024)} MB`;
-}
-
 export default function EphemeralContainersPage() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const toast = useToast();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
+  const canAccessContainers = user?.role === 'admin' || user?.role === 'tester';
 
   const [tab, setTab] = useState<'containers' | 'images' | 'templates' | 'history'>('containers');
+  const [confirmDestroy, setConfirmDestroy] = useState<{ id: string; name: string } | null>(null);
 
   // Image builder state
   const [buildBaseImage, setBuildBaseImage] = useState(ALLOWLISTED_BASES[0]);
@@ -66,26 +66,28 @@ export default function EphemeralContainersPage() {
   const runtimeQuery = useQuery({
     queryKey: ['containers-runtime'],
     queryFn: async () => (await containersFeatureApi.runtimeStatus()).data,
+    enabled: canAccessContainers,
     retry: false,
   });
 
   const containersQuery = useQuery({
     queryKey: ['containers-list'],
     queryFn: async () => (await containersFeatureApi.listContainers()).data,
+    enabled: canAccessContainers,
     retry: false,
   });
 
   const imagesQuery = useQuery({
     queryKey: ['containers-images'],
     queryFn: async () => (await containersFeatureApi.listImages()).data.images || [],
-    enabled: tab === 'images' || tab === 'containers',
+    enabled: canAccessContainers && (tab === 'images' || tab === 'containers'),
     retry: false,
   });
 
   const templatesQuery = useQuery({
     queryKey: ['containers-templates'],
     queryFn: async () => (await containersFeatureApi.listTemplates()).data.templates || [],
-    enabled: tab === 'templates',
+    enabled: canAccessContainers && tab === 'templates',
     retry: false,
   });
 
@@ -125,7 +127,7 @@ export default function EphemeralContainersPage() {
       toast.success(`Imagem ${res.data.imageTag} compilada com sucesso`);
       qc.invalidateQueries({ queryKey: ['containers-images'] });
     },
-    onError: (err: any) => toast.error(err?.response?.data?.error || err?.message || 'Erro ao construir imagem'),
+    onError: (err: unknown) => toast.error(extractApiError(err, 'Erro ao construir imagem')),
   });
 
   const spawnMutation = useMutation({
@@ -141,7 +143,7 @@ export default function EphemeralContainersPage() {
       setSpawnName('');
       qc.invalidateQueries({ queryKey: ['containers-list'] });
     },
-    onError: (err: any) => toast.error(err?.response?.data?.error || 'Erro ao iniciar container'),
+    onError: (err: unknown) => toast.error(extractApiError(err, 'Erro ao iniciar container')),
   });
 
   const containerActionMutation = useMutation({
@@ -154,7 +156,7 @@ export default function EphemeralContainersPage() {
       toast.success(`Ação "${vars.action}" aplicada ao container`);
       qc.invalidateQueries({ queryKey: ['containers-list'] });
     },
-    onError: (err: any) => toast.error(err?.response?.data?.error || 'Erro na operação do container'),
+    onError: (err: unknown) => toast.error(extractApiError(err, 'Erro na operação do container')),
   });
 
   const createTemplateMutation = useMutation({
@@ -172,7 +174,7 @@ export default function EphemeralContainersPage() {
       setTplDesc('');
       qc.invalidateQueries({ queryKey: ['containers-templates'] });
     },
-    onError: (err: any) => toast.error(err?.response?.data?.error || 'Erro ao criar template'),
+    onError: (err: unknown) => toast.error(extractApiError(err, 'Erro ao criar template')),
   });
 
   const deleteTemplateMutation = useMutation({
@@ -207,9 +209,25 @@ export default function EphemeralContainersPage() {
       </header>
 
       {/* Runtime Telemetry Ribbon */}
+      {(runtimeQuery.isError || containersQuery.isError) && (
+        <div
+          role="alert"
+          className="oc-pane oc-alert-error"
+          style={{ borderColor: 'var(--brand)', color: 'var(--brand)' }}
+        >
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            Não foi possível consultar o runtime de containers.
+          </span>
+          <button type="button" className="btn-secondary min-h-8 py-1 px-2.5 text-xs" onClick={refreshAll}>
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Tentar novamente
+          </button>
+        </div>
+      )}
+
       <section aria-label="Status do runtime de containers" className="oc-ribbon">
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Docker / Kiri Engine</p>
+          <p className="oc-kicker">Docker / Kiri Engine</p>
           <div className="mt-1 flex items-center gap-2">
             {runtimeQuery.isPending ? (
               <Loader2 className="w-4 h-4 animate-spin text-[var(--primary)]" />
@@ -228,19 +246,19 @@ export default function EphemeralContainersPage() {
         </div>
 
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Containers Gerenciados</p>
+          <p className="oc-kicker">Containers Gerenciados</p>
           <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--primary)]">
             {runtime?.managedCount ?? containers.length}
           </p>
         </div>
 
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Imagens Locais</p>
+          <p className="oc-kicker">Imagens Locais</p>
           <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--text)]">{images.length}</p>
         </div>
 
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">Efêmeros Ativos / Histórico</p>
+          <p className="oc-kicker">Efêmeros Ativos / Histórico</p>
           <p className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--success)]">
             {runtime?.activeEphemeralCount ?? 0} <span className="text-sm font-normal text-[var(--text-muted)]">/ {ephemeralRuns.length}</span>
           </p>
@@ -249,19 +267,19 @@ export default function EphemeralContainersPage() {
 
       {/* Tabs */}
       <div className="flex overflow-x-auto gap-1 border-b border-[var(--border)]">
-        {[
+        {([
           { id: 'containers', label: `Containers (${containers.length})`, icon: Container },
           { id: 'images', label: `Imagens & Builder (${images.length})`, icon: Hammer },
           { id: 'templates', label: `Templates Efêmeros`, icon: Layers },
           { id: 'history', label: `Ciclo Efêmero (${ephemeralRuns.length})`, icon: Activity },
-        ].map((t) => {
+        ] as const).map((t) => {
           const Icon = t.icon;
           const active = tab === t.id;
           return (
             <button
               key={t.id}
               type="button"
-              onClick={() => setTab(t.id as any)}
+              onClick={() => setTab(t.id)}
               className={`inline-flex items-center gap-1.5 px-4 py-2.5 text-xs sm:text-sm font-semibold whitespace-nowrap border-b-2 -mb-px transition-colors cursor-pointer ${
                 active
                   ? 'border-[var(--primary)] text-[var(--primary)]'
@@ -278,50 +296,58 @@ export default function EphemeralContainersPage() {
       {/* Tab 1: Active Managed Containers + Quick Spawn */}
       {tab === 'containers' && (
         <div className="space-y-4">
-          <div className="card p-4 space-y-3">
-            <h2 className="text-sm font-semibold text-[var(--text)] flex items-center gap-2">
-              <Plus className="w-4 h-4 text-[var(--primary)]" /> Subir Container Gerenciado
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
-              <label className="block text-xs text-[var(--text-muted)]">
-                Nome (opcional)
-                <input
-                  className="input mt-1 text-xs"
-                  placeholder="gostate-worker-extra"
-                  value={spawnName}
-                  onChange={(e) => setSpawnName(e.target.value)}
-                />
-              </label>
-              <label className="block text-xs text-[var(--text-muted)] lg:col-span-2">
-                Imagem Docker
-                <input
-                  className="input mt-1 font-mono text-xs"
-                  value={spawnImage}
-                  onChange={(e) => setSpawnImage(e.target.value)}
-                />
-              </label>
-              <label className="block text-xs text-[var(--text-muted)]">
-                RAM (MB)
-                <input
-                  type="number"
-                  min={256}
-                  max={8192}
-                  className="input mt-1 font-mono text-xs"
-                  value={spawnMem}
-                  onChange={(e) => setSpawnMem(Number(e.target.value) || 1024)}
-                />
-              </label>
-              <button
-                type="button"
-                disabled={!spawnImage.trim() || spawnMutation.isPending}
-                onClick={() => spawnMutation.mutate()}
-                className="btn-primary text-xs w-full"
-              >
-                {spawnMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
-                <span>Iniciar</span>
-              </button>
+          {isAdmin && (
+            <div className="card p-4 space-y-3">
+              <h2 className="text-sm font-semibold text-[var(--text)] flex items-center gap-2">
+                <Plus className="w-4 h-4 text-[var(--primary)]" /> Subir Container Gerenciado
+              </h2>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-end">
+                <label className="block text-xs text-[var(--text-muted)]">
+                  Nome (opcional)
+                  <input
+                    className="input mt-1 text-xs"
+                    placeholder="gostate-worker-extra"
+                    value={spawnName}
+                    onChange={(e) => setSpawnName(e.target.value)}
+                  />
+                </label>
+                <label className="block text-xs text-[var(--text-muted)] lg:col-span-2">
+                  Imagem Docker (Allowlist)
+                  <select
+                    className="input mt-1 font-mono text-xs"
+                    value={spawnImage}
+                    onChange={(e) => setSpawnImage(e.target.value)}
+                  >
+                    {allowlistedBases.map((b) => (
+                      <option key={b} value={b}>
+                        {b}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className="block text-xs text-[var(--text-muted)]">
+                  RAM (MB)
+                  <input
+                    type="number"
+                    min={256}
+                    max={8192}
+                    className="input mt-1 font-mono text-xs"
+                    value={spawnMem}
+                    onChange={(e) => setSpawnMem(Number(e.target.value) || 1024)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  disabled={!spawnImage.trim() || spawnMutation.isPending}
+                  onClick={() => spawnMutation.mutate()}
+                  className="btn-primary text-xs w-full"
+                >
+                  {spawnMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4" />}
+                  <span>Iniciar</span>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="card overflow-hidden">
             {containersQuery.isPending ? (
@@ -345,7 +371,7 @@ export default function EphemeralContainersPage() {
                       <th className="px-4 py-2.5 font-semibold text-[var(--text-muted)]">Imagem</th>
                       <th className="px-4 py-2.5 font-semibold text-[var(--text-muted)]">Estado</th>
                       <th className="px-4 py-2.5 font-semibold text-[var(--text-muted)]">Modo</th>
-                      <th className="px-4 py-2.5 font-semibold text-[var(--text-muted)] text-right">Ações</th>
+                      {isAdmin && <th className="px-4 py-2.5 font-semibold text-[var(--text-muted)] text-right">Ações</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border)]">
@@ -376,38 +402,36 @@ export default function EphemeralContainersPage() {
                             )}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-right">
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => containerActionMutation.mutate({ id: c.id, action: 'restart' })}
-                              className="btn-ghost p-1.5"
-                              title="Reiniciar"
-                            >
-                              <RotateCw className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => containerActionMutation.mutate({ id: c.id, action: 'stop' })}
-                              className="btn-ghost p-1.5 text-[var(--warning)]"
-                              title="Parar"
-                            >
-                              <Square className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (confirm(`Destruir container ${c.name}?`)) {
-                                  containerActionMutation.mutate({ id: c.id, action: 'destroy' });
-                                }
-                              }}
-                              className="btn-ghost p-1.5 text-[var(--error)]"
-                              title="Destruir"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
+                        {isAdmin && (
+                          <td className="px-4 py-3 text-right">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => containerActionMutation.mutate({ id: c.id, action: 'restart' })}
+                                className="btn-ghost p-1.5"
+                                title="Reiniciar"
+                              >
+                                <RotateCw className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => containerActionMutation.mutate({ id: c.id, action: 'stop' })}
+                                className="btn-ghost p-1.5 text-[var(--warning)]"
+                                title="Parar"
+                              >
+                                <Square className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDestroy({ id: c.id, name: c.name })}
+                                className="btn-ghost p-1.5 text-[var(--error)]"
+                                title="Destruir"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -420,7 +444,8 @@ export default function EphemeralContainersPage() {
 
       {/* Tab 2: Images & Custom Image Builder */}
       {tab === 'images' && (
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-5 items-start">
+        <div className={`grid grid-cols-1 ${isAdmin ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]' : ''} gap-5 items-start`}>
+          {isAdmin && (
           <section className="card p-4 sm:p-5 space-y-4">
             <div className="flex items-center gap-2">
               <Hammer className="w-4 h-4 text-[var(--primary)]" />
@@ -479,6 +504,7 @@ export default function EphemeralContainersPage() {
               <span>{buildImageMutation.isPending ? 'Construindo Imagem…' : 'Construir Imagem Docker'}</span>
             </button>
           </section>
+          )}
 
           <section className="card overflow-hidden">
             <div className="px-4 py-3 border-b border-[var(--border)]">
@@ -496,7 +522,7 @@ export default function EphemeralContainersPage() {
                       </p>
                       <p className="font-mono text-[10px] text-[var(--text-muted)]">{img.id.slice(0, 20)}</p>
                     </div>
-                    <span className="font-mono text-[var(--text-muted)] shrink-0">{formatBytes(img.sizeBytes)}</span>
+                    <span className="font-mono text-[var(--text-muted)] shrink-0">{img.sizeBytes ? formatBytes(img.sizeBytes) : '—'}</span>
                   </li>
                 ))}
               </ul>
@@ -507,7 +533,8 @@ export default function EphemeralContainersPage() {
 
       {/* Tab 3: Ephemeral Templates */}
       {tab === 'templates' && (
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] gap-5 items-start">
+        <div className={`grid grid-cols-1 ${isAdmin ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]' : ''} gap-5 items-start`}>
+          {isAdmin && (
           <section className="card p-4 sm:p-5 space-y-4">
             <h2 className="text-sm font-bold text-[var(--text)] flex items-center gap-2">
               <Cpu className="w-4 h-4 text-[var(--primary)]" /> Novo Template Efêmero
@@ -521,8 +548,14 @@ export default function EphemeralContainersPage() {
               <input className="input mt-1 text-xs" value={tplDesc} onChange={(e) => setTplDesc(e.target.value)} placeholder="Container isolado para regressão" />
             </label>
             <label className="block text-xs font-medium text-[var(--text-muted)]">
-              Imagem Base
-              <input className="input mt-1 font-mono text-xs" value={tplImage} onChange={(e) => setTplImage(e.target.value)} />
+              Imagem Base (Allowlist)
+              <select className="input mt-1 font-mono text-xs" value={tplImage} onChange={(e) => setTplImage(e.target.value)}>
+                {allowlistedBases.map((b) => (
+                  <option key={b} value={b}>
+                    {b}
+                  </option>
+                ))}
+              </select>
             </label>
             <div className="grid grid-cols-2 gap-3">
               <label className="block text-xs font-medium text-[var(--text-muted)]">
@@ -544,6 +577,7 @@ export default function EphemeralContainersPage() {
               <span>Salvar Template</span>
             </button>
           </section>
+          )}
 
           <section className="card overflow-hidden">
             <div className="px-4 py-3 border-b border-[var(--border)]">
@@ -561,14 +595,16 @@ export default function EphemeralContainersPage() {
                         {t.base_image} · {t.memory_mb} MB · TTL {t.ttl_seconds}s
                       </p>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => deleteTemplateMutation.mutate(t.id)}
-                      className="btn-ghost p-1.5 text-[var(--error)]"
-                      title="Excluir template"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => deleteTemplateMutation.mutate(t.id)}
+                        className="btn-ghost p-1.5 text-[var(--error)]"
+                        title="Excluir template"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -639,6 +675,38 @@ export default function EphemeralContainersPage() {
           </div>
         </div>
       )}
+      <TechnicalDialog
+        open={Boolean(confirmDestroy)}
+        onClose={() => setConfirmDestroy(null)}
+        eyebrow="Ação Destrutiva"
+        title="Destruir container"
+        size="sm"
+        footer={
+          <>
+            <button type="button" className="btn-secondary text-xs" onClick={() => setConfirmDestroy(null)}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn-primary text-xs"
+              disabled={containerActionMutation.isPending}
+              onClick={() => {
+                if (!confirmDestroy) return;
+                containerActionMutation.mutate({ id: confirmDestroy.id, action: 'destroy' });
+                setConfirmDestroy(null);
+              }}
+            >
+              Confirmar Destruição
+            </button>
+          </>
+        }
+      >
+        <div className="p-5">
+          <p className="prose-copy text-sm" style={{ color: 'var(--muted-2)' }}>
+            Deseja destruir o container <strong className="font-mono" style={{ color: 'var(--ink)' }}>{confirmDestroy?.name}</strong>?
+          </p>
+        </div>
+      </TechnicalDialog>
     </div>
   );
 }

@@ -1,338 +1,16 @@
 import { useMemo, useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  Users,
-  Plus,
-  Trash2,
-  Pencil,
-  Loader2,
-  Search,
-  KeyRound,
-  UserCheck,
-  UserX,
-  AlertTriangle,
-  Shield,
-  Terminal,
-  Eye,
-} from 'lucide-react';
-import { usersApi, AdminUser, UserRole } from '../api';
-import TechnicalDialog from '../components/TechnicalDialog';
-import { ToastBanner, ToastState } from '../components/Toast';
-
-const ROLES: {
-  value: UserRole;
-  label: string;
-  badgeTone: 'crimson' | 'emerald' | 'cyan';
-  hint: string;
-  icon: typeof Shield;
-}[] = [
-  {
-    value: 'admin',
-    label: 'Administrador',
-    badgeTone: 'crimson',
-    hint: 'Acesso total à Torre Admin, frota, usuários e IA',
-    icon: Shield,
-  },
-  {
-    value: 'tester',
-    label: 'Testador',
-    badgeTone: 'emerald',
-    hint: 'Cria e executa casos, planos e suítes no Portal',
-    icon: Terminal,
-  },
-  {
-    value: 'viewer',
-    label: 'Visualizador',
-    badgeTone: 'cyan',
-    hint: 'Somente leitura de relatórios, execuções e evidências',
-    icon: Eye,
-  },
-];
-
-function isUserActive(u: AdminUser): boolean {
-  return u.active !== false && u.active !== 0;
-}
-
-function RoleBadge({ role }: { role: UserRole | string }) {
-  const tone = role === 'admin' ? 'crimson' : role === 'tester' ? 'emerald' : 'cyan';
-  const label = role === 'admin' ? 'ADMIN' : role === 'tester' ? 'TESTER' : 'VIEWER';
-  return (
-    <span className="oc-role-badge" data-tone={tone}>
-      {label}
-    </span>
-  );
-}
-
-function QuickUserDialog({
-  open,
-  initial,
-  saving,
-  onSave,
-  onClose,
-}: {
-  open: boolean;
-  initial?: AdminUser | null;
-  saving: boolean;
-  onSave: (data: { name: string; email: string; role: UserRole; password?: string }) => void;
-  onClose: () => void;
-}) {
-  const isEdit = Boolean(initial);
-  const [name, setName] = useState(initial?.name || '');
-  const [email, setEmail] = useState(initial?.email || '');
-  const [password, setPassword] = useState('');
-  const [role, setRole] = useState<UserRole>(initial?.role || 'tester');
-  const [formError, setFormError] = useState('');
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    setFormError('');
-    if (!name.trim()) {
-      setFormError('Informe o nome completo.');
-      return;
-    }
-    if (!isEdit && password.length < 6) {
-      setFormError('A senha inicial deve ter pelo menos 6 caracteres.');
-      return;
-    }
-    if (isEdit && password && password.length < 6) {
-      setFormError('A nova senha deve ter pelo menos 6 caracteres.');
-      return;
-    }
-    onSave({
-      name: name.trim(),
-      email: email.trim(),
-      role,
-      ...(password ? { password } : {}),
-    });
-  };
-
-  return (
-    <TechnicalDialog
-      open={open}
-      onClose={onClose}
-      eyebrow={isEdit ? 'Edição de Conta' : 'Provisionamento Rápido'}
-      title={isEdit ? `Editar ${initial?.name || initial?.email}` : 'Novo Usuário'}
-      size="lg"
-      footer={
-        <>
-          <button type="button" className="btn-secondary" onClick={onClose}>
-            Cancelar
-          </button>
-          <button type="submit" form="quick-user-form" className="btn-primary" disabled={saving}>
-            {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-            <span>{isEdit ? 'Salvar alterações' : 'Criar usuário'}</span>
-          </button>
-        </>
-      }
-    >
-      <form id="quick-user-form" onSubmit={handleSubmit} className="space-y-4 p-5">
-        {/* Role presets */}
-        <div>
-          <span className="field-label mb-1">Perfil de Acesso (Preset)</span>
-          <p className="field-hint mb-2">Selecione o papel operacional do usuário.</p>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            {ROLES.map((r) => {
-              const Icon = r.icon;
-              const selected = role === r.value;
-              return (
-                <button
-                  key={r.value}
-                  type="button"
-                  onClick={() => setRole(r.value)}
-                  className="flex flex-col items-start gap-1.5 rounded-[6px] border p-3 text-left transition-colors"
-                  style={{
-                    borderColor: selected ? 'var(--brand)' : 'var(--hair)',
-                    background: selected ? 'var(--sidebar-active-bg)' : 'var(--deep)',
-                  }}
-                >
-                  <div className="flex w-full items-center justify-between gap-2">
-                    <Icon
-                      className="h-4 w-4"
-                      style={{ color: selected ? 'var(--brand)' : 'var(--muted-2)' }}
-                      aria-hidden="true"
-                    />
-                    <span className="oc-role-badge" data-tone={r.badgeTone}>
-                      {r.value.toUpperCase()}
-                    </span>
-                  </div>
-                  <span className="font-mono text-xs font-semibold" style={{ color: 'var(--ink)' }}>
-                    {r.label}
-                  </span>
-                  <span className="text-[11px] leading-snug" style={{ color: 'var(--muted-2)' }}>
-                    {r.hint}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <label htmlFor="user-form-name" className="field-label mb-1">
-              Nome completo
-            </label>
-            <input
-              id="user-form-name"
-              className="input"
-              placeholder="Ex: Ana Paula Costa"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              autoFocus
-              required
-            />
-          </div>
-
-          <div>
-            <label htmlFor="user-form-email" className="field-label mb-1">
-              E-mail corporativo
-            </label>
-            <input
-              id="user-form-email"
-              className="input font-mono"
-              type="email"
-              placeholder="ana.costa@gostate.dev"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              disabled={isEdit}
-              required
-            />
-          </div>
-
-          <div className="sm:col-span-2">
-            <label htmlFor="user-form-password" className="field-label mb-1">
-              {isEdit ? 'Nova senha (opcional)' : 'Senha inicial'}
-            </label>
-            <p className="field-hint mb-1.5">
-              {isEdit ? 'Deixe em branco para manter a senha atual.' : 'Mínimo de 6 caracteres.'}
-            </p>
-            <input
-              id="user-form-password"
-              className="input font-mono"
-              type="password"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required={!isEdit}
-              minLength={password ? 6 : undefined}
-            />
-          </div>
-        </div>
-
-        {formError && (
-          <div
-            role="alert"
-            className="flex items-center gap-2 rounded-[6px] border px-3 py-2 text-xs"
-            style={{
-              borderColor: 'color-mix(in srgb, var(--brand) 40%, var(--hair))',
-              background: 'color-mix(in srgb, var(--brand) 10%, var(--pane-solid))',
-              color: 'var(--brand)',
-            }}
-          >
-            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{formError}</span>
-          </div>
-        )}
-      </form>
-    </TechnicalDialog>
-  );
-}
-
-function PasswordResetDialog({
-  user,
-  saving,
-  onConfirm,
-  onClose,
-}: {
-  user: AdminUser | null;
-  saving: boolean;
-  onConfirm: (password: string) => void;
-  onClose: () => void;
-}) {
-  const [password, setPassword] = useState('');
-  const [confirmPwd, setConfirmPwd] = useState('');
-  const [error, setError] = useState('');
-
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (password.length < 6) {
-      setError('A senha deve ter pelo menos 6 caracteres.');
-      return;
-    }
-    if (password !== confirmPwd) {
-      setError('As senhas não conferem.');
-      return;
-    }
-    onConfirm(password);
-  };
-
-  return (
-    <TechnicalDialog
-      open={Boolean(user)}
-      onClose={onClose}
-      eyebrow="Segurança"
-      title="Redefinir senha"
-      size="sm"
-      footer={
-        <>
-          <button type="button" className="btn-secondary" onClick={onClose}>
-            Cancelar
-          </button>
-          <button type="submit" form="reset-pwd-form" className="btn-primary" disabled={saving}>
-            {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-            <span>Atualizar senha</span>
-          </button>
-        </>
-      }
-    >
-      {user && (
-        <form id="reset-pwd-form" onSubmit={submit} className="space-y-3 p-5">
-          <p className="font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
-            Conta alvo: <strong style={{ color: 'var(--ink)' }}>{user.email}</strong>
-          </p>
-          <div>
-            <label htmlFor="reset-pwd-new" className="field-label mb-1">
-              Nova senha
-            </label>
-            <p className="field-hint mb-1">Mínimo 6 caracteres. Sessões ativas serão desconectadas.</p>
-            <input
-              id="reset-pwd-new"
-              type="password"
-              className="input font-mono"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoFocus
-              required
-            />
-          </div>
-          <div>
-            <label htmlFor="reset-pwd-confirm" className="field-label mb-1">
-              Confirmar nova senha
-            </label>
-            <input
-              id="reset-pwd-confirm"
-              type="password"
-              className="input font-mono"
-              placeholder="••••••••"
-              value={confirmPwd}
-              onChange={(e) => setConfirmPwd(e.target.value)}
-              required
-            />
-          </div>
-          {error && (
-            <p role="alert" className="text-xs font-medium" style={{ color: 'var(--brand)' }}>
-              {error}
-            </p>
-          )}
-        </form>
-      )}
-    </TechnicalDialog>
-  );
-}
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AlertTriangle, Loader2, Plus, Search, Users } from 'lucide-react';
+import { TechnicalDialog, extractApiError } from '@shared';
+import { AdminUser, UserRole, usersApi } from '../api';
+import { useToast } from '../components/Toast';
+import { QuickUserDialog } from '../features/users/QuickUserDialog';
+import { PasswordResetDialog } from '../features/users/PasswordResetDialog';
+import { isUserActive, UsersLedger } from '../features/users/UsersLedger';
 
 export default function UsersPage() {
   const qc = useQueryClient();
+  const { notify } = useToast();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
   const [resetPwdUser, setResetPwdUser] = useState<AdminUser | null>(null);
@@ -340,12 +18,6 @@ export default function UsersPage() {
   const [search, setSearch] = useState('');
   const [roleFilter, setRoleFilter] = useState<'all' | UserRole>('all');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
-  const [toast, setToast] = useState<ToastState | null>(null);
-
-  const notify = (message: string, tone: ToastState['tone'] = 'success') => {
-    setToast({ message, tone });
-    setTimeout(() => setToast(null), 3500);
-  };
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['admin-users'],
@@ -385,7 +57,7 @@ export default function UsersPage() {
       setDialogOpen(false);
       notify('Usuário criado com sucesso.');
     },
-    onError: (e: any) => notify(e?.response?.data?.error || 'Erro ao criar usuário.', 'error'),
+    onError: (err: unknown) => notify(extractApiError(err, 'Erro ao criar usuário.'), 'error'),
   });
 
   const update = useMutation({
@@ -404,7 +76,7 @@ export default function UsersPage() {
       setResetPwdUser(null);
       notify('Dados do usuário atualizados.');
     },
-    onError: (e: any) => notify(e?.response?.data?.error || 'Erro ao atualizar usuário.', 'error'),
+    onError: (err: unknown) => notify(extractApiError(err, 'Erro ao atualizar usuário.'), 'error'),
   });
 
   const remove = useMutation({
@@ -415,13 +87,11 @@ export default function UsersPage() {
       setConfirmDeactivate(null);
       notify('Usuário desativado com sucesso.', 'info');
     },
-    onError: (e: any) => notify(e?.response?.data?.error || 'Erro ao desativar usuário.', 'error'),
+    onError: (err: unknown) => notify(extractApiError(err, 'Erro ao desativar usuário.'), 'error'),
   });
 
   return (
     <div className="admin-page">
-      <ToastBanner toast={toast} onClose={() => setToast(null)} />
-
       <QuickUserDialog
         key={editingUser?.id || (dialogOpen ? 'new-open' : 'closed')}
         open={dialogOpen}
@@ -488,7 +158,6 @@ export default function UsersPage() {
         )}
       </TechnicalDialog>
 
-      {/* Header */}
       <header className="page-header">
         <div>
           <span className="eyebrow">Governança & Acessos · T5</span>
@@ -514,7 +183,6 @@ export default function UsersPage() {
         </button>
       </header>
 
-      {/* 1px Telemetry Ribbon */}
       <div className="oc-ribbon">
         <div>
           <p className="eyebrow">Total de Contas</p>
@@ -542,7 +210,6 @@ export default function UsersPage() {
         </div>
       </div>
 
-      {/* Filters */}
       <div className="surface-bar grid grid-cols-1 gap-3 sm:grid-cols-4">
         <div className="relative sm:col-span-2">
           <label htmlFor="users-search" className="sr-only">
@@ -597,7 +264,6 @@ export default function UsersPage() {
         </div>
       </div>
 
-      {/* Swiss Ledger List */}
       {isLoading ? (
         <div className="oc-pane flex items-center justify-center gap-2 py-16 font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
@@ -614,7 +280,7 @@ export default function UsersPage() {
           </button>
         </div>
       ) : filteredUsers.length === 0 ? (
-        <div className="oc-pane p-12 text-center space-y-2">
+        <div className="oc-pane space-y-3 p-12 text-center">
           <Users className="mx-auto h-9 w-9" style={{ color: 'var(--muted)' }} aria-hidden="true" />
           <p className="font-mono text-sm font-semibold" style={{ color: 'var(--ink)' }}>
             Nenhum usuário encontrado
@@ -622,101 +288,31 @@ export default function UsersPage() {
           <p className="text-xs" style={{ color: 'var(--muted-2)' }}>
             Ajuste os filtros de busca ou cadastre um novo usuário.
           </p>
+          {(search || roleFilter !== 'all' || statusFilter !== 'all') && (
+            <button
+              type="button"
+              className="btn-secondary !min-h-8 text-xs"
+              onClick={() => {
+                setSearch('');
+                setRoleFilter('all');
+                setStatusFilter('all');
+              }}
+            >
+              Limpar filtros
+            </button>
+          )}
         </div>
       ) : (
-        <div className="oc-ledger divide-y" style={{ borderColor: 'var(--hair)' }}>
-          {filteredUsers.map((user) => {
-            const active = isUserActive(user);
-            return (
-              <div
-                key={user.id}
-                className="flex flex-wrap items-center justify-between gap-4 px-4 py-3.5 transition-colors hover:bg-[var(--deep)]"
-                style={{ opacity: active ? 1 : 0.65, borderColor: 'var(--hair)' }}
-              >
-                <div className="flex min-w-0 flex-1 items-center gap-3.5">
-                  <div
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[4px] border font-mono text-xs font-bold"
-                    style={{
-                      borderColor: user.role === 'admin' ? 'var(--brand)' : 'var(--hair)',
-                      background: user.role === 'admin' ? 'var(--sidebar-active-bg)' : 'var(--deep)',
-                      color: user.role === 'admin' ? 'var(--brand)' : 'var(--ink)',
-                    }}
-                  >
-                    {(user.name || user.email).charAt(0).toUpperCase()}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="truncate font-mono text-sm font-semibold" style={{ color: 'var(--ink)' }}>
-                        {user.name || 'Sem nome'}
-                      </span>
-                      <RoleBadge role={user.role} />
-                      <span className="status-pill" data-tone={active ? 'success' : 'error'}>
-                        {active ? 'ATIVO' : 'INATIVO'}
-                      </span>
-                    </div>
-                    <p className="mt-0.5 truncate font-mono text-xs" style={{ color: 'var(--muted-2)' }}>
-                      {user.email}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    className="btn-secondary !min-h-8 !px-2.5 text-[11px]"
-                    onClick={() => update.mutate({ id: user.id, data: { active: !active } })}
-                    title={active ? 'Desativar conta' : 'Reativar conta'}
-                  >
-                    {active ? (
-                      <>
-                        <UserX className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Desativar</span>
-                      </>
-                    ) : (
-                      <>
-                        <UserCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                        <span>Ativar</span>
-                      </>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="btn-ghost !px-2.5 text-xs"
-                    onClick={() => setResetPwdUser(user)}
-                    title="Redefinir senha"
-                  >
-                    <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline">Senha</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="btn-ghost !p-2"
-                    aria-label={`Editar ${user.name || user.email}`}
-                    title="Editar"
-                    onClick={() => {
-                      setEditingUser(user);
-                      setDialogOpen(true);
-                    }}
-                  >
-                    <Pencil className="h-4 w-4" aria-hidden="true" />
-                  </button>
-
-                  <button
-                    type="button"
-                    className="btn-ghost !p-2 hover:!text-[var(--brand)]"
-                    aria-label={`Desativar ${user.name || user.email}`}
-                    title="Desativar usuário"
-                    onClick={() => setConfirmDeactivate(user)}
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <UsersLedger
+          users={filteredUsers}
+          onToggleActive={(u, active) => update.mutate({ id: u.id, data: { active: !active } })}
+          onResetPassword={setResetPwdUser}
+          onEdit={(u) => {
+            setEditingUser(u);
+            setDialogOpen(true);
+          }}
+          onRequestDeactivate={setConfirmDeactivate}
+        />
       )}
     </div>
   );

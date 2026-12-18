@@ -2,23 +2,54 @@ import { Router, Response } from 'express';
 import { getDb } from '../../db/schema';
 import { authenticate, AuthRequest } from '../../shared/middleware/auth';
 
+interface CountRow {
+  c: number;
+}
+
+interface ExecTotalsRow {
+  total: number;
+  passed: number;
+  failed: number;
+  error: number;
+  running: number;
+  cancelled: number;
+  avg_duration_ms: number;
+}
+
+interface DaySummaryRow {
+  day: string;
+  total: number;
+  passed: number;
+  failed: number;
+}
+
+interface TcStatusRow {
+  test_case_id: string;
+  tc_title: string;
+  status: string;
+}
+
+interface AvgProjectRow {
+  project_id: string;
+  project_name: string;
+  exec_count: number;
+  avg_duration_ms: number;
+}
+
 const router = Router();
 router.use(authenticate);
 
-function normalizeDateInput(value: unknown, endOfDay = false) {
+function normalizeDateInput(value: unknown, endOfDay = false): string | null {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   return `${value} ${endOfDay ? '23:59:59' : '00:00:00'}`;
 }
 
-router.get('/', (req: AuthRequest, res: Response) => {
+router.get('/', (_req: AuthRequest, res: Response) => {
   const db = getDb();
 
-  const dateFrom = normalizeDateInput(req.query.date_from);
-  const dateTo = normalizeDateInput(req.query.date_to, true);
-  const rangeWhere = [
-    dateFrom ? 'created_at >= @dateFrom' : '',
-    dateTo ? 'created_at <= @dateTo' : '',
-  ].filter(Boolean);
+  const dateFrom = normalizeDateInput(_req.query.date_from);
+  const dateTo = normalizeDateInput(_req.query.date_to, true);
+  const rangeWhere = [dateFrom ? 'created_at >= @dateFrom' : '', dateTo ? 'created_at <= @dateTo' : ''].filter(Boolean);
   const rangeClause = rangeWhere.length ? `WHERE ${rangeWhere.join(' AND ')}` : '';
   const rangeParams = { dateFrom, dateTo };
 
@@ -29,13 +60,15 @@ router.get('/', (req: AuthRequest, res: Response) => {
   ].filter(Boolean);
   const boundedRangeClause = `WHERE ${boundedRangeWhere.join(' AND ')}`;
 
-  const totalProjects = (db.prepare('SELECT COUNT(*) as c FROM projects').get() as any).c;
-  const totalSuites = (db.prepare('SELECT COUNT(*) as c FROM suites').get() as any).c;
-  const totalTestCases = (db.prepare('SELECT COUNT(*) as c FROM test_cases').get() as any).c;
-  const totalAgents = (db.prepare('SELECT COUNT(*) as c FROM agents').get() as any).c;
-  const onlineAgents = (db.prepare("SELECT COUNT(*) as c FROM agents WHERE status IN ('online','busy')").get() as any).c;
+  const totalProjects = (db.prepare('SELECT COUNT(*) as c FROM projects').get() as CountRow).c;
+  const totalSuites = (db.prepare('SELECT COUNT(*) as c FROM suites').get() as CountRow).c;
+  const totalTestCases = (db.prepare('SELECT COUNT(*) as c FROM test_cases').get() as CountRow).c;
+  const totalAgents = (db.prepare('SELECT COUNT(*) as c FROM agents').get() as CountRow).c;
+  const onlineAgents = (db.prepare("SELECT COUNT(*) as c FROM agents WHERE status IN ('online','busy')").get() as CountRow).c;
 
-  const execTotals = db.prepare(`
+  const execTotals = db
+    .prepare(
+      `
     SELECT
       COUNT(*) as total,
       COALESCE(SUM(CASE WHEN status = 'passed' THEN 1 ELSE 0 END), 0) as passed,
@@ -46,13 +79,15 @@ router.get('/', (req: AuthRequest, res: Response) => {
       COALESCE(AVG(CASE WHEN duration_ms IS NOT NULL THEN duration_ms END), 0) as avg_duration_ms
     FROM executions
     ${rangeClause}
-  `).get(rangeParams) as any;
+  `,
+    )
+    .get(rangeParams) as ExecTotalsRow;
 
-  const passRate = execTotals.total > 0
-    ? Math.round((execTotals.passed / execTotals.total) * 100)
-    : 0;
+  const passRate = execTotals.total > 0 ? Math.round((execTotals.passed / execTotals.total) * 100) : 0;
 
-  const last7days = db.prepare(`
+  const last7days = db
+    .prepare(
+      `
     SELECT
       date(created_at) as day,
       COUNT(*) as total,
@@ -62,7 +97,9 @@ router.get('/', (req: AuthRequest, res: Response) => {
     ${rangeClause || "WHERE created_at >= datetime('now', '-7 days')"}
     GROUP BY date(created_at)
     ORDER BY day ASC
-  `).all(rangeParams) as any[];
+  `,
+    )
+    .all(rangeParams) as DaySummaryRow[];
 
   const recentDateConditions = [
     dateFrom ? 'e.created_at >= @dateFrom' : '',
@@ -70,8 +107,10 @@ router.get('/', (req: AuthRequest, res: Response) => {
   ].filter(Boolean);
   const recentWhereClause = recentDateConditions.length ? `WHERE ${recentDateConditions.join(' AND ')}` : '';
 
-  const recentExecs = db.prepare(`
-    SELECT 
+  const recentExecs = db
+    .prepare(
+      `
+    SELECT
       e.id, e.status, e.created_at, e.duration_ms, e.started_at, e.finished_at,
       tc.title as tc_title,
       s.filename as script_filename,
@@ -87,22 +126,27 @@ router.get('/', (req: AuthRequest, res: Response) => {
     ${recentWhereClause}
     ORDER BY e.created_at DESC
     LIMIT 15
-  `).all(rangeParams);
+  `,
+    )
+    .all(rangeParams);
 
-  // --- Flakiness: test cases with alternating pass/fail in last 20 executions ---
   const flakyDateConds = [
     'e.test_case_id IS NOT NULL',
     "e.status IN ('passed', 'failed', 'error')",
-    dateFrom ? 'e.created_at >= @dateFrom' : (!dateTo ? "e.created_at >= datetime('now', '-30 days')" : ''),
+    dateFrom ? 'e.created_at >= @dateFrom' : !dateTo ? "e.created_at >= datetime('now', '-30 days')" : '',
     dateTo ? 'e.created_at <= @dateTo' : '',
   ].filter(Boolean);
-  const tcWithExecs = db.prepare(`
+  const tcWithExecs = db
+    .prepare(
+      `
     SELECT e.test_case_id, tc.title as tc_title, e.status
     FROM executions e
     JOIN test_cases tc ON tc.id = e.test_case_id
     WHERE ${flakyDateConds.join(' AND ')}
     ORDER BY e.test_case_id, e.created_at DESC
-  `).all(rangeParams) as any[];
+  `,
+    )
+    .all(rangeParams) as TcStatusRow[];
 
   const byTc: Record<string, { title: string; statuses: number[] }> = {};
   for (const row of tcWithExecs) {
@@ -122,12 +166,13 @@ router.get('/', (req: AuthRequest, res: Response) => {
       const score = statuses.length > 1 ? switches / (statuses.length - 1) : 0;
       return { id, title, score: Math.round(score * 100) / 100, total: statuses.length };
     })
-    .filter(t => t.score > 0.2)
+    .filter((t) => t.score > 0.2)
     .sort((a, b) => b.score - a.score)
     .slice(0, 5);
 
-  // --- Avg duration per project (last 7 days) ---
-  const avgByProjectRows = db.prepare(`
+  const avgByProjectRows = db
+    .prepare(
+      `
     SELECT
       p.id as project_id,
       p.name as project_name,
@@ -145,9 +190,11 @@ router.get('/', (req: AuthRequest, res: Response) => {
     HAVING COUNT(*) >= 2
     ORDER BY avg_duration_ms DESC
     LIMIT 5
-  `).all(rangeParams) as any[];
+  `,
+    )
+    .all(rangeParams) as AvgProjectRow[];
 
-  const avgByProject = avgByProjectRows.map((r: any) => ({
+  const avgByProject = avgByProjectRows.map((r) => ({
     id: r.project_id,
     name: r.project_name,
     avg: Math.round(r.avg_duration_ms),

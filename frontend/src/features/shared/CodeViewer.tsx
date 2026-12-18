@@ -35,17 +35,17 @@ export default function CodeViewer({
   const lines = code.split('\n');
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-slate-950 text-slate-100">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/80 px-3.5 py-2">
+    <div className="overflow-hidden rounded-[6px] border border-[var(--hair)] bg-[var(--pane-solid)] text-[var(--ink)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--hair)] bg-[var(--deep)] px-3.5 py-2">
         <div className="flex min-w-0 items-center gap-2">
-          <FileCode2 className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
-          <span className="truncate font-mono text-xs text-slate-200">{filename}</span>
+          <FileCode2 className="w-4 h-4 shrink-0" style={{ color: 'var(--cyan)' }} aria-hidden="true" />
+          <span className="truncate font-mono text-xs text-[var(--ink)]">{filename}</span>
           {language && (
-            <span className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] uppercase text-slate-400">
+            <span className="oc-role-badge">
               {language}
             </span>
           )}
-          <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+          <span className="font-mono text-[11px] text-[var(--muted)] tabular-nums">
             {lines.length} linhas
           </span>
         </div>
@@ -53,16 +53,16 @@ export default function CodeViewer({
           <button
             type="button"
             onClick={handleCopy}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 transition-colors cursor-pointer"
+            className="btn-secondary min-h-7 px-2.5 py-1 text-xs"
           >
-            {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+            {copied ? <Check className="w-3.5 h-3.5" style={{ color: 'var(--emerald)' }} /> : <Copy className="w-3.5 h-3.5" />}
             {copied ? 'Copiado' : 'Copiar'}
           </button>
           {showDownload && (
             <button
               type="button"
               onClick={handleDownload}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 transition-colors cursor-pointer"
+              className="btn-secondary min-h-7 px-2.5 py-1 text-xs"
             >
               <Download className="w-3.5 h-3.5" />
               Baixar
@@ -70,15 +70,15 @@ export default function CodeViewer({
           )}
         </div>
       </div>
-      <div className="overflow-auto font-mono text-xs leading-6" style={{ maxHeight }}>
+      <div className="overflow-auto font-mono text-xs leading-6 bg-[var(--deep)]" style={{ maxHeight }}>
         <table className="w-full border-collapse">
           <tbody>
             {lines.map((line, idx) => (
-              <tr key={idx} className="hover:bg-slate-900/60">
-                <td className="w-11 select-none border-r border-slate-800/80 px-2.5 text-right text-[11px] text-slate-600 tabular-nums align-top">
+              <tr key={idx} className="hover:bg-[var(--surface-3)]">
+                <td className="w-11 select-none border-r border-[var(--hair)] px-2.5 text-right text-[11px] text-[var(--muted)] tabular-nums align-top">
                   {idx + 1}
                 </td>
-                <td className="whitespace-pre px-3 text-slate-200 align-top">
+                <td className="whitespace-pre px-3 text-[var(--ink)] align-top">
                   {line || ' '}
                 </td>
               </tr>

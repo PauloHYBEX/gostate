@@ -80,9 +80,9 @@ export default function MarkdownViewer({
       }
       i++;
       blocks.push(
-        <div key={`code-${i}`} className="overflow-hidden rounded-lg border border-[var(--border)] bg-slate-950 text-slate-100">
+        <div key={`code-${i}`} className="overflow-hidden rounded-[6px] border border-[var(--hair)] bg-[var(--deep)] text-[var(--ink)]">
           {lang && (
-            <div className="border-b border-slate-800 px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-slate-400">
+            <div className="border-b border-[var(--hair)] bg-[var(--pane-solid)] px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-[var(--muted)]">
               {lang}
             </div>
           )}

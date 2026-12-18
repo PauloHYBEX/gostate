@@ -1,62 +1,63 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
-import { authApi } from '../lib/api';
-
-interface User {
-  id: string;
-  email: string;
-  name: string;
-  role: 'admin' | 'tester' | 'viewer';
-}
+import { createContext, useContext, useState, useEffect, type ReactNode } from 'react';
+import { authApi, type AuthUser } from '../lib/api';
+import { disconnectSharedSocket, reconnectSharedSocket } from '../lib/socket';
 
 interface AuthContextValue {
-  user: User | null;
-  token: string | null;
+  user: AuthUser | null;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
   isLoading: boolean;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider = function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [token, setToken] = useState<string | null>(() => localStorage.getItem('gostate:token'));
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const stored = localStorage.getItem('gostate:token');
-    if (stored) {
-      authApi.me()
-        .then((res) => { setUser(res.data.user); setToken(stored); })
-        .catch(() => { localStorage.removeItem('gostate:token'); localStorage.removeItem('gostate:user'); setToken(null); })
-        .finally(() => setIsLoading(false));
-    } else {
-      setIsLoading(false);
-    }
+    let active = true;
+    authApi
+      .me()
+      .then((res) => {
+        if (!active) return;
+        setUser(res.data.user);
+      })
+      .catch(() => {
+        if (!active) return;
+        disconnectSharedSocket();
+        setUser(null);
+      })
+      .finally(() => {
+        if (active) setIsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
 
   const login = async (email: string, password: string) => {
     const res = await authApi.login(email, password);
-    const { token: t, user: u } = res.data;
-    localStorage.setItem('gostate:token', t);
-    localStorage.setItem('gostate:user', JSON.stringify(u));
-    setToken(t);
-    setUser(u);
+    setUser(res.data.user);
+    reconnectSharedSocket();
   };
 
-  const logout = () => {
-    localStorage.removeItem('gostate:token');
-    localStorage.removeItem('gostate:user');
-    setToken(null);
-    setUser(null);
+  const logout = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // Tolerate expired or already invalidated sessions during logout
+    } finally {
+      disconnectSharedSocket();
+      setUser(null);
+    }
   };
 
-  return <AuthContext.Provider value={{ user, token, login, logout, isLoading }}>{children}</AuthContext.Provider>;
-}
+  return <AuthContext.Provider value={{ user, login, logout, isLoading }}>{children}</AuthContext.Provider>;
+};
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
   return ctx;
 }
-

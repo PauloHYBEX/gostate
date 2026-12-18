@@ -52,7 +52,7 @@ export function getEnvConfig(): EnvConfig {
     autoSyncQa: process.env.AUTO_SYNC_QA === 'true',
     artifactRetentionDays: Math.max(1, parseInt(process.env.ARTIFACT_RETENTION_DAYS || '30', 10) || 30),
     defaultTimeoutMs: Math.max(5000, parseInt(process.env.DEFAULT_TIMEOUT_MS || '60000', 10) || 60000),
-    maxGlobalParallel: Math.max(1, parseInt(process.env.MAX_GLOBAL_PARALLEL || '10', 10) || 10),
+    maxGlobalParallel: Math.max(1, parseInt(process.env.MAX_GLOBAL_PARALLEL || '6', 10) || 6),
     loadBalancingStrategy: normalizeStrategy(process.env.LOAD_BALANCING_STRATEGY),
   };
 }

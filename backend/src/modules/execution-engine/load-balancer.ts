@@ -82,18 +82,44 @@ export function selectAgentForExecution(
       const scoreA = slotLoadA + cpuPenaltyA + memPenaltyA;
       const scoreB = slotLoadB + cpuPenaltyB + memPenaltyB;
       if (Math.abs(scoreA - scoreB) > 0.0001) return scoreA - scoreB;
-      return b.lastHeartbeat.localeCompare(a.lastHeartbeat);
+      return a.id.localeCompare(b.id);
     });
+    const topScore =
+      scored[0].activeSlots / scored[0].maxConcurrent +
+      (typeof scored[0].cpuLoad === 'number' ? Math.min(1, Math.max(0, scored[0].cpuLoad)) * 0.35 : 0) +
+      (typeof scored[0].memoryMb === 'number' ? Math.min(1, scored[0].memoryMb / 4096) * 0.15 : 0);
+    const tied = scored.filter((c) => {
+      const s =
+        c.activeSlots / c.maxConcurrent +
+        (typeof c.cpuLoad === 'number' ? Math.min(1, Math.max(0, c.cpuLoad)) * 0.35 : 0) +
+        (typeof c.memoryMb === 'number' ? Math.min(1, c.memoryMb / 4096) * 0.15 : 0);
+      return Math.abs(s - topScore) < 0.0001;
+    });
+    if (tied.length > 1) {
+      const idx = roundRobinCursor % tied.length;
+      roundRobinCursor = (roundRobinCursor + 1) % 1_000_000;
+      return tied[idx];
+    }
     return scored[0];
   }
 
-  // weighted_least_loaded (default): lowest activeSlots / maxConcurrent, tie-break by largest maxConcurrent then latest heartbeat
+  // weighted_least_loaded (default): lowest activeSlots / maxConcurrent, tie-break by largest maxConcurrent,
+  // then deterministic id.localeCompare + rotating roundRobinCursor across tied candidates
   const sorted = [...pool].sort((a, b) => {
     const loadA = a.activeSlots / a.maxConcurrent;
     const loadB = b.activeSlots / b.maxConcurrent;
-    if (loadA !== loadB) return loadA - loadB;
+    if (Math.abs(loadA - loadB) >= 0.0001) return loadA - loadB;
     if (b.maxConcurrent !== a.maxConcurrent) return b.maxConcurrent - a.maxConcurrent;
-    return b.lastHeartbeat.localeCompare(a.lastHeartbeat);
+    return a.id.localeCompare(b.id);
   });
-  return sorted[0];
+
+  const best = sorted[0];
+  const bestLoad = best.activeSlots / best.maxConcurrent;
+  const tied = sorted
+    .filter((c) => Math.abs(c.activeSlots / c.maxConcurrent - bestLoad) < 0.0001 && c.maxConcurrent === best.maxConcurrent)
+    .sort((a, b) => a.id.localeCompare(b.id));
+
+  const idx = roundRobinCursor % tied.length;
+  roundRobinCursor = (roundRobinCursor + 1) % 1_000_000;
+  return tied[idx];
 }

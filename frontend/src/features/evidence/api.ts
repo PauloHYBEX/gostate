@@ -19,13 +19,30 @@ export interface UnifiedEvidenceItem {
   createdAt?: string;
 }
 
+export interface RecentExecutionArtifact {
+  id: string;
+  execution_id: string;
+  type: string;
+  filename: string;
+  url: string;
+  size_bytes?: number;
+  created_at?: string;
+  tc_title?: string | null;
+  script_filename?: string | null;
+  project_id?: string | null;
+  project_name?: string | null;
+  sprint?: string | null;
+  execution_status?: string | null;
+  execution_mode?: string | null;
+  ephemeral_name?: string | null;
+  execution_created_at?: string | null;
+}
+
 export const evidenceApi = {
   getQaSummary: () => api.get<QaHubSummary>('/api/qa-hub/summary'),
   listQaEvidence: (params?: { sprint?: string; search?: string; type?: string; page?: number; limit?: number }) =>
     api.get<{ evidence: QaEvidenceItem[]; total: number; page: number; limit: number }>('/api/qa-hub/evidence', { params }),
   listProjects: () => api.get<{ projects: { id: string; name: string }[] }>('/api/projects'),
-  listRecentExecutions: (params?: { project_id?: string; limit?: number }) =>
-    api.get<{ executions: any[] }>('/api/executions', { params }),
-  getExecutionDetail: (execId: string) =>
-    api.get<{ execution: any; artifacts: any[] }>(`/api/executions/${encodeURIComponent(execId)}`),
+  listRecentArtifacts: (params?: { project_id?: string; limit?: number }) =>
+    api.get<{ artifacts: RecentExecutionArtifact[] }>('/api/executions/artifacts/recent', { params }),
 };

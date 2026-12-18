@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { navigateWithTransition } from './viewTransition';
+import { navigateWithTransition } from '@shared/viewTransition';
 
 export interface WorkspaceTab {
   pathname: string;
@@ -69,9 +69,11 @@ function loadStoredTabs(userId?: string | null): WorkspaceTab[] {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [PINNED_TAB];
     const closable = parsed
-      .filter((t: any) => t && typeof t.pathname === 'string' && t.pathname !== '/dashboard')
+      .filter((t): t is Partial<WorkspaceTab> & { pathname: string } =>
+        Boolean(t && typeof t === 'object' && typeof (t as { pathname?: unknown }).pathname === 'string' && (t as { pathname?: string }).pathname !== '/dashboard')
+      )
       .slice(-MAX_CLOSABLE_TABS)
-      .map((t: any) => ({
+      .map((t) => ({
         pathname: t.pathname,
         search: typeof t.search === 'string' ? t.search : '',
         label: typeof t.label === 'string' ? t.label : resolveTabLabel(t.pathname),
@@ -83,23 +85,22 @@ function loadStoredTabs(userId?: string | null): WorkspaceTab[] {
   }
 }
 
-function confirmLeaveIfEditorDirty(targetPathname: string, currentPathname: string): boolean {
-  if (targetPathname === currentPathname) return true;
+interface PendingLeaveState {
+  targetLabel: string;
+  proceed: () => void;
+}
+
+function isEditorDirtyForLeave(targetPathname: string, currentPathname: string): boolean {
+  if (targetPathname === currentPathname) return false;
   const win = window as Window & { __gostateEditorDirty?: boolean };
-  if (win.__gostateEditorDirty) {
-    const ok = window.confirm('Existem alterações não salvas no editor. Deseja sair mesmo assim?');
-    if (ok) {
-      win.__gostateEditorDirty = false;
-    }
-    return ok;
-  }
-  return true;
+  return Boolean(win.__gostateEditorDirty);
 }
 
 export function useWorkspaceTabs(userId?: string | null) {
   const location = useLocation();
   const navigate = useNavigate();
   const [tabs, setTabs] = useState<WorkspaceTab[]>(() => loadStoredTabs(userId));
+  const [pendingLeave, setPendingLeave] = useState<PendingLeaveState | null>(null);
 
   // Reload when user changes
   useEffect(() => {
@@ -148,24 +149,15 @@ export function useWorkspaceTabs(userId?: string | null) {
     });
   }, [location.pathname, location.search]);
 
-  const switchTab = useCallback(
+  const executeSwitch = useCallback(
     (tab: WorkspaceTab) => {
-      if (!confirmLeaveIfEditorDirty(tab.pathname, location.pathname)) return;
       navigateWithTransition(navigate, { pathname: tab.pathname, search: tab.search });
     },
-    [location.pathname, navigate]
+    [navigate]
   );
 
-  const closeTab = useCallback(
+  const executeClose = useCallback(
     (pathnameToClose: string) => {
-      if (pathnameToClose === '/dashboard') return;
-      if (
-        location.pathname === pathnameToClose &&
-        !confirmLeaveIfEditorDirty('/dashboard', location.pathname)
-      ) {
-        return;
-      }
-
       setTabs((prev) => {
         const idx = prev.findIndex((t) => t.pathname === pathnameToClose);
         if (idx === -1) return prev;
@@ -179,6 +171,50 @@ export function useWorkspaceTabs(userId?: string | null) {
     },
     [location.pathname, navigate]
   );
+
+  const switchTab = useCallback(
+    (tab: WorkspaceTab) => {
+      if (isEditorDirtyForLeave(tab.pathname, location.pathname)) {
+        setPendingLeave({
+          targetLabel: tab.label,
+          proceed: () => executeSwitch(tab),
+        });
+        return;
+      }
+      executeSwitch(tab);
+    },
+    [executeSwitch, location.pathname]
+  );
+
+  const closeTab = useCallback(
+    (pathnameToClose: string) => {
+      if (pathnameToClose === '/dashboard') return;
+      if (
+        location.pathname === pathnameToClose &&
+        isEditorDirtyForLeave('/dashboard', location.pathname)
+      ) {
+        setPendingLeave({
+          targetLabel: 'fechar esta aba',
+          proceed: () => executeClose(pathnameToClose),
+        });
+        return;
+      }
+      executeClose(pathnameToClose);
+    },
+    [executeClose, location.pathname]
+  );
+
+  const confirmPendingLeave = useCallback(() => {
+    const win = window as Window & { __gostateEditorDirty?: boolean };
+    win.__gostateEditorDirty = false;
+    const action = pendingLeave?.proceed;
+    setPendingLeave(null);
+    action?.();
+  }, [pendingLeave]);
+
+  const cancelPendingLeave = useCallback(() => {
+    setPendingLeave(null);
+  }, []);
 
   // Alt+1..8 tab switching
   useEffect(() => {
@@ -200,5 +236,8 @@ export function useWorkspaceTabs(userId?: string | null) {
     activePathname: location.pathname,
     switchTab,
     closeTab,
+    pendingLeave,
+    confirmPendingLeave,
+    cancelPendingLeave,
   };
 }

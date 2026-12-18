@@ -1,5 +1,6 @@
 import { Handle, Position, type NodeProps } from 'reactflow';
 import { AlertTriangle, CheckCircle2, Database, GitBranch, Globe, Terminal, XCircle } from 'lucide-react';
+import type { TestCaseStepDto } from '../../lib/api';
 
 function NodeStatusPill({ warning, okLabel = 'Pronto' }: { warning?: string | null; okLabel?: string }) {
   if (warning) {
@@ -28,7 +29,9 @@ function isWeakSelector(selector?: string): boolean {
 
 export function WebFlowNode({ data, selected, isConnectable }: NodeProps) {
   const stepCount = Array.isArray(data.steps) ? data.steps.length : 0;
-  const hasWeak = Array.isArray(data.steps) && data.steps.some((s: any) => isWeakSelector(s?.params?.selector));
+  const hasWeak =
+    Array.isArray(data.steps) &&
+    (data.steps as TestCaseStepDto[]).some((s) => isWeakSelector(typeof s?.params?.selector === 'string' ? s.params.selector : undefined));
   const warning = !data.url
     ? 'URL pendente'
     : stepCount === 0
@@ -161,12 +164,12 @@ export function HttpCallNode({ data, selected, isConnectable }: NodeProps) {
           ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/35'
           : warning
             ? 'border-amber-500/55 hover:border-amber-500/85'
-            : 'border-sky-500/45 hover:border-sky-500/80'
+            : 'border-cyan-500/45 hover:border-cyan-500/80'
       }`}
     >
-      <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-sky-500 !w-2.5 !h-2.5" />
+      <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-cyan-500 !w-2.5 !h-2.5" />
       <div className="flex items-center gap-2">
-        <div className="w-7 h-7 rounded-lg bg-sky-500/10 flex items-center justify-center border border-sky-500/25 text-sky-500 dark:text-sky-400 shrink-0">
+        <div className="w-7 h-7 rounded-lg bg-cyan-500/10 flex items-center justify-center border border-cyan-500/25 text-[var(--cyan)] shrink-0">
           <Globe className="w-4 h-4" />
         </div>
         <div className="min-w-0 flex-1">
@@ -176,10 +179,10 @@ export function HttpCallNode({ data, selected, isConnectable }: NodeProps) {
         <NodeStatusPill warning={warning} okLabel={`HTTP ${statusTag}`} />
       </div>
       <div className="text-xs text-text-muted mt-2 border-t pt-1.5 border-border truncate font-mono">
-        <span className="font-semibold text-sky-500 dark:text-sky-400 mr-1">{data.method || 'GET'}</span>
+        <span className="font-semibold text-[var(--cyan)] mr-1">{data.method || 'GET'}</span>
         {data.url || 'URL da API'}
       </div>
-      <Handle type="source" position={Position.Bottom} isConnectable={isConnectable} className="!bg-sky-500 !w-2.5 !h-2.5" />
+      <Handle type="source" position={Position.Bottom} isConnectable={isConnectable} className="!bg-cyan-500 !w-2.5 !h-2.5" />
     </div>
   );
 }
@@ -191,12 +194,12 @@ export function LogNode({ data, selected, isConnectable }: NodeProps) {
       className={`px-3.5 py-3 rounded-lg border bg-[var(--deep)] min-w-[215px] max-w-[260px] transition-colors ${
         selected
           ? 'border-[var(--primary)] ring-2 ring-[var(--primary)]/35'
-          : 'border-teal-500/45 hover:border-teal-500/80'
+          : 'border-emerald-500/45 hover:border-emerald-500/80'
       }`}
     >
-      <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-teal-500 !w-2.5 !h-2.5" />
+      <Handle type="target" position={Position.Top} isConnectable={isConnectable} className="!bg-emerald-500 !w-2.5 !h-2.5" />
       <div className="flex items-center gap-2">
-        <div className="w-7 h-7 rounded-lg bg-teal-500/10 flex items-center justify-center border border-teal-500/25 text-teal-500 dark:text-teal-400 shrink-0">
+        <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center border border-emerald-500/25 text-[var(--emerald)] shrink-0">
           <Terminal className="w-4 h-4" />
         </div>
         <div className="min-w-0 flex-1">
@@ -208,7 +211,7 @@ export function LogNode({ data, selected, isConnectable }: NodeProps) {
       <div className="text-xs text-text-muted mt-2 border-t pt-1.5 border-border truncate">
         {data.message ? data.message : 'Sem mensagem definida'}
       </div>
-      <Handle type="source" position={Position.Bottom} isConnectable={isConnectable} className="!bg-teal-500 !w-2.5 !h-2.5" />
+      <Handle type="source" position={Position.Bottom} isConnectable={isConnectable} className="!bg-emerald-500 !w-2.5 !h-2.5" />
     </div>
   );
 }

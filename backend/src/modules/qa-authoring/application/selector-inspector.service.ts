@@ -1,9 +1,9 @@
 import axios from 'axios';
-import dns from 'dns';
 import { v4 as uuidv4 } from 'uuid';
 import { getDb } from '../../../db/schema';
 import { getIo } from '../../../realtime/gateway';
 import { getEnvConfig } from '../../../platform/env-config';
+import { validateTargetUrl } from '../../../shared/ssrf';
 
 export interface SelectorCandidate {
   selector: string;
@@ -28,6 +28,7 @@ export interface InspectSelectorsResult {
 }
 
 interface PendingInspectRpc {
+  agentId: string;
   resolve: (value: any) => void;
   timer: NodeJS.Timeout;
 }
@@ -42,62 +43,25 @@ export function resolveInspectUrlResult(payload: {
   selectors?: SelectorCandidate[];
   customMatchCount?: number | null;
   error?: string;
-}): boolean {
+}, fromAgentId?: string): boolean {
   if (!payload?.requestId) return false;
   const pending = pendingInspectRpcs.get(payload.requestId);
   if (!pending) return false;
+  if (fromAgentId && pending.agentId !== fromAgentId) {
+    return false;
+  }
   clearTimeout(pending.timer);
   pendingInspectRpcs.delete(payload.requestId);
   pending.resolve(payload);
   return true;
 }
 
-const METADATA_HOSTS = new Set([
-  '169.254.169.254',
-  'metadata.google.internal',
-  'metadata.azure.com',
-  'instance-data',
-  '100.100.100.200',
-  '0.0.0.0',
-]);
-
 export async function validateInspectionTargetUrl(rawUrl: string): Promise<{ valid: true; normalizedUrl: string } | { valid: false; reason: string }> {
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl);
-  } catch {
-    return { valid: false, reason: 'URL inválida' };
-  }
-
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return { valid: false, reason: 'Apenas protocolos http:// e https:// são permitidos' };
-  }
-
-  const host = parsed.hostname.toLowerCase();
-  if (METADATA_HOSTS.has(host) || host.startsWith('169.254.')) {
-    return { valid: false, reason: 'Endereço de metadados ou link-local bloqueado' };
-  }
-
-  // Allow explicit local QA/fixture targets cleanly
-  if (host === 'localhost' || host === '127.0.0.1' || host === 'backend' || host === 'host.docker.internal') {
-    return { valid: true, normalizedUrl: parsed.toString() };
-  }
-
-  try {
-    const addr = await new Promise<string>((resolve, reject) => {
-      dns.lookup(host, (err, address) => {
-        if (err || !address) reject(err || new Error('DNS lookup failed'));
-        else resolve(address);
-      });
-    });
-    if (addr.startsWith('169.254.') || addr.toLowerCase().startsWith('fe80:')) {
-      return { valid: false, reason: 'Endereço link-local bloqueado' };
-    }
-  } catch {
-    // Allow DNS lookup to fall through so HTTP fetch reports an explicit connection error if unreachable
-  }
-
-  return { valid: true, normalizedUrl: parsed.toString() };
+  return validateTargetUrl(rawUrl, {
+    allowLocalQaFixtures: true,
+    allowLocalInspectionEnv: process.env.ALLOW_LOCAL_INSPECTION === 'true',
+    allowDnsUnresolved: false,
+  });
 }
 
 function decodeHtml(value: string): string {
@@ -321,7 +285,7 @@ export async function inspectSelectorsForUrl(params: {
           pendingInspectRpcs.delete(requestId);
           resolve(null);
         }, 12000);
-        pendingInspectRpcs.set(requestId, { resolve, timer });
+        pendingInspectRpcs.set(requestId, { agentId: onlineAgent.id, resolve, timer });
         io!.to(`agent:${onlineAgent.id}`).emit('agent:inspect_url', {
           requestId,
           url: urlCheck.normalizedUrl,
@@ -343,25 +307,44 @@ export async function inspectSelectorsForUrl(params: {
     }
   }
 
-  // HTTP fallback when no agent is online or RPC timed out
-  let fetchUrl = urlCheck.normalizedUrl;
-  const parsedFetch = new URL(fetchUrl);
-  if (parsedFetch.hostname === 'backend') {
-    const port = getEnvConfig().port;
-    parsedFetch.hostname = '127.0.0.1';
-    parsedFetch.port = String(port);
-    fetchUrl = parsedFetch.toString();
+  // HTTP fallback when no agent is online or RPC timed out (safe redirects with SSRF revalidation)
+  let currentUrl = urlCheck.normalizedUrl;
+  let html = '';
+  for (let hop = 0; hop <= 3; hop++) {
+    let fetchUrl = currentUrl;
+    const parsedFetch = new URL(fetchUrl);
+    if (parsedFetch.hostname === 'backend') {
+      const port = getEnvConfig().port;
+      parsedFetch.hostname = '127.0.0.1';
+      parsedFetch.port = String(port);
+      fetchUrl = parsedFetch.toString();
+    }
+
+    const resp = await axios.get(fetchUrl, {
+      timeout: 10000,
+      maxRedirects: 0,
+      headers: { Accept: 'text/html,application/xhtml+xml' },
+      responseType: 'text',
+      validateStatus: (s) => s >= 200 && s < 400,
+    });
+
+    if (resp.status >= 300 && resp.status < 400 && resp.headers?.location) {
+      if (hop === 3) {
+        throw new Error('Limite de redirecionamentos atingido');
+      }
+      const nextRaw = new URL(String(resp.headers.location), currentUrl).toString();
+      const nextCheck = await validateInspectionTargetUrl(nextRaw);
+      if (!nextCheck.valid) {
+        throw new Error(`Redirecionamento bloqueado (SSRF): ${nextCheck.reason}`);
+      }
+      currentUrl = nextCheck.normalizedUrl;
+      continue;
+    }
+
+    html = typeof resp.data === 'string' ? resp.data : '';
+    break;
   }
 
-  const resp = await axios.get(fetchUrl, {
-    timeout: 10000,
-    maxRedirects: 5,
-    headers: { Accept: 'text/html,application/xhtml+xml' },
-    responseType: 'text',
-    validateStatus: (s) => s >= 200 && s < 400,
-  });
-
-  const html = typeof resp.data === 'string' ? resp.data : '';
   const extracted = extractSelectorsFromHtml(html, params.customSelector);
 
   return {

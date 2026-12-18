@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, RefreshCw } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import { formatDate } from '../../lib/utils';
 import { ephemeralApi, executionsPath, isActiveRun, scenarioLabels } from './api';
@@ -11,7 +11,10 @@ export default function EphemeralExecutionDetail() {
   const query = useQuery({
     queryKey: ['ephemeral-run', projectId, runId],
     queryFn: () => ephemeralApi.run(projectId, runId),
-    refetchInterval: query => isActiveRun(query.state.data?.state) ? 2000 : false,
+    refetchInterval: (q) => {
+      if (typeof document !== 'undefined' && document.hidden) return false;
+      return isActiveRun(q.state.data?.state) ? 2000 : false;
+    },
     retry: false,
   });
   const run = query.data;
@@ -21,10 +24,24 @@ export default function EphemeralExecutionDetail() {
     queryKey: ['ephemeral-live', projectId, runId],
     queryFn: () => ephemeralApi.live(projectId, runId),
     enabled: run?.state === 'preparing',
-    refetchInterval: active ? 900 : false,
+    refetchInterval: () => {
+      if (typeof document !== 'undefined' && document.hidden) return false;
+      return active ? 900 : false;
+    },
     retry: false,
     gcTime: 0,
   });
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (!document.hidden && isActiveRun(run?.state)) {
+        void query.refetch();
+        if (run?.state === 'preparing') void live.refetch();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [run?.state, query, live]);
   const video = useQuery({
     queryKey: ['ephemeral-video', projectId, runId],
     queryFn: () => ephemeralApi.video(projectId, runId),
@@ -52,7 +69,16 @@ export default function EphemeralExecutionDetail() {
         {run && <EphemeralRunBadge state={run.state} />}
       </header>
       {query.isPending && <p role="status" className="card p-4">Carregando execução…</p>}
-      {query.isError && <p role="alert" className="card p-4">Não foi possível acessar esta execução.</p>}
+      {query.isError && (
+        <div role="alert" className="card p-4 flex flex-wrap items-center justify-between gap-3">
+          <p className="font-mono text-xs" style={{ color: 'var(--brand)' }}>
+            Não foi possível acessar esta execução.
+          </p>
+          <button type="button" className="btn-secondary text-xs" onClick={() => void query.refetch()}>
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Tentar novamente
+          </button>
+        </div>
+      )}
       {run && (
         <>
           <div className={active || run.hasVideo ? 'grid items-start gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]' : ''}>

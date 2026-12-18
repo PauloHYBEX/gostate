@@ -5,78 +5,87 @@ import { getDb } from '../../db/schema';
 import { authenticate, requireRole, AuthRequest } from '../../shared/middleware/auth';
 import { getIo } from '../../realtime/gateway';
 import { dockerClient } from './docker-engine.client';
-import { parseJSON } from '../../shared/utils';
+import { parseJSON, redactSecrets } from '../../shared/utils';
 import { getEnvConfig } from '../../platform/env-config';
 import { logAudit } from '../../shared/audit';
+import {
+  ALLOWLISTED_BASE_IMAGES,
+  BLOCKED_CONTAINER_ENV_KEYS,
+  CONTAINER_NAME_REGEX,
+  NPM_PKG_REGEX,
+  buildSafeDockerfile,
+  filterBlockedEnv,
+  filterManagedContainerLabels,
+  isAllowedContainerImage,
+  isManagedDockerContainer,
+  validateContainerEnv,
+  validateCustomImageInput,
+} from './container-security';
+
+export {
+  ALLOWLISTED_BASE_IMAGES,
+  BLOCKED_CONTAINER_ENV_KEYS,
+  buildSafeDockerfile,
+  filterBlockedEnv,
+  filterManagedContainerLabels,
+  isAllowedContainerImage,
+  isManagedDockerContainer,
+  validateContainerEnv,
+  validateCustomImageInput,
+};
+
+interface DockerImageRow {
+  Id?: string;
+  RepoTags?: string[];
+  Size?: number;
+  Created?: number;
+}
+
+interface DockerContainerRow {
+  Id?: string;
+  Names?: string[];
+  Image?: string;
+  State?: string;
+  Status?: string;
+  Created?: number;
+  Ports?: unknown[];
+  Labels?: Record<string, string>;
+}
+
+interface EphemeralTemplateRow {
+  id: string;
+  name: string;
+  description: string | null;
+  engine: string;
+  base_image: string;
+  git_ref: string | null;
+  npm_packages_json: string;
+  env_json: string;
+  memory_mb: number;
+  nano_cpus: number;
+  ttl_seconds: number;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+interface EphemeralContainerRow {
+  id: string;
+  container_docker_id: string | null;
+  name: string;
+  template_id: string | null;
+  execution_id: string | null;
+  image_tag: string;
+  status: string;
+  host_info_json: string;
+  started_at: string | null;
+  ttl_expires_at: string | null;
+  destroyed_at: string | null;
+  destroy_reason: string | null;
+}
 
 const router = Router();
 router.use(authenticate);
-
-export const ALLOWLISTED_BASE_IMAGES = [
-  'gostate-agent:local',
-  'node:20-slim',
-  'node:22-slim',
-  'nginx:alpine',
-] as const;
-
-const IMAGE_TAG_REGEX = /^[a-z0-9][a-z0-9._:-]{0,80}$/i;
-const CONTAINER_NAME_REGEX = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,60}$/;
-const NPM_PKG_REGEX = /^(@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*(@[a-z0-9._-]+)?$/i;
-const ENV_KEY_REGEX = /^[A-Z_][A-Z0-9_]{0,63}$/;
-
-export function isManagedDockerContainer(container: { Names?: string[]; Labels?: Record<string, string> }): boolean {
-  if (container.Labels?.['gostate.managed'] === 'true') return true;
-  const names = Array.isArray(container.Names) ? container.Names : [];
-  return names.some((n) => n.replace(/^\//, '').startsWith('gostate-'));
-}
-
-export function validateCustomImageInput(input: {
-  base_image: string;
-  tag: string;
-  npm_packages?: string[];
-  env?: Record<string, string>;
-  labels?: Record<string, string>;
-}) {
-  if (!(ALLOWLISTED_BASE_IMAGES as readonly string[]).includes(input.base_image)) {
-    return { valid: false as const, error: `Base image não permitida. Permitidas: ${ALLOWLISTED_BASE_IMAGES.join(', ')}` };
-  }
-  if (!IMAGE_TAG_REGEX.test(input.tag)) {
-    return { valid: false as const, error: 'Tag de imagem inválida' };
-  }
-  for (const pkg of input.npm_packages || []) {
-    if (!NPM_PKG_REGEX.test(pkg)) {
-      return { valid: false as const, error: `Pacote npm inválido: ${pkg}` };
-    }
-  }
-  for (const [k, v] of Object.entries(input.env || {})) {
-    if (!ENV_KEY_REGEX.test(k) || /[\r\n\0]/.test(String(v))) {
-      return { valid: false as const, error: `Variável de ambiente inválida: ${k}` };
-    }
-  }
-  for (const [k, v] of Object.entries(input.labels || {})) {
-    if (!/^[a-z0-9._-]+$/i.test(k) || /[\r\n\0]/.test(String(v))) {
-      return { valid: false as const, error: `Label inválida: ${k}` };
-    }
-  }
-  return { valid: true as const };
-}
-
-export function buildSafeDockerfile(params: {
-  base_image: string;
-  npm_packages?: string[];
-  env?: Record<string, string>;
-}): string {
-  const lines = [`FROM ${params.base_image}`];
-  for (const [k, v] of Object.entries(params.env || {})) {
-    lines.push(`ENV ${k}=${JSON.stringify(String(v))}`);
-  }
-  if (params.npm_packages && params.npm_packages.length > 0 && !params.base_image.startsWith('nginx:')) {
-    const pkgs = params.npm_packages.map((p) => p.trim()).join(' ');
-    lines.push(`RUN npm install --no-audit --no-fund ${pkgs}`);
-  }
-  lines.push('LABEL gostate.managed="true"');
-  return lines.join('\n') + '\n';
-}
 
 const BuildCustomImageSchema = z.object({
   base_image: z.string().min(1),
@@ -109,13 +118,15 @@ const CreateTemplateSchema = z.object({
   ttl_seconds: z.number().int().min(30).max(3600).default(300),
 });
 
-function emitContainerEvent(payload: Record<string, unknown>) {
+function emitContainerEvent(payload: Record<string, unknown>): void {
   try {
     getIo().emit('container:update', payload);
-  } catch {}
+  } catch {
+    // Socket.IO is optional during standalone unit tests
+  }
 }
 
-router.get('/runtime-status', async (_req: AuthRequest, res: Response) => {
+router.get('/runtime-status', requireRole('admin', 'tester'), async (req: AuthRequest, res: Response) => {
   const db = getDb();
   const ping = await dockerClient.ping();
   let network: string | null = null;
@@ -126,16 +137,22 @@ router.get('/runtime-status', async (_req: AuthRequest, res: Response) => {
     try {
       const all = await dockerClient.listContainers(true);
       managedCount = all.filter(isManagedDockerContainer).length;
-    } catch {}
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn('[Containers] Falha ao contar containers gerenciados:', redactSecrets(msg));
+    }
   }
 
-  const activeEphemeralCount = (db.prepare(
-    "SELECT COUNT(*) AS n FROM ephemeral_containers WHERE status IN ('creating', 'running')"
-  ).get() as any)?.n ?? 0;
+  const activeEphemeralCount =
+    (
+      db
+        .prepare("SELECT COUNT(*) AS n FROM ephemeral_containers WHERE status IN ('creating', 'running')")
+        .get() as { n: number } | undefined
+    )?.n ?? 0;
 
   res.json({
     available: ping.available,
-    socketPath: ping.socketPath,
+    socketPath: req.user!.role === 'admin' ? ping.socketPath : null,
     engineVersion: ping.engineVersion,
     network,
     managedCount,
@@ -145,27 +162,28 @@ router.get('/runtime-status', async (_req: AuthRequest, res: Response) => {
   });
 });
 
-router.get('/images', async (_req: AuthRequest, res: Response) => {
+router.get('/images', requireRole('admin', 'tester'), async (_req: AuthRequest, res: Response) => {
   const ping = await dockerClient.ping();
   if (!ping.available) {
     res.json({ available: false, images: [], error: ping.error });
     return;
   }
   try {
-    const raw = await dockerClient.listImages();
-    const images = raw.map((img: any) => ({
+    const raw = (await dockerClient.listImages()) as DockerImageRow[];
+    const images = raw.map((img) => ({
       id: String(img.Id || '').replace(/^sha256:/, '').slice(0, 12),
-      tags: Array.isArray(img.RepoTags) ? img.RepoTags.filter((t: string) => t !== '<none>:<none>') : [],
+      tags: Array.isArray(img.RepoTags) ? img.RepoTags.filter((t) => t !== '<none>:<none>') : [],
       sizeBytes: Number(img.Size || 0),
       created: Number(img.Created || 0),
     }));
     res.json({ available: true, images });
-  } catch (err: any) {
-    res.status(502).json({ available: false, images: [], error: err?.message || 'Erro ao listar imagens' });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Erro ao listar imagens';
+    res.status(502).json({ available: false, images: [], error: msg });
   }
 });
 
-router.post('/images/build-custom', requireRole('admin', 'tester'), async (req: AuthRequest, res: Response) => {
+router.post('/images/build-custom', requireRole('admin'), async (req: AuthRequest, res: Response) => {
   const parse = BuildCustomImageSchema.safeParse(req.body);
   if (!parse.success) {
     res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() });
@@ -202,14 +220,15 @@ router.post('/images/build-custom', requireRole('admin', 'tester'), async (req: 
     });
 
     res.status(201).json({ ok: true, imageTag: fullTag, logs });
-  } catch (err: any) {
-    res.status(400).json({ error: err?.message || 'Falha ao construir imagem customizada' });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Falha ao construir imagem customizada';
+    res.status(400).json({ error: msg });
   }
 });
 
-router.get('/templates', (_req: AuthRequest, res: Response) => {
+router.get('/templates', requireRole('admin', 'tester'), (_req: AuthRequest, res: Response) => {
   const db = getDb();
-  const rows = db.prepare('SELECT * FROM ephemeral_templates ORDER BY created_at DESC').all() as any[];
+  const rows = db.prepare('SELECT * FROM ephemeral_templates ORDER BY created_at DESC').all() as EphemeralTemplateRow[];
   res.json({
     templates: rows.map((r) => ({
       ...r,
@@ -219,10 +238,17 @@ router.get('/templates', (_req: AuthRequest, res: Response) => {
   });
 });
 
-router.post('/templates', requireRole('admin', 'tester'), (req: AuthRequest, res: Response) => {
+router.post('/templates', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const parse = CreateTemplateSchema.safeParse(req.body);
   if (!parse.success) {
     res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() });
+    return;
+  }
+
+  if (!isAllowedContainerImage(parse.data.base_image)) {
+    res
+      .status(400)
+      .json({ error: `Base image não permitida. Permitidas: ${ALLOWLISTED_BASE_IMAGES.join(', ')} ou gostate-custom:*` });
     return;
   }
 
@@ -232,28 +258,29 @@ router.post('/templates', requireRole('admin', 'tester'), (req: AuthRequest, res
       return;
     }
   }
-  for (const [k, v] of Object.entries(parse.data.env)) {
-    if (!ENV_KEY_REGEX.test(k) || /[\r\n\0]/.test(String(v))) {
-      res.status(400).json({ error: `Variável de ambiente inválida: ${k}` });
-      return;
-    }
+  const envCheck = validateContainerEnv(parse.data.env);
+  if (!envCheck.valid) {
+    res.status(400).json({ error: envCheck.error });
+    return;
   }
 
   const db = getDb();
   const id = uuidv4();
   const now = new Date().toISOString();
   try {
-    db.prepare(`
+    db.prepare(
+      `
       INSERT INTO ephemeral_templates (
         id, name, description, engine, base_image, git_ref,
         npm_packages_json, env_json, memory_mb, nano_cpus, ttl_seconds, created_by, created_at, updated_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(
+    `,
+    ).run(
       id,
       parse.data.name.trim(),
       parse.data.description || null,
       parse.data.engine,
-      parse.data.base_image,
+      parse.data.base_image.trim(),
       parse.data.git_ref || null,
       JSON.stringify(parse.data.npm_packages),
       JSON.stringify(parse.data.env),
@@ -264,12 +291,12 @@ router.post('/templates', requireRole('admin', 'tester'), (req: AuthRequest, res
       now,
       now,
     );
-  } catch (err: any) {
+  } catch {
     res.status(409).json({ error: 'Já existe um template com este nome' });
     return;
   }
 
-  const row = db.prepare('SELECT * FROM ephemeral_templates WHERE id = ?').get(id) as any;
+  const row = db.prepare('SELECT * FROM ephemeral_templates WHERE id = ?').get(id) as EphemeralTemplateRow;
   res.status(201).json({
     template: {
       ...row,
@@ -279,7 +306,7 @@ router.post('/templates', requireRole('admin', 'tester'), (req: AuthRequest, res
   });
 });
 
-router.delete('/templates/:id', requireRole('admin', 'tester'), (req: AuthRequest, res: Response) => {
+router.delete('/templates/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const db = getDb();
   const existing = db.prepare('SELECT id FROM ephemeral_templates WHERE id = ?').get(req.params.id);
   if (!existing) {
@@ -290,41 +317,47 @@ router.delete('/templates/:id', requireRole('admin', 'tester'), (req: AuthReques
   res.json({ ok: true });
 });
 
-router.get('/', async (_req: AuthRequest, res: Response) => {
+router.get('/', requireRole('admin', 'tester'), async (_req: AuthRequest, res: Response) => {
   const db = getDb();
   const ping = await dockerClient.ping();
-  let containers: any[] = [];
+  let containers: Array<Record<string, unknown>> = [];
 
   if (ping.available) {
     try {
-      const raw = await dockerClient.listContainers(true);
-      containers = raw
-        .filter(isManagedDockerContainer)
-        .map((c: any) => {
-          const cleanName = Array.isArray(c.Names) && c.Names[0] ? c.Names[0].replace(/^\//, '') : String(c.Id).slice(0, 12);
-          return {
-            id: String(c.Id || '').slice(0, 12),
-            dockerId: c.Id,
-            name: cleanName,
-            image: c.Image,
-            state: c.State,
-            status: c.Status,
-            created: c.Created,
-            ports: Array.isArray(c.Ports) ? c.Ports : [],
-            labels: c.Labels || {},
-            managed: true,
-            ephemeral: c.Labels?.['gostate.ephemeral'] === 'true',
-            execId: c.Labels?.['gostate.exec_id'] || null,
-          };
-        });
-    } catch {}
+      const raw = (await dockerClient.listContainers(true)) as DockerContainerRow[];
+      containers = raw.filter(isManagedDockerContainer).map((c) => {
+        const cleanName = Array.isArray(c.Names) && c.Names[0] ? c.Names[0].replace(/^\//, '') : String(c.Id).slice(0, 12);
+        const safeLabels = filterManagedContainerLabels(c.Labels);
+        return {
+          id: String(c.Id || '').slice(0, 12),
+          dockerId: c.Id,
+          name: cleanName,
+          image: c.Image,
+          state: c.State,
+          status: c.Status,
+          created: c.Created,
+          ports: Array.isArray(c.Ports) ? c.Ports : [],
+          labels: safeLabels,
+          managed: true,
+          ephemeral: safeLabels['gostate.ephemeral'] === 'true',
+          execId: safeLabels['gostate.exec_id'] || null,
+        };
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn('[Containers] Falha ao listar containers:', redactSecrets(msg));
+    }
   }
 
-  const rawRuns = db.prepare(`
+  const rawRuns = db
+    .prepare(
+      `
     SELECT * FROM ephemeral_containers
     ORDER BY COALESCE(started_at, destroyed_at) DESC
     LIMIT 50
-  `).all() as any[];
+  `,
+    )
+    .all() as EphemeralContainerRow[];
 
   res.json({
     available: ping.available,
@@ -336,18 +369,32 @@ router.get('/', async (_req: AuthRequest, res: Response) => {
   });
 });
 
-router.post('/spawn', requireRole('admin', 'tester'), async (req: AuthRequest, res: Response) => {
+router.post('/spawn', requireRole('admin'), async (req: AuthRequest, res: Response) => {
   const parse = SpawnContainerSchema.safeParse(req.body);
   if (!parse.success) {
     res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() });
     return;
   }
 
-  for (const [k, v] of Object.entries(parse.data.env)) {
-    if (!ENV_KEY_REGEX.test(k) || /[\r\n\0]/.test(String(v))) {
-      res.status(400).json({ error: `Variável de ambiente inválida: ${k}` });
-      return;
-    }
+  const envCheck = validateContainerEnv(parse.data.env);
+  if (!envCheck.valid) {
+    res.status(400).json({ error: envCheck.error });
+    return;
+  }
+
+  const db = getDb();
+  const tpl = parse.data.template_id
+    ? (db.prepare('SELECT * FROM ephemeral_templates WHERE id = ?').get(parse.data.template_id) as
+        | EphemeralTemplateRow
+        | undefined)
+    : null;
+
+  const image = (parse.data.image || tpl?.base_image || 'gostate-agent:local').trim();
+  if (!isAllowedContainerImage(image)) {
+    res
+      .status(400)
+      .json({ error: `Imagem não permitida. Permitidas: ${ALLOWLISTED_BASE_IMAGES.join(', ')} ou gostate-custom:*` });
+    return;
   }
 
   const ping = await dockerClient.ping();
@@ -356,20 +403,14 @@ router.post('/spawn', requireRole('admin', 'tester'), async (req: AuthRequest, r
     return;
   }
 
-  const db = getDb();
-  const tpl = parse.data.template_id
-    ? (db.prepare('SELECT * FROM ephemeral_templates WHERE id = ?').get(parse.data.template_id) as any)
-    : null;
-
-  const image = parse.data.image || tpl?.base_image || 'gostate-agent:local';
   const memoryMb = parse.data.memory_mb || tpl?.memory_mb || 1024;
   const nanoCpus = parse.data.nano_cpus || tpl?.nano_cpus || 1_000_000_000;
   const containerName = parse.data.name || `gostate-runner-${uuidv4().slice(0, 8)}`;
   const network = await dockerClient.detectCurrentBackendNetwork();
 
   const mergedEnv = {
-    ...parseJSON<Record<string, string>>(tpl?.env_json, {}),
-    ...parse.data.env,
+    ...filterBlockedEnv(parseJSON<Record<string, string>>(tpl?.env_json, {})),
+    ...filterBlockedEnv(parse.data.env),
     BACKEND_URL: getEnvConfig().backendUrl,
   };
 
@@ -379,6 +420,7 @@ router.post('/spawn', requireRole('admin', 'tester'), async (req: AuthRequest, r
       Env: Object.entries(mergedEnv).map(([k, v]) => `${k}=${v}`),
       Labels: { 'gostate.managed': 'true', 'gostate.spawned_by': req.user!.id },
       HostConfig: {
+        CapDrop: ['ALL'],
         SecurityOpt: ['no-new-privileges:true'],
         PidsLimit: 256,
         Memory: memoryMb * 1024 * 1024,
@@ -389,55 +431,79 @@ router.post('/spawn', requireRole('admin', 'tester'), async (req: AuthRequest, r
     await dockerClient.startContainer(created.Id);
     emitContainerEvent({ action: 'spawned', dockerId: created.Id, imageTag: image, status: 'running' });
 
-    logAudit({ user_id: req.user!.id, action: 'spawn', entity: 'container', entity_id: created.Id, detail: `${containerName} (${image})`, ip: req.ip });
+    logAudit({
+      user_id: req.user!.id,
+      action: 'spawn',
+      entity: 'container',
+      entity_id: created.Id,
+      detail: `${containerName} (${image})`,
+      ip: req.ip,
+    });
     res.status(201).json({
       container: { id: created.Id.slice(0, 12), dockerId: created.Id, name: containerName, image, status: 'running' },
     });
-  } catch (err: any) {
-    res.status(400).json({ error: err?.message || 'Erro ao criar container' });
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Erro ao criar container';
+    res.status(400).json({ error: msg });
   }
 });
 
 async function assertManagedContainer(id: string) {
   const info = await dockerClient.inspectContainer(id);
   if (!info) return { ok: false as const, status: 404 as const, error: 'Container não encontrado' };
-  const name = String(info.Name || '').replace(/^\//, '');
-  const managed = info.Config?.Labels?.['gostate.managed'] === 'true' || name.startsWith('gostate-');
-  if (!managed) {
-    return { ok: false as const, status: 403 as const, error: 'Apenas containers gerenciados pelo goState podem ser controlados' };
+  const labels = info.Config?.Labels || {};
+  const isControllable = labels['gostate.ephemeral'] === 'true' || Boolean(labels['gostate.spawned_by']);
+  if (!isControllable) {
+    return { ok: false as const, status: 403 as const, error: 'Containers de infraestrutura core não podem ser controlados via API' };
   }
   return { ok: true as const, info };
 }
 
-router.post('/:id/restart', requireRole('admin', 'tester'), async (req: AuthRequest, res: Response) => {
-  const check = await assertManagedContainer(req.params.id).catch((err: any) => ({ ok: false as const, status: 503 as const, error: err?.message || 'Runtime indisponível' }));
-  if (!check.ok) { res.status(check.status).json({ error: check.error }); return; }
+function mapUnavailableError(err: unknown) {
+  const msg = err instanceof Error ? err.message : 'Runtime indisponível';
+  return { ok: false as const, status: 503 as const, error: msg };
+}
+
+router.post('/:id/restart', requireRole('admin'), async (req: AuthRequest, res: Response) => {
+  const check = await assertManagedContainer(req.params.id).catch(mapUnavailableError);
+  if (!check.ok) {
+    res.status(check.status).json({ error: check.error });
+    return;
+  }
 
   await dockerClient.restartContainer(req.params.id);
   emitContainerEvent({ action: 'restarted', dockerId: req.params.id, status: 'running' });
   res.json({ ok: true, id: req.params.id });
 });
 
-router.post('/:id/stop', requireRole('admin', 'tester'), async (req: AuthRequest, res: Response) => {
-  const check = await assertManagedContainer(req.params.id).catch((err: any) => ({ ok: false as const, status: 503 as const, error: err?.message || 'Runtime indisponível' }));
-  if (!check.ok) { res.status(check.status).json({ error: check.error }); return; }
+router.post('/:id/stop', requireRole('admin'), async (req: AuthRequest, res: Response) => {
+  const check = await assertManagedContainer(req.params.id).catch(mapUnavailableError);
+  if (!check.ok) {
+    res.status(check.status).json({ error: check.error });
+    return;
+  }
 
   await dockerClient.stopContainer(req.params.id);
   emitContainerEvent({ action: 'stopped', dockerId: req.params.id, status: 'exited' });
   res.json({ ok: true, id: req.params.id });
 });
 
-router.delete('/:id', requireRole('admin', 'tester'), async (req: AuthRequest, res: Response) => {
-  const check = await assertManagedContainer(req.params.id).catch((err: any) => ({ ok: false as const, status: 503 as const, error: err?.message || 'Runtime indisponível' }));
-  if (!check.ok) { res.status(check.status).json({ error: check.error }); return; }
+router.delete('/:id', requireRole('admin'), async (req: AuthRequest, res: Response) => {
+  const check = await assertManagedContainer(req.params.id).catch(mapUnavailableError);
+  if (!check.ok) {
+    res.status(check.status).json({ error: check.error });
+    return;
+  }
 
   await dockerClient.removeContainer(req.params.id, true, true);
   const db = getDb();
-  db.prepare(`
+  db.prepare(
+    `
     UPDATE ephemeral_containers
     SET status = 'destroyed', destroyed_at = COALESCE(destroyed_at, ?), destroy_reason = COALESCE(destroy_reason, 'manual_delete')
     WHERE container_docker_id LIKE ?
-  `).run(new Date().toISOString(), `${req.params.id}%`);
+  `,
+  ).run(new Date().toISOString(), `${req.params.id}%`);
   emitContainerEvent({ action: 'destroyed', dockerId: req.params.id, status: 'destroyed' });
   res.json({ ok: true, id: req.params.id });
 });

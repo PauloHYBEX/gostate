@@ -1,8 +1,11 @@
 import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { auditApi, usersApi } from '../lib/api';
-import { formatDate } from '../lib/utils';
-import { ScrollText, Loader2, X, Filter, ChevronLeft, ChevronRight } from 'lucide-react';
+import { formatDate, normalizeIp } from '@shared/formatters';
+import { ScrollText, Loader2, X, Filter, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+
+type AuditUser = Awaited<ReturnType<typeof usersApi.list>>['data']['users'][number];
+type AuditLog = Awaited<ReturnType<typeof auditApi.list>>['data']['logs'][number];
 
 const ACTION_TONES: Record<string, string> = {
   create: 'emerald',
@@ -23,13 +26,6 @@ const ENTITY_LABELS: Record<string, string> = {
   integration: 'Integração',
 };
 
-function normalizeIp(raw: string | null | undefined): string {
-  if (!raw) return '—';
-  if (raw === '::1' || raw === '::ffff:127.0.0.1') return '127.0.0.1';
-  if (raw.startsWith('::ffff:')) return raw.slice(7);
-  return raw;
-}
-
 const PAGE_SIZE = 10;
 const ACTIONS = ['create', 'update', 'delete', 'cancel', 'login'];
 
@@ -46,7 +42,7 @@ export default function AuditPage() {
       ? requestedPage - 1
       : 0;
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['audit', entityFilter, actionFilter, userFilter, page],
     queryFn: () =>
       auditApi.list({
@@ -62,9 +58,9 @@ export default function AuditPage() {
     queryKey: ['users-simple'],
     queryFn: () => usersApi.list(),
   });
-  const users: any[] = usersData?.data?.users || [];
+  const users: AuditUser[] = usersData?.data?.users || [];
 
-  const logs: any[] = data?.data?.logs || [];
+  const logs: AuditLog[] = data?.data?.logs || [];
   const total: number = data?.data?.total || 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -134,7 +130,7 @@ export default function AuditPage() {
           onChange={(e) => setFilter('user_id', e.target.value)}
         >
           <option value="">Usuário</option>
-          {users.map((u: any) => (
+          {users.map((u) => (
             <option key={u.id} value={u.id}>
               {u.name || u.email}
             </option>
@@ -158,9 +154,21 @@ export default function AuditPage() {
       </div>
 
       {isError ? (
-        <p role="alert" className="oc-pane p-4 font-mono text-xs" style={{ color: 'var(--brand)' }}>
-          Não foi possível carregar a auditoria.
-        </p>
+        <div
+          role="alert"
+          className="oc-pane p-4 flex items-center justify-between gap-3 font-mono text-xs"
+          style={{ color: 'var(--brand)' }}
+        >
+          <span>Não foi possível carregar a auditoria.</span>
+          <button
+            type="button"
+            className="btn-secondary min-h-8 py-1 px-2.5 text-xs"
+            onClick={() => void refetch()}
+          >
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+            Tentar novamente
+          </button>
+        </div>
       ) : isLoading ? (
         <div className="oc-pane p-12 flex justify-center">
           <Loader2 className="w-6 h-6 animate-spin" style={{ color: 'var(--brand)' }} />

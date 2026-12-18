@@ -4,30 +4,14 @@ import { io, type Socket } from 'socket.io-client';
 import { API_BASE } from './api';
 
 let sharedSocket: Socket | null = null;
-let lastToken: string | null = null;
 
 export function getSharedSocket(): Socket | null {
-  const token = localStorage.getItem('gostate:token');
-  if (!token) {
-    if (sharedSocket) {
-      sharedSocket.disconnect();
-      sharedSocket = null;
-      lastToken = null;
-    }
-    return null;
-  }
-
-  if (sharedSocket && lastToken === token) {
+  if (sharedSocket) {
     return sharedSocket;
   }
 
-  if (sharedSocket) {
-    sharedSocket.disconnect();
-  }
-
-  lastToken = token;
   sharedSocket = io(API_BASE || window.location.origin, {
-    auth: { token },
+    withCredentials: true,
     transports: ['websocket', 'polling'],
     reconnection: true,
     reconnectionDelay: 1500,
@@ -37,12 +21,16 @@ export function getSharedSocket(): Socket | null {
   return sharedSocket;
 }
 
-export function disconnectSharedSocket() {
+export function disconnectSharedSocket(): void {
   if (sharedSocket) {
     sharedSocket.disconnect();
     sharedSocket = null;
-    lastToken = null;
   }
+}
+
+export function reconnectSharedSocket(): Socket | null {
+  disconnectSharedSocket();
+  return getSharedSocket();
 }
 
 export function useThrottledQueryInvalidation(

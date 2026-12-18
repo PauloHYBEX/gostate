@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { extractApiError } from '@shared/formatters';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { projectMembersApi } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
-import { Plus, Trash2, Loader2, Users, Shield, Eye, Pencil, X } from 'lucide-react';
+import { Plus, Trash2, Loader2, Users, Shield, Eye, Pencil, RefreshCw, X } from 'lucide-react';
 import { useToast } from '../components/Toast';
+import TechnicalDialog from '@shared/components/TechnicalDialog';
 import { formatDate } from '../lib/utils';
 
 const ROLES = [
@@ -30,12 +32,22 @@ export default function ProjectMembersPage({ projectId }: { projectId: string })
   const [showForm, setShowForm] = useState(false);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'viewer' | 'editor' | 'admin'>('viewer');
+  interface ProjectMember {
+    id: string;
+    user_id: string;
+    name: string;
+    email: string;
+    role: 'viewer' | 'editor' | 'admin';
+    created_at?: string;
+    invited_by_name?: string | null;
+  }
+  const [confirmRemoveMember, setConfirmRemoveMember] = useState<ProjectMember | null>(null);
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['project-members', projectId],
     queryFn: () => projectMembersApi.list(projectId!),
   });
-  const members: any[] = data?.data?.members || [];
+  const members: ProjectMember[] = (data?.data?.members as ProjectMember[] | undefined) || [];
 
   const add = useMutation({
     mutationFn: () => projectMembersApi.add(projectId!, { email, role }),
@@ -46,7 +58,7 @@ export default function ProjectMembersPage({ projectId }: { projectId: string })
       setRole('viewer');
       setShowForm(false);
     },
-    onError: (e: any) => toast.error(e?.response?.data?.error || 'Erro ao adicionar membro'),
+    onError: (e: unknown) => toast.error(extractApiError(e, 'Erro ao adicionar membro')),
   });
 
   const updateRole = useMutation({
@@ -56,7 +68,7 @@ export default function ProjectMembersPage({ projectId }: { projectId: string })
       qc.invalidateQueries({ queryKey: ['project-members', projectId] });
       toast.success('Role atualizada');
     },
-    onError: (e: any) => toast.error(e?.response?.data?.error || 'Erro ao atualizar role'),
+    onError: (e: unknown) => toast.error(extractApiError(e, 'Erro ao atualizar role')),
   });
 
   const remove = useMutation({
@@ -65,7 +77,7 @@ export default function ProjectMembersPage({ projectId }: { projectId: string })
       qc.invalidateQueries({ queryKey: ['project-members', projectId] });
       toast.success('Membro removido');
     },
-    onError: (e: any) => toast.error(e?.response?.data?.error || 'Erro ao remover membro'),
+    onError: (e: unknown) => toast.error(extractApiError(e, 'Erro ao remover membro')),
   });
 
   const isAdmin = user?.role === 'admin';
@@ -146,7 +158,7 @@ export default function ProjectMembersPage({ projectId }: { projectId: string })
           </div>
           {add.isError && (
             <p className="font-mono text-xs" style={{ color: 'var(--brand)' }}>
-              {(add.error as any)?.response?.data?.error || 'Erro ao convidar'}
+              {extractApiError(add.error, 'Erro ao convidar')}
             </p>
           )}
           <button
@@ -162,9 +174,12 @@ export default function ProjectMembersPage({ projectId }: { projectId: string })
       )}
 
       {isError ? (
-        <p role="alert" className="oc-pane p-4 font-mono text-xs" style={{ color: 'var(--brand)' }}>
-          Não foi possível consultar este módulo para o projeto selecionado.
-        </p>
+        <div role="alert" className="oc-pane oc-alert-error" style={{ color: 'var(--brand)' }}>
+          <span>Não foi possível consultar este módulo para o projeto selecionado.</span>
+          <button type="button" className="btn-secondary min-h-8 py-1 px-2.5 text-xs" onClick={() => void refetch()}>
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Tentar novamente
+          </button>
+        </div>
       ) : isLoading ? (
         <div className="oc-pane p-8 flex justify-center">
           <Loader2 className="w-5 h-5 animate-spin" style={{ color: 'var(--brand)' }} />
@@ -195,7 +210,7 @@ export default function ProjectMembersPage({ projectId }: { projectId: string })
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--hair)]">
-                {members.map((m: any) => (
+                {members.map((m) => (
                   <tr key={m.id} className="hover:bg-[var(--deep)] transition-colors group">
                     <td className="px-4 py-3 min-w-0">
                       <p className="font-mono font-medium text-xs sm:text-sm break-words">{m.name}</p>
@@ -230,9 +245,7 @@ export default function ProjectMembersPage({ projectId }: { projectId: string })
                             type="button"
                             className="p-1.5 rounded opacity-70 sm:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[var(--surface-3)] hover:text-[var(--brand)] transition-all cursor-pointer"
                             style={{ color: 'var(--muted)' }}
-                            onClick={() => {
-                              if (confirm(`Remover ${m.name}?`)) remove.mutate(m.id);
-                            }}
+                            onClick={() => setConfirmRemoveMember(m)}
                             title="Remover membro"
                           >
                             <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -247,6 +260,38 @@ export default function ProjectMembersPage({ projectId }: { projectId: string })
           </div>
         </div>
       )}
+      <TechnicalDialog
+        open={Boolean(confirmRemoveMember)}
+        onClose={() => setConfirmRemoveMember(null)}
+        eyebrow="Equipe do Projeto"
+        title="Remover membro"
+        size="sm"
+        footer={
+          <>
+            <button type="button" className="btn-secondary" onClick={() => setConfirmRemoveMember(null)}>
+              Cancelar
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={remove.isPending}
+              onClick={() => {
+                if (!confirmRemoveMember) return;
+                remove.mutate(confirmRemoveMember.id);
+                setConfirmRemoveMember(null);
+              }}
+            >
+              Confirmar Remoção
+            </button>
+          </>
+        }
+      >
+        <div className="p-5">
+          <p className="prose-copy text-sm" style={{ color: 'var(--muted-2)' }}>
+            Deseja remover <strong style={{ color: 'var(--ink)' }}>{confirmRemoveMember?.name}</strong> deste projeto?
+          </p>
+        </div>
+      </TechnicalDialog>
     </div>
   );
 }

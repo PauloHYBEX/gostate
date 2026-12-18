@@ -98,8 +98,6 @@ export function buildScenarioPlaywrightScript(
   });
 
   return `const { test, expect } = require('@playwright/test');
-const path = require('path');
-const fs = require('fs');
 
 const apiMetrics = [];
 const bakedBase = ${serializedBase};
@@ -115,16 +113,20 @@ function resolveRuntimeBase() {
 
 test.afterEach(async ({}, testInfo) => {
   if (apiMetrics.length) {
-    const file = testInfo.outputPath('api-metrics.json');
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, JSON.stringify(apiMetrics, null, 2));
-    await testInfo.attach('api-metrics', { path: file, contentType: 'application/json' });
+    await testInfo.attach('api-metrics', {
+      body: Buffer.from(JSON.stringify(apiMetrics, null, 2)),
+      contentType: 'application/json',
+    });
   }
 });
 
-test(${q(title)}, async ({ page }) => {
+test(${q(title)}, async ({ page }, testInfo) => {
   const cfg = resolveRuntimeBase();
-  const rawBase = (cfg.targetMode === 'live' && cfg.liveUrl) ? cfg.liveUrl : cfg.baseUrl;
+  let rawBase = (cfg.targetMode === 'live' && cfg.liveUrl) ? cfg.liveUrl : cfg.baseUrl;
+  if (process.env.GOSTATE_BACKEND_ORIGIN && cfg.targetMode !== 'live') {
+    const cleanOrigin = String(process.env.GOSTATE_BACKEND_ORIGIN).replace(new RegExp('/+$'), '');
+    rawBase = rawBase.replace(new RegExp('^https?://backend:4000(?=/|$)', 'i'), cleanOrigin);
+  }
   const query = new URLSearchParams({
     mode: String(cfg.targetMode || 'auto'),
     expected: String(cfg.expectedOriginalStatus || 'APROVADO'),
@@ -135,12 +137,24 @@ test(${q(title)}, async ({ page }) => {
   const targetUrl = rawBase + (rawBase.includes('?') ? '&' : '?') + query.toString();
   const apiUrl = rawBase.replace(/\\/$/, '') + '/api?' + query.toString();
 
-  await test.step('CT01 — Carregar cenário QA', async () => {
+  await test.step('CT01 — Carregar cenário QA e validar título', async () => {
     await page.goto(targetUrl, { waitUntil: 'domcontentloaded' });
     await expect(page.locator('#scenario-title')).toBeVisible();
+    await page.waitForTimeout(420);
   });
 
-  await test.step('CT02 — Validar contrato e latência da API do cenário', async () => {
+  const checkpoints = Array.isArray(cfg.checkpoints) ? cfg.checkpoints.slice(0, 8) : [];
+  if (checkpoints.length > 0) {
+    await test.step('CT02 — Verificar checkpoints do cenário (' + checkpoints.length + ')', async () => {
+      for (let i = 0; i < checkpoints.length; i++) {
+        const cpLocator = page.locator('[data-testid="checkpoint-' + i + '"]');
+        await expect(cpLocator).toBeVisible();
+      }
+      await page.locator('#checkpoints-list').scrollIntoViewIfNeeded();
+    });
+  }
+
+  await test.step('CT03 — Validar contrato e latência da API do cenário', async () => {
     const started = performance.now();
     const metric = { method: 'GET', endpoint: new URL(apiUrl).pathname, url: apiUrl, status: null, durationMs: 0, contractOk: false };
     try {
@@ -158,11 +172,12 @@ test(${q(title)}, async ({ page }) => {
     }
   });
 
-  await test.step('CT03 — Validar status de homologação esperado', async () => {
+  await test.step('CT04 — Validar status de homologação e capturar evidência', async () => {
     const statusBadge = page.locator('[data-testid="scenario-status"]');
     await expect(statusBadge).toBeVisible();
     await expect(statusBadge).not.toContainText('REPROVADO');
-    await page.screenshot({ path: path.join('test-results', 'step-1.png') });
+    await page.waitForTimeout(250);
+    await page.screenshot({ path: testInfo.outputPath('step-1.png'), fullPage: false });
   });
 });
 `;

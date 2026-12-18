@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, lazy, Suspense, type ReactNode } from 'react';
 import {
   BrowserRouter,
   Routes,
@@ -22,37 +22,51 @@ import {
   Moon,
   ExternalLink,
   Wifi,
+  Loader2,
 } from 'lucide-react';
-import { MAIN_PORTAL_URL, AdminUser } from './api';
-import { disconnectSharedAdminSocket, useSocketConnected } from './lib/socket';
-import { navigateWithTransition } from './lib/viewTransition';
+import { TechnicalDialog, navigateWithTransition } from '@shared';
+import {
+  ADMIN_UNAUTHORIZED_EVENT,
+  MAIN_PORTAL_URL,
+  AdminUser,
+  fetchAdminMe,
+  logoutAdmin,
+} from './api';
+import {
+  disconnectSharedAdminSocket,
+  reconnectSharedAdminSocket,
+  useSocketConnected,
+} from './lib/socket';
 import { useTheme } from './theme';
 import GoStateLogo from './components/GoStateLogo';
-import TechnicalDialog from './components/TechnicalDialog';
-import LoginPage from './pages/LoginPage';
-import DashboardPage from './pages/DashboardPage';
-import AgentsPage from './pages/AgentsPage';
-import ContainersPage from './pages/ContainersPage';
-import UsersPage from './pages/UsersPage';
-import ArtifactsPage from './pages/ArtifactsPage';
-import LogsPage from './pages/LogsPage';
-import ApiTokensPage from './pages/ApiTokensPage';
+import { ToastProvider } from './components/Toast';
 
-function getUser(): AdminUser | null {
-  try {
-    return JSON.parse(localStorage.getItem('admin_user') || 'null');
-  } catch {
-    return null;
-  }
-}
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const AgentsPage = lazy(() => import('./pages/AgentsPage'));
+const ContainersPage = lazy(() => import('./pages/ContainersPage'));
+const UsersPage = lazy(() => import('./pages/UsersPage'));
+const ArtifactsPage = lazy(() => import('./pages/ArtifactsPage'));
+const LogsPage = lazy(() => import('./pages/LogsPage'));
+const ApiTokensPage = lazy(() => import('./pages/ApiTokensPage'));
 
-function RequireAdmin({ children }: { children: React.ReactNode }) {
-  const token = localStorage.getItem('admin_token');
-  const user = getUser();
-  if (!token || !user || user.role !== 'admin') {
-    return <Navigate to="/" replace />;
-  }
-  return <>{children}</>;
+function TowerPageLoader() {
+  return (
+    <div
+      className="flex min-h-[45vh] flex-col items-center justify-center gap-3 px-4 py-12 font-mono text-xs"
+      style={{ color: 'var(--muted-2)' }}
+      role="status"
+      aria-live="polite"
+    >
+      <div
+        className="flex items-center gap-2.5 rounded-[6px] border px-4 py-3"
+        style={{ background: 'var(--pane-solid)', borderColor: 'var(--hair)' }}
+      >
+        <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" style={{ color: 'var(--brand)' }} aria-hidden="true" />
+        <span>CARREGANDO MÓDULO DA TORRE...</span>
+      </div>
+    </div>
+  );
 }
 
 const NAV_ITEMS = [
@@ -65,20 +79,50 @@ const NAV_ITEMS = [
   { to: '/api-tokens', icon: KeyRound, label: 'API Tokens' },
 ];
 
-function TowerLayout({ children }: { children: React.ReactNode }) {
+function RequireAdmin({
+  user,
+  hydrating,
+  children,
+}: {
+  user: AdminUser | null;
+  hydrating: boolean;
+  children: ReactNode;
+}) {
+  if (hydrating) {
+    return <TowerPageLoader />;
+  }
+  if (!user || user.role !== 'admin') {
+    return <Navigate to="/" replace />;
+  }
+  return <>{children}</>;
+}
+
+function TowerLayout({
+  user,
+  onLogout,
+  children,
+}: {
+  user: AdminUser | null;
+  onLogout: () => void;
+  children: ReactNode;
+}) {
   const navigate = useNavigate();
   const location = useLocation();
-  const user = getUser();
   const { theme, toggleTheme } = useTheme();
   const socketConnected = useSocketConnected();
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const handleLogout = () => {
-    disconnectSharedAdminSocket();
-    localStorage.removeItem('admin_token');
-    localStorage.removeItem('admin_user');
-    setDrawerOpen(false);
-    navigate('/');
+  const handleLogout = async () => {
+    try {
+      await logoutAdmin();
+    } catch {
+      // Tolerates expired/revoked session before clearing local session state
+    } finally {
+      disconnectSharedAdminSocket();
+      setDrawerOpen(false);
+      onLogout();
+      navigate('/');
+    }
   };
 
   const handleNavClick = (e: React.MouseEvent<HTMLAnchorElement>, to: string) => {
@@ -98,12 +142,10 @@ function TowerLayout({ children }: { children: React.ReactNode }) {
       className="flex min-h-dvh flex-col"
       style={{ background: 'var(--bg)', color: 'var(--ink)' }}
     >
-      {/* T5 Hardware Topbar (Desktop >= 1024px horizontal tabs, Mobile/Tablet < 1024px compact + dialog drawer) */}
       <header
         className="sticky top-0 z-30 border-b backdrop-blur-md"
         style={{ background: 'var(--nav-bg)', borderColor: 'var(--hair)' }}
       >
-        {/* Strip 1: Tower identity + live status + global actions */}
         <div className="mx-auto flex h-11 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <button
@@ -119,12 +161,12 @@ function TowerLayout({ children }: { children: React.ReactNode }) {
             <NavLink
               to="/dashboard"
               onClick={(e) => handleNavClick(e, '/dashboard')}
-              className="flex min-w-0 items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] rounded"
+              className="flex min-w-0 items-center gap-2 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)]"
             >
               <GoStateLogo size={22} className="shrink-0" />
               <span className="truncate font-mono text-xs font-semibold tracking-wider" style={{ color: 'var(--ink)' }}>
                 GOSTATE <span style={{ color: 'var(--brand)' }}>//</span> TORRE{' '}
-                <span className="inline-block animate-pulse" style={{ color: 'var(--brand)' }}>
+                <span className="inline-block animate-pulse motion-reduce:animate-none" style={{ color: 'var(--brand)' }}>
                   _
                 </span>
               </span>
@@ -189,7 +231,6 @@ function TowerLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        {/* Strip 2: Horizontal route tabs (Desktop >= 1024px) */}
         <nav
           aria-label="Módulos administrativos"
           className="hidden border-t lg:block"
@@ -235,7 +276,6 @@ function TowerLayout({ children }: { children: React.ReactNode }) {
         </nav>
       </header>
 
-      {/* Mobile / Tablet Navigation Dialog Drawer (< 1024px) */}
       <TechnicalDialog
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
@@ -296,7 +336,7 @@ function TowerLayout({ children }: { children: React.ReactNode }) {
             );
           })}
 
-          <div className="border-t pt-2 mt-2" style={{ borderColor: 'var(--hair)' }}>
+          <div className="mt-2 border-t pt-2" style={{ borderColor: 'var(--hair)' }}>
             <a
               href={MAIN_PORTAL_URL}
               className="flex items-center justify-between rounded-[6px] border px-3 py-2.5 font-mono text-xs font-semibold"
@@ -309,109 +349,92 @@ function TowerLayout({ children }: { children: React.ReactNode }) {
         </nav>
       </TechnicalDialog>
 
-      {/* Main Content */}
       <main className="app-main min-w-0 flex-1">
-        {children}
+        <Suspense fallback={<TowerPageLoader />}>{children}</Suspense>
       </main>
     </div>
   );
 }
 
 export default function App() {
-  const [token, setToken] = useState(localStorage.getItem('admin_token'));
+  const [user, setUser] = useState<AdminUser | null>(null);
+  const [hydrating, setHydrating] = useState(true);
 
   useEffect(() => {
-    const onStorage = () => setToken(localStorage.getItem('admin_token'));
-    window.addEventListener('storage', onStorage);
-    return () => window.removeEventListener('storage', onStorage);
+    let active = true;
+    fetchAdminMe()
+      .then((me) => {
+        if (!active) return;
+        if (me.role === 'admin') {
+          setUser(me);
+          reconnectSharedAdminSocket();
+        } else {
+          setUser(null);
+          disconnectSharedAdminSocket();
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setUser(null);
+        disconnectSharedAdminSocket();
+      })
+      .finally(() => {
+        if (active) setHydrating(false);
+      });
+
+    const onUnauthorized = () => {
+      setUser(null);
+      disconnectSharedAdminSocket();
+    };
+    window.addEventListener(ADMIN_UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => {
+      active = false;
+      window.removeEventListener(ADMIN_UNAUTHORIZED_EVENT, onUnauthorized);
+    };
   }, []);
 
+  const handleLogin = (loggedInUser: AdminUser) => {
+    setUser(loggedInUser);
+    reconnectSharedAdminSocket();
+  };
+
+  const renderProtected = (page: ReactNode) => (
+    <RequireAdmin user={user} hydrating={hydrating}>
+      <TowerLayout user={user} onLogout={() => setUser(null)}>
+        {page}
+      </TowerLayout>
+    </RequireAdmin>
+  );
+
   return (
-    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-      <Routes>
-        <Route
-          path="/"
-          element={
-            token && getUser()?.role === 'admin' ? (
-              <Navigate to="/dashboard" replace />
-            ) : (
-              <LoginPage onLogin={() => setToken(localStorage.getItem('admin_token'))} />
-            )
-          }
-        />
-        <Route
-          path="/dashboard"
-          element={
-            <RequireAdmin>
-              <TowerLayout>
-                <DashboardPage />
-              </TowerLayout>
-            </RequireAdmin>
-          }
-        />
-        <Route
-          path="/agents"
-          element={
-            <RequireAdmin>
-              <TowerLayout>
-                <AgentsPage />
-              </TowerLayout>
-            </RequireAdmin>
-          }
-        />
-        <Route
-          path="/containers"
-          element={
-            <RequireAdmin>
-              <TowerLayout>
-                <ContainersPage />
-              </TowerLayout>
-            </RequireAdmin>
-          }
-        />
-        <Route
-          path="/users"
-          element={
-            <RequireAdmin>
-              <TowerLayout>
-                <UsersPage />
-              </TowerLayout>
-            </RequireAdmin>
-          }
-        />
-        <Route
-          path="/artifacts"
-          element={
-            <RequireAdmin>
-              <TowerLayout>
-                <ArtifactsPage />
-              </TowerLayout>
-            </RequireAdmin>
-          }
-        />
-        <Route path="/operations" element={<Navigate to="/artifacts" replace />} />
-        <Route
-          path="/logs"
-          element={
-            <RequireAdmin>
-              <TowerLayout>
-                <LogsPage />
-              </TowerLayout>
-            </RequireAdmin>
-          }
-        />
-        <Route
-          path="/api-tokens"
-          element={
-            <RequireAdmin>
-              <TowerLayout>
-                <ApiTokensPage />
-              </TowerLayout>
-            </RequireAdmin>
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
-    </BrowserRouter>
+    <ToastProvider>
+      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              hydrating ? (
+                <TowerPageLoader />
+              ) : user && user.role === 'admin' ? (
+                <Navigate to="/dashboard" replace />
+              ) : (
+                <Suspense fallback={<TowerPageLoader />}>
+                  <LoginPage onLogin={handleLogin} />
+                </Suspense>
+              )
+            }
+          />
+          <Route path="/dashboard" element={renderProtected(<DashboardPage />)} />
+          <Route path="/agents" element={renderProtected(<AgentsPage />)} />
+          <Route path="/containers" element={renderProtected(<ContainersPage />)} />
+          <Route path="/users" element={renderProtected(<UsersPage />)} />
+          <Route path="/artifacts" element={renderProtected(<ArtifactsPage />)} />
+          <Route path="/operations" element={<Navigate to="/artifacts" replace />} />
+          <Route path="/logs" element={renderProtected(<LogsPage />)} />
+          <Route path="/api-tokens" element={renderProtected(<ApiTokensPage />)} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </ToastProvider>
   );
 }

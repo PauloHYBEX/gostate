@@ -11,8 +11,14 @@ build/
 # Environment files — NEVER commit secrets
 .env
 **/.env
-.env.local
-.env.*.local
+.env.*
+**/.env.*
+!.env.example
+!**/.env.example
+
+# Keys and certificates
+*.pem
+*.key
 
 # Database & runtime data
 data/

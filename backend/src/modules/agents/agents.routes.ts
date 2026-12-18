@@ -10,6 +10,22 @@ import { getEnvConfig } from '../../platform/env-config';
 import { drainExecutionQueue, recomputeAgentCapacity } from '../execution-engine/queue-dispatcher';
 import { logAudit } from '../../shared/audit';
 
+interface AgentRow {
+  id: string;
+  name: string;
+  status: string;
+  host_type: string | null;
+  max_concurrent: number | null;
+  active_slots: number | null;
+  draining: number | null;
+  capabilities: string | null;
+  system_metrics: string | null;
+  deploy_config?: string | null;
+  token_prefix?: string | null;
+  last_heartbeat: string | null;
+  created_at: string;
+}
+
 const router = Router();
 router.use(authenticate);
 
@@ -17,12 +33,14 @@ const CreateAgentSchema = z.object({
   name: z.string().min(1).max(100),
   host_type: z.enum(['kiri', 'docker', 'vps', 'node']).default('docker'),
   max_concurrent: z.number().int().min(1).max(20).optional(),
-  capabilities: z.object({
-    browsers: z.array(z.string()).default(['chromium']),
-    frameworks: z.array(z.string()).default(['playwright']),
-    os: z.string().optional(),
-    max_concurrent: z.number().int().min(1).max(20).default(3),
-  }).default({}),
+  capabilities: z
+    .object({
+      browsers: z.array(z.string()).default(['chromium']),
+      frameworks: z.array(z.string()).default(['playwright']),
+      os: z.string().optional(),
+      max_concurrent: z.number().int().min(1).max(20).default(3),
+    })
+    .default({}),
 });
 
 const ProvisionAgentSchema = z.object({
@@ -41,9 +59,9 @@ const PatchAgentSchema = z.object({
   browsers: z.array(z.enum(['chromium', 'firefox', 'webkit'])).min(1).optional(),
 });
 
-function formatAgentRow(a: any) {
-  const caps = parseJSON<Record<string, any>>(a.capabilities, {});
-  return {
+function formatAgentRow(a: AgentRow, includeDeployConfig = false) {
+  const caps = parseJSON<Record<string, unknown>>(a.capabilities, {});
+  const row: Record<string, unknown> = {
     id: a.id,
     name: a.name,
     status: a.status,
@@ -52,11 +70,14 @@ function formatAgentRow(a: any) {
     active_slots: Number(a.active_slots || 0),
     draining: Boolean(a.draining),
     capabilities: caps,
-    system_metrics: parseJSON(a.system_metrics || '{}', {}),
-    deploy_config: parseJSON(a.deploy_config || '{}', {}),
+    system_metrics: parseJSON<Record<string, unknown>>(a.system_metrics || '{}', {}),
     last_heartbeat: a.last_heartbeat,
     created_at: a.created_at,
   };
+  if (includeDeployConfig) {
+    row.deploy_config = parseJSON<Record<string, unknown>>(a.deploy_config || '{}', {});
+  }
+  return row;
 }
 
 function buildProvisionCommands(params: {
@@ -159,15 +180,20 @@ WantedBy=multi-user.target`;
   };
 }
 
-router.get('/', (_req: AuthRequest, res: Response) => {
+router.get('/', (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const agents = db.prepare(`
+  const isAdmin = req.user!.role === 'admin';
+  const agents = db
+    .prepare(
+      `
     SELECT id, name, status, host_type, max_concurrent, active_slots, draining,
-      capabilities, system_metrics, deploy_config, last_heartbeat, created_at
+      capabilities, system_metrics${isAdmin ? ', deploy_config' : ''}, last_heartbeat, created_at
     FROM agents
     ORDER BY created_at DESC
-  `).all();
-  res.json({ agents: agents.map(formatAgentRow) });
+  `,
+    )
+    .all() as AgentRow[];
+  res.json({ agents: agents.map((a) => formatAgentRow(a, isAdmin)) });
 });
 
 router.post('/provision', requireRole('admin'), (req: AuthRequest, res: Response) => {
@@ -179,7 +205,7 @@ router.post('/provision', requireRole('admin'), (req: AuthRequest, res: Response
 
   const { name, host_type, max_concurrent, browsers, backend_url } = parse.data;
   const id = uuidv4();
-  const token = uuidv4() + '-' + uuidv4();
+  const token = `${uuidv4()}-${uuidv4()}`;
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   const tokenPrefix = token.slice(0, 8);
   const resolvedBackendUrl = (backend_url || getEnvConfig().backendUrl).replace(/\/+$/, '');
@@ -195,15 +221,17 @@ router.post('/provision', requireRole('admin'), (req: AuthRequest, res: Response
   };
 
   const db = getDb();
-  db.prepare(`
+  db.prepare(
+    `
     INSERT INTO agents (
       id, name, token, token_hash, token_prefix, status, host_type,
       max_concurrent, active_slots, draining, capabilities, deploy_config
     ) VALUES (?, ?, ?, ?, ?, 'offline', ?, ?, 0, 0, ?, ?)
-  `).run(
+  `,
+  ).run(
     id,
     name.trim(),
-    'sha256:' + tokenHash,
+    `sha256:${tokenHash}`,
     tokenHash,
     tokenPrefix,
     host_type,
@@ -212,7 +240,7 @@ router.post('/provision', requireRole('admin'), (req: AuthRequest, res: Response
     JSON.stringify(deployConfig),
   );
 
-  const created = db.prepare('SELECT * FROM agents WHERE id = ?').get(id);
+  const created = db.prepare('SELECT * FROM agents WHERE id = ?').get(id) as AgentRow;
   const commands = buildProvisionCommands({
     agentName: name.trim(),
     token,
@@ -231,7 +259,7 @@ router.post('/provision', requireRole('admin'), (req: AuthRequest, res: Response
   });
 
   res.status(201).json({
-    agent: { ...formatAgentRow(created), token_prefix: tokenPrefix },
+    agent: { ...formatAgentRow(created, true), token_prefix: tokenPrefix },
     token,
     commands,
   });
@@ -239,20 +267,25 @@ router.post('/provision', requireRole('admin'), (req: AuthRequest, res: Response
 
 router.post('/', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const parse = CreateAgentSchema.safeParse(req.body);
-  if (!parse.success) { res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() }); return; }
+  if (!parse.success) {
+    res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() });
+    return;
+  }
   const { name, capabilities, host_type } = parse.data;
   const maxConcurrent = parse.data.max_concurrent ?? capabilities.max_concurrent ?? 3;
   const mergedCaps = { ...capabilities, max_concurrent: maxConcurrent };
 
   const id = uuidv4();
-  const token = uuidv4() + '-' + uuidv4();
+  const token = `${uuidv4()}-${uuidv4()}`;
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   const tokenPrefix = token.slice(0, 8);
   const db = getDb();
-  db.prepare(`
+  db.prepare(
+    `
     INSERT INTO agents (id, name, token, token_hash, token_prefix, host_type, max_concurrent, capabilities)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(id, name, 'sha256:' + tokenHash, tokenHash, tokenPrefix, host_type, maxConcurrent, JSON.stringify(mergedCaps));
+  `,
+  ).run(id, name, `sha256:${tokenHash}`, tokenHash, tokenPrefix, host_type, maxConcurrent, JSON.stringify(mergedCaps));
 
   res.status(201).json({
     agent: {
@@ -272,13 +305,21 @@ router.post('/', requireRole('admin'), (req: AuthRequest, res: Response) => {
 
 router.get('/:id', (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const agent = db.prepare(`
+  const isAdmin = req.user!.role === 'admin';
+  const agent = db
+    .prepare(
+      `
     SELECT id, name, status, host_type, max_concurrent, active_slots, draining,
-      capabilities, system_metrics, deploy_config, last_heartbeat, created_at
+      capabilities, system_metrics${isAdmin ? ', deploy_config' : ''}, last_heartbeat, created_at
     FROM agents WHERE id = ?
-  `).get(req.params.id) as any;
-  if (!agent) { res.status(404).json({ error: 'Agente não encontrado' }); return; }
-  res.json({ agent: formatAgentRow(agent) });
+  `,
+    )
+    .get(req.params.id) as AgentRow | undefined;
+  if (!agent) {
+    res.status(404).json({ error: 'Agente não encontrado' });
+    return;
+  }
+  res.json({ agent: formatAgentRow(agent, isAdmin) });
 });
 
 router.patch('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
@@ -289,10 +330,13 @@ router.patch('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => 
   }
 
   const db = getDb();
-  const agent = db.prepare('SELECT * FROM agents WHERE id = ?').get(req.params.id) as any;
-  if (!agent) { res.status(404).json({ error: 'Agente não encontrado' }); return; }
+  const agent = db.prepare('SELECT * FROM agents WHERE id = ?').get(req.params.id) as AgentRow | undefined;
+  if (!agent) {
+    res.status(404).json({ error: 'Agente não encontrado' });
+    return;
+  }
 
-  const caps = parseJSON<Record<string, any>>(agent.capabilities, {});
+  const caps = parseJSON<Record<string, unknown>>(agent.capabilities, {});
   const nextMaxConcurrent = parse.data.max_concurrent ?? agent.max_concurrent ?? 3;
   if (parse.data.max_concurrent !== undefined) {
     caps.max_concurrent = parse.data.max_concurrent;
@@ -301,7 +345,8 @@ router.patch('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => 
     caps.browsers = parse.data.browsers;
   }
 
-  db.prepare(`
+  db.prepare(
+    `
     UPDATE agents
     SET
       name = COALESCE(?, name),
@@ -310,7 +355,8 @@ router.patch('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => 
       host_type = COALESCE(?, host_type),
       capabilities = ?
     WHERE id = ?
-  `).run(
+  `,
+  ).run(
     parse.data.name?.trim() ?? null,
     nextMaxConcurrent,
     parse.data.draining !== undefined ? (parse.data.draining ? 1 : 0) : null,
@@ -320,7 +366,11 @@ router.patch('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => 
   );
 
   let io: ReturnType<typeof getIo> | null = null;
-  try { io = getIo(); } catch { io = null; }
+  try {
+    io = getIo();
+  } catch {
+    io = null;
+  }
 
   if (parse.data.max_concurrent !== undefined || parse.data.draining !== undefined || parse.data.host_type !== undefined) {
     io?.to(`agent:${req.params.id}`).emit('agent:config_update', {
@@ -334,11 +384,15 @@ router.patch('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => 
   recomputeAgentCapacity(db, io, req.params.id);
   drainExecutionQueue(db, io);
 
-  const updated = db.prepare(`
+  const updated = db
+    .prepare(
+      `
     SELECT id, name, status, host_type, max_concurrent, active_slots, draining,
       capabilities, system_metrics, deploy_config, last_heartbeat, created_at
     FROM agents WHERE id = ?
-  `).get(req.params.id);
+  `,
+    )
+    .get(req.params.id) as AgentRow;
 
   logAudit({
     user_id: req.user!.id,
@@ -349,36 +403,66 @@ router.patch('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => 
     ip: req.ip,
   });
 
-  res.json({ agent: formatAgentRow(updated) });
+  res.json({ agent: formatAgentRow(updated, true) });
 });
 
 router.get('/:id/token', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const agent = db.prepare('SELECT id, name, token_prefix FROM agents WHERE id = ?').get(req.params.id) as any;
-  if (!agent) { res.status(404).json({ error: 'Agente não encontrado' }); return; }
-  res.json({ token_prefix: agent.token_prefix, message: 'O token completo só é exibido na criação. Se perdido, regenere com POST /:id/regenerate-token.' });
+  const agent = db.prepare('SELECT id, name, token_prefix FROM agents WHERE id = ?').get(req.params.id) as
+    | { id: string; name: string; token_prefix: string | null }
+    | undefined;
+  if (!agent) {
+    res.status(404).json({ error: 'Agente não encontrado' });
+    return;
+  }
+  res.json({
+    token_prefix: agent.token_prefix,
+    message: 'O token completo só é exibido na criação. Se perdido, regenere com POST /:id/regenerate-token.',
+  });
 });
 
 router.post('/:id/regenerate-token', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const agent = db.prepare('SELECT id, name FROM agents WHERE id = ?').get(req.params.id) as any;
-  if (!agent) { res.status(404).json({ error: 'Agente não encontrado' }); return; }
-  const newToken = uuidv4() + '-' + uuidv4();
+  const agent = db.prepare('SELECT id, name FROM agents WHERE id = ?').get(req.params.id) as
+    | { id: string; name: string }
+    | undefined;
+  if (!agent) {
+    res.status(404).json({ error: 'Agente não encontrado' });
+    return;
+  }
+  const newToken = `${uuidv4()}-${uuidv4()}`;
   const newTokenHash = crypto.createHash('sha256').update(newToken).digest('hex');
   const newTokenPrefix = newToken.slice(0, 8);
-  db.prepare('UPDATE agents SET token_hash = ?, token_prefix = ?, token = ? WHERE id = ?').run(newTokenHash, newTokenPrefix, 'sha256:' + newTokenHash, req.params.id);
-  res.json({ agent_id: agent.id, agent_name: agent.name, token: newToken, token_prefix: newTokenPrefix, warning: 'Salve este token agora — ele não poderá ser recuperado depois.' });
+  db.prepare('UPDATE agents SET token_hash = ?, token_prefix = ?, token = ? WHERE id = ?').run(
+    newTokenHash,
+    newTokenPrefix,
+    `sha256:${newTokenHash}`,
+    req.params.id,
+  );
+  res.json({
+    agent_id: agent.id,
+    agent_name: agent.name,
+    token: newToken,
+    token_prefix: newTokenPrefix,
+    warning: 'Salve este token agora — ele não poderá ser recuperado depois.',
+  });
 });
 
 router.put('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
-  const { name, capabilities } = req.body;
+  const { name, capabilities } = req.body as { name?: unknown; capabilities?: Record<string, unknown> };
   const db = getDb();
-  const agent = db.prepare('SELECT id, capabilities FROM agents WHERE id = ?').get(req.params.id) as any;
-  if (!agent) { res.status(404).json({ error: 'Agente não encontrado' }); return; }
+  const agent = db.prepare('SELECT id, capabilities FROM agents WHERE id = ?').get(req.params.id) as
+    | { id: string; capabilities: string | null }
+    | undefined;
+  if (!agent) {
+    res.status(404).json({ error: 'Agente não encontrado' });
+    return;
+  }
 
   if (name !== undefined) {
     if (!name || typeof name !== 'string' || !name.trim()) {
-      res.status(400).json({ error: 'Nome inválido' }); return;
+      res.status(400).json({ error: 'Nome inválido' });
+      return;
     }
     db.prepare('UPDATE agents SET name = ? WHERE id = ?').run(name.trim(), req.params.id);
   }
@@ -392,25 +476,34 @@ router.put('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
     }
   }
 
-  const updated = db.prepare(`
+  const updated = db
+    .prepare(
+      `
     SELECT id, name, status, host_type, max_concurrent, active_slots, draining,
       capabilities, system_metrics, deploy_config, last_heartbeat, created_at
     FROM agents WHERE id = ?
-  `).get(req.params.id) as any;
-  res.json({ agent: formatAgentRow(updated) });
+  `,
+    )
+    .get(req.params.id) as AgentRow;
+  res.json({ agent: formatAgentRow(updated, true) });
 });
 
 router.put('/:id/deploy-config', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const agent = db.prepare('SELECT id, name, token FROM agents WHERE id = ?').get(req.params.id) as any;
-  if (!agent) { res.status(404).json({ error: 'Agente não encontrado' }); return; }
+  const agent = db.prepare('SELECT id, name, deploy_config FROM agents WHERE id = ?').get(req.params.id) as
+    | { id: string; name: string; deploy_config: string | null }
+    | undefined;
+  if (!agent) {
+    res.status(404).json({ error: 'Agente não encontrado' });
+    return;
+  }
 
   const allowed = ['backend_url', 'docker_image', 'node_env', 'extra_env', 'notes', 'max_concurrent'];
   const config: Record<string, string> = {};
   for (const key of allowed) {
     if (req.body[key] !== undefined) config[key] = String(req.body[key]);
   }
-  const current = parseJSON<Record<string, unknown>>((db.prepare('SELECT deploy_config FROM agents WHERE id = ?').get(req.params.id) as any)?.deploy_config || '{}', {});
+  const current = parseJSON<Record<string, unknown>>(agent.deploy_config || '{}', {});
   const merged = { ...current, ...config };
   db.prepare('UPDATE agents SET deploy_config = ? WHERE id = ?').run(JSON.stringify(merged), req.params.id);
   res.json({ deploy_config: merged });
@@ -418,11 +511,19 @@ router.put('/:id/deploy-config', requireRole('admin'), (req: AuthRequest, res: R
 
 router.get('/:id/install-command', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const agent = db.prepare('SELECT id, name, token_prefix, max_concurrent, capabilities, deploy_config FROM agents WHERE id = ?').get(req.params.id) as any;
-  if (!agent) { res.status(404).json({ error: 'Agente não encontrado' }); return; }
+  const agent = db
+    .prepare('SELECT id, name, token_prefix, max_concurrent, capabilities, deploy_config FROM agents WHERE id = ?')
+    .get(req.params.id) as AgentRow | undefined;
+  if (!agent) {
+    res.status(404).json({ error: 'Agente não encontrado' });
+    return;
+  }
 
-  const cfg = parseJSON<Record<string, any>>(agent.deploy_config || '{}', {});
-  const caps = parseJSON<Record<string, any>>(agent.capabilities || '{}', {});
+  const cfg = parseJSON<{ backend_url?: string; max_concurrent?: string | number; node_env?: string }>(
+    agent.deploy_config || '{}',
+    {},
+  );
+  const caps = parseJSON<{ browsers?: string[] }>(agent.capabilities || '{}', {});
   const backendUrl = cfg.backend_url || getEnvConfig().backendUrl;
   const maxConcurrent = Number(cfg.max_concurrent || agent.max_concurrent || 3);
   const browsers = Array.isArray(caps.browsers) ? caps.browsers : ['chromium'];
@@ -442,38 +543,59 @@ router.get('/:id/install-command', requireRole('admin'), (req: AuthRequest, res:
     token_warning: 'O token completo não é armazenado. Use o token salvo na criação ou regenere com POST /:id/regenerate-token.',
     backend_url: backendUrl,
     commands,
-    env_vars: { AGENT_TOKEN: 'SEU_AGENT_TOKEN (salvo na criação)', BACKEND_URL: backendUrl, NODE_ENV: cfg.node_env || 'production' },
+    env_vars: {
+      AGENT_TOKEN: 'SEU_AGENT_TOKEN (salvo na criação)',
+      BACKEND_URL: backendUrl,
+      NODE_ENV: cfg.node_env || 'production',
+    },
   });
 });
 
 router.post('/:id/check-status', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const agent = db.prepare('SELECT id, name, status, last_heartbeat FROM agents WHERE id = ?').get(req.params.id) as any;
-  if (!agent) { res.status(404).json({ error: 'Agente não encontrado' }); return; }
+  const agent = db
+    .prepare('SELECT id, name, status, last_heartbeat FROM agents WHERE id = ?')
+    .get(req.params.id) as { id: string; name: string; status: string; last_heartbeat: string | null } | undefined;
+  if (!agent) {
+    res.status(404).json({ error: 'Agente não encontrado' });
+    return;
+  }
 
   if (agent.status !== 'offline' && agent.last_heartbeat) {
     const lastHb = new Date(agent.last_heartbeat).getTime();
-    const now = Date.now();
-    const diffSeconds = (now - lastHb) / 1000;
+    const diffSeconds = (Date.now() - lastHb) / 1000;
     if (diffSeconds > 45) {
       db.prepare("UPDATE agents SET status = 'offline', active_slots = 0 WHERE id = ?").run(agent.id);
-      db.prepare("UPDATE executions SET status = 'error' WHERE agent_id = ? AND status IN ('running','queued')").run(agent.id);
+      db.prepare("UPDATE executions SET status = 'error' WHERE agent_id = ? AND status IN ('running','queued')").run(
+        agent.id,
+      );
       try {
         getIo().emit('agent:offline', { agentId: agent.id, agentName: agent.name });
-      } catch { /* socket may not be ready */ }
-      res.json({ status: 'offline', changed: true, message: `Agente marcado offline (sem heartbeat há ${Math.round(diffSeconds)}s)` });
+      } catch {
+        // Socket.IO is optional during standalone unit tests
+      }
+      res.json({
+        status: 'offline',
+        changed: true,
+        message: `Agente marcado offline (sem heartbeat há ${Math.round(diffSeconds)}s)`,
+      });
       return;
     }
   }
 
-  const updated = db.prepare('SELECT id, name, status, last_heartbeat FROM agents WHERE id = ?').get(req.params.id) as any;
+  const updated = db
+    .prepare('SELECT id, name, status, last_heartbeat FROM agents WHERE id = ?')
+    .get(req.params.id) as { status: string };
   res.json({ status: updated.status, changed: false });
 });
 
 router.delete('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const agent = db.prepare('SELECT id FROM agents WHERE id = ?').get(req.params.id) as any;
-  if (!agent) { res.status(404).json({ error: 'Agente não encontrado' }); return; }
+  const agent = db.prepare('SELECT id FROM agents WHERE id = ?').get(req.params.id) as { id: string } | undefined;
+  if (!agent) {
+    res.status(404).json({ error: 'Agente não encontrado' });
+    return;
+  }
   db.prepare('UPDATE executions SET agent_id = NULL WHERE agent_id = ?').run(req.params.id);
   db.prepare('UPDATE schedules SET agent_id = NULL WHERE agent_id = ?').run(req.params.id);
   db.prepare('DELETE FROM agents WHERE id = ?').run(req.params.id);

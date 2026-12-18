@@ -13,9 +13,12 @@ import {
 } from 'lucide-react';
 import { getSharedSocket } from '../../lib/socket';
 import { formatDuration, statusLabel } from '../../lib/utils';
+import type { Execution } from '../../lib/api';
+
+type WatchExecution = Execution & { __pinned?: boolean };
 
 export interface MultiWatchGridProps {
-  executions: any[];
+  executions: Execution[];
   pinnedIds: string[];
   onTogglePin: (execId: string) => void;
   onOpenExecution: (execId: string) => void;
@@ -29,7 +32,7 @@ export default function MultiWatchGrid({
 }: MultiWatchGridProps) {
   const [framesByExec, setFramesByExec] = useState<Record<string, { image: string; frameCount: number }>>({});
   const [stepsByExec, setStepsByExec] = useState<Record<string, string>>({});
-  const [execCache, setExecCache] = useState<Record<string, any>>({});
+  const [execCache, setExecCache] = useState<Record<string, Execution>>({});
 
   const pendingFramesRef = useRef<Record<string, string>>({});
   const rafRef = useRef<number | null>(null);
@@ -47,7 +50,7 @@ export default function MultiWatchGrid({
   }, [executions]);
 
   const slotItems = useMemo(() => {
-    const selected: any[] = [];
+    const selected: WatchExecution[] = [];
     const seen = new Set<string>();
 
     for (const id of pinnedIds) {
@@ -101,14 +104,15 @@ export default function MultiWatchGrid({
       }
     };
 
-    const handleStep = (payload: any) => {
-      if (!payload?.execId || !watchedRef.current.has(payload.execId)) return;
+    const handleStep = (payload: { execId?: string; name?: string }) => {
+      const execId = payload?.execId;
+      if (!execId || !watchedRef.current.has(execId)) return;
       if (payload.name) {
-        setStepsByExec((prev) => ({ ...prev, [payload.execId]: payload.name }));
+        setStepsByExec((prev) => ({ ...prev, [execId]: payload.name! }));
       }
     };
 
-    const handleTerminal = (payload: any) => {
+    const handleTerminal = (payload: { id?: string; execId?: string; status?: Execution['status'] }) => {
       const id = payload?.id || payload?.execId;
       if (!id || !watchedRef.current.has(id)) return;
       setExecCache((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], status: payload.status || prev[id].status } } : prev));
@@ -199,9 +203,9 @@ export default function MultiWatchGrid({
                   <span>IDLE</span>
                 </div>
                 <div className="aspect-video bg-[#050505] flex flex-col items-center justify-center gap-1.5 text-center p-4">
-                  <Activity className="w-6 h-6 text-slate-600" />
-                  <p className="font-mono text-xs text-slate-400">Aguardando execução ativa ou fixada</p>
-                  <p className="text-[11px] text-slate-500">Use o botão Pin na lista para monitorar qualquer run aqui</p>
+                  <Activity className="w-6 h-6 text-[#7b8494]" />
+                  <p className="font-mono text-xs text-[#9ca3af]">Aguardando execução ativa ou fixada</p>
+                  <p className="text-[11px] text-[#7b8494]">Use o botão Pin na lista para monitorar qualquer run aqui</p>
                 </div>
               </div>
             );
@@ -280,14 +284,14 @@ export default function MultiWatchGrid({
                     className="w-full h-full object-contain"
                   />
                 ) : isActive ? (
-                  <div className="flex flex-col items-center gap-2 text-slate-300 text-xs">
+                  <div className="flex flex-col items-center gap-2 text-[#9ca3af] text-xs">
                     <Loader2 className="w-6 h-6 animate-spin text-red-500" />
                     <span className="font-mono">Conectando stream ao vivo…</span>
                   </div>
                 ) : (
                   <div className="flex flex-col items-center gap-2 text-center p-4">
                     <FileVideo className={`w-7 h-7 ${isFailed ? 'text-rose-400' : 'text-emerald-400'}`} />
-                    <p className="font-mono text-xs text-slate-200">
+                    <p className="font-mono text-xs text-white">
                       Execução concluída ({statusLabel(item.status)})
                     </p>
                     <button
@@ -301,7 +305,7 @@ export default function MultiWatchGrid({
                 )}
 
                 {frame && (
-                  <span className="absolute bottom-2 right-2 rounded bg-black/85 border border-white/15 px-1.5 py-0.5 font-mono text-[10px] text-slate-200">
+                  <span className="absolute bottom-2 right-2 rounded bg-[#050505]/90 border border-white/15 px-1.5 py-0.5 font-mono text-[10px] text-white">
                     {frame.frameCount} frames
                   </span>
                 )}

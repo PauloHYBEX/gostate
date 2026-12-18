@@ -6,6 +6,7 @@ import { getDb } from './db/schema';
 import { getPlatformSettings } from './platform/env-config';
 import { resolveQaWorkspacePath, syncQaWorkspace } from './modules/qa-hub/qa-sync.service';
 import { startEphemeralReaper } from './modules/container-runtime/ephemeral-orchestrator';
+import { drainExecutionQueue, recomputeAgentCapacity } from './modules/execution-engine/queue-dispatcher';
 
 const PORT = parseInt(process.env.PORT || '4000', 10);
 
@@ -62,18 +63,24 @@ function startExecutionWatchdog() {
           AND (julianday('now') - julianday(started_at)) * 86400 > ?
       `).all(MAX_RUNNING_SECS) as any[];
 
+      let freedAny = false;
       for (const exec of stuck) {
         console.warn(`[Watchdog] Execução ${exec.id} presa > ${MAX_RUNNING_SECS}s — marcando como error`);
         db.prepare(`UPDATE executions SET status = 'error', finished_at = datetime('now'),
           logs = COALESCE(logs, '') || '\n[Watchdog] Execução encerrada por timeout do servidor.'
           WHERE id = ?`).run(exec.id);
+        let io: ReturnType<typeof getIo> | null = null;
+        try { io = getIo(); } catch { io = null; }
         if (exec.agent_id) {
-          db.prepare(`UPDATE agents SET status = 'online' WHERE id = ?`).run(exec.agent_id);
+          recomputeAgentCapacity(db, io, exec.agent_id);
         }
+        freedAny = true;
         try {
-          const io = getIo();
-          io.emit('exec:finished', { id: exec.id, status: 'error' });
+          io?.emit('exec:finished', { id: exec.id, status: 'error' });
         } catch {}
+      }
+      if (freedAny) {
+        try { drainExecutionQueue(db, getIo()); } catch { drainExecutionQueue(db, null); }
       }
 
       const stuckQueued = db.prepare(`
@@ -144,7 +151,13 @@ server.listen(PORT, () => {
       const specsCount = (db.prepare('SELECT COUNT(*) AS n FROM qa_hub_specs').get() as any)?.n ?? 0;
       const qaPath = resolveQaWorkspacePath(db);
       if (specsCount === 0 && qaPath) {
-        const res = syncQaWorkspace(db, { workspacePath: qaPath });
+        const res = syncQaWorkspace(db, {
+          workspacePath: qaPath,
+          projectName: 'Essence',
+          importResults: false,
+          importEvidences: false,
+          syncScriptsAndPlans: true,
+        });
         console.log(`[goState Backend] AUTO_SYNC_QA concluído: ${res.specs} specs, ${res.runs} runs, ${res.evidences} evidências`);
       }
     }

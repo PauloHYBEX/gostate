@@ -1,30 +1,35 @@
 import axios from 'axios';
 
 export const API_BASE = import.meta.env.VITE_API_BASE || '';
-export const MAIN_PORTAL_URL = import.meta.env.VITE_MAIN_PORTAL_URL || 'http://localhost:5173';
+
+function resolveMainPortalUrl(): string {
+  if (import.meta.env.VITE_MAIN_PORTAL_URL) {
+    return import.meta.env.VITE_MAIN_PORTAL_URL;
+  }
+  if (typeof window !== 'undefined') {
+    return `${window.location.protocol}//${window.location.hostname}:5173`;
+  }
+  return 'http://localhost:5173';
+}
+
+export const MAIN_PORTAL_URL = resolveMainPortalUrl();
+
+export const ADMIN_UNAUTHORIZED_EVENT = 'gostate:admin-unauthorized';
 
 export const api = axios.create({
   baseURL: API_BASE,
+  withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
-});
-
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('admin_token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
 });
 
 api.interceptors.response.use(
   (r) => r,
   (err) => {
-    if (err.response?.status === 401 || err.response?.status === 403) {
-      localStorage.removeItem('admin_token');
-      localStorage.removeItem('admin_user');
-      if (window.location.pathname !== '/') {
-        window.location.href = '/';
-      }
+    const status = err?.response?.status;
+    const url: string = err?.config?.url || '';
+    const isAuthAttempt = url.includes('/api/auth/login') || url.includes('/api/auth/me');
+    if ((status === 401 || status === 403) && !isAuthAttempt && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(ADMIN_UNAUTHORIZED_EVENT));
     }
     return Promise.reject(err);
   }
@@ -335,9 +340,36 @@ export interface EphemeralTemplate {
 
 // ── API Clients ──────────────────────────────────────────────────────────────
 
+export async function loginAdmin(
+  email: string,
+  password: string
+): Promise<{ user: AdminUser; token?: string }> {
+  const res = await api.post<{ token?: string; user: AdminUser }>(
+    '/api/auth/login',
+    { email, password },
+    { headers: { 'X-Auth-Mode': 'cookie' } }
+  );
+  return res.data;
+}
+
+export async function logoutAdmin(): Promise<void> {
+  await api.post<{ ok: boolean }>('/api/auth/logout');
+}
+
+export async function fetchAdminMe(): Promise<AdminUser> {
+  const res = await api.get<{ user: AdminUser }>('/api/auth/me');
+  return res.data.user;
+}
+
 export const authApi = {
   login: (email: string, password: string) =>
-    api.post<{ token: string; user: AdminUser }>('/api/auth/login', { email, password }),
+    api.post<{ token?: string; user: AdminUser }>(
+      '/api/auth/login',
+      { email, password },
+      { headers: { 'X-Auth-Mode': 'cookie' } }
+    ),
+  logout: () => api.post<{ ok: boolean }>('/api/auth/logout'),
+  me: () => api.get<{ user: AdminUser }>('/api/auth/me'),
 };
 
 export const adminApi = {
@@ -353,7 +385,12 @@ export const adminApi = {
 
 export const qaHubApi = {
   sync: (workspacePath?: string) =>
-    api.post<QaHubSyncResult>('/api/qa-hub/sync', workspacePath ? { workspace_path: workspacePath } : {}),
+    api.post<QaHubSyncResult>('/api/qa-hub/sync', {
+      import_results: false,
+      import_evidences: false,
+      sync_scripts_and_plans: true,
+      ...(workspacePath ? { workspace_path: workspacePath } : {}),
+    }),
 };
 
 export const qaAuthoringApi = {

@@ -15,7 +15,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { projectsApi, suitesApi, testcasesApi } from '../lib/api';
-import { navigateWithTransition } from '../lib/viewTransition';
+import { navigateWithTransition } from '@shared/viewTransition';
 import EssenceRoutinesPanel from '../features/qa-authoring/EssenceRoutinesDrawer';
 
 type NamedRecord = { id: string; name: string };

@@ -5,7 +5,7 @@ import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 import { getDb } from '../../db/schema';
 import { JWT_SECRET, authenticate, AuthRequest } from '../../shared/middleware/auth';
-import { v4 as uuidv4 } from 'uuid';
+import { getIo } from '../../realtime/gateway';
 
 const router = Router();
 
@@ -19,6 +19,10 @@ const LoginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
 });
+
+function isCookieSecure(req: Request): boolean {
+  return Boolean(req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.COOKIE_SECURE === 'true');
+}
 
 router.post('/login', loginLimiter, (req: Request, res: Response) => {
   const parse = LoginSchema.safeParse(req.body);
@@ -34,8 +38,43 @@ router.post('/login', loginLimiter, (req: Request, res: Response) => {
     return;
   }
   const payload = { id: user.id, email: user.email, role: user.role, name: user.name };
-  const token = jwt.sign(payload, JWT_SECRET, { expiresIn: '8h' });
+  const tokenVersion = Number(user.token_version ?? 1);
+  const token = jwt.sign({ ...payload, tv: tokenVersion }, JWT_SECRET, { expiresIn: '8h' });
+
+  res.cookie('gostate_session', token, {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    secure: isCookieSecure(req),
+    maxAge: 8 * 60 * 60 * 1000,
+  });
+
+  const authMode = String(req.headers['x-auth-mode'] || '').trim().toLowerCase();
+  if (authMode === 'cookie') {
+    res.json({ user: payload });
+    return;
+  }
+
   res.json({ token, user: payload });
+});
+
+router.post('/logout', authenticate, (req: AuthRequest, res: Response) => {
+  const db = getDb();
+  db.prepare("UPDATE users SET token_version = COALESCE(token_version, 1) + 1, updated_at = datetime('now') WHERE id = ?")
+    .run(req.user!.id);
+
+  try {
+    getIo().in(`user:${req.user!.id}`).disconnectSockets(true);
+  } catch {}
+
+  res.clearCookie('gostate_session', {
+    httpOnly: true,
+    sameSite: 'lax',
+    path: '/',
+    secure: isCookieSecure(req),
+  });
+
+  res.json({ ok: true });
 });
 
 router.get('/me', authenticate, (req: AuthRequest, res: Response) => {

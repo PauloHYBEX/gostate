@@ -11,7 +11,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import TechnicalDialog from '../../components/TechnicalDialog';
+import TechnicalDialog from '@shared/components/TechnicalDialog';
 import { downloadAuthMedia, useAuthMediaUrl } from './AuthImage';
 
 export interface LightboxItem {
@@ -116,32 +116,32 @@ export default function Lightbox({
       size="full"
       hideHeader
       ariaLabel={displayName}
-      className="!max-w-[96vw] !bg-[#050505] !border-[var(--hair)] text-slate-100"
+      className="!max-w-[96vw] !bg-[#050505] !border-[#1f2937] text-white"
     >
       <div className="flex flex-col max-h-[calc(100dvh-3rem)] -m-5">
       {/* Top Bar */}
       <div
-        className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-[#050505] px-4 py-3"
+        className="flex flex-wrap items-center justify-between gap-3 border-b border-[#1f2937] bg-[#050505] px-4 py-3"
       >
         <div className="flex min-w-0 flex-1 items-center gap-2.5">
-          <span className="rounded-md border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-xs text-slate-300 tabular-nums">
+          <span className="rounded-[4px] border border-[#1f2937] bg-[#08080a] px-2 py-0.5 font-mono text-xs text-[#9ca3af] tabular-nums">
             {index + 1} / {items.length}
           </span>
           {bug && (
-            <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-xs font-semibold text-rose-300 shrink-0">
+            <span className="inline-flex items-center gap-1 rounded-[4px] border border-red-500/40 bg-red-500/15 px-2 py-0.5 text-xs font-semibold text-red-400 shrink-0">
               <Bug className="w-3.5 h-3.5" aria-hidden="true" />
               Bug detectado
             </span>
           )}
           {current.sprint && (
-            <span className="hidden sm:inline-flex rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-mono text-[11px] text-sky-300 shrink-0">
+            <span className="hidden sm:inline-flex rounded-[4px] border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 font-mono text-[11px] text-[#22d3ee] shrink-0">
               {current.sprint}
             </span>
           )}
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-white">{displayName}</p>
             {(current.subtitle || current.filename) && (
-              <p className="truncate font-mono text-[11px] text-slate-400">
+              <p className="truncate font-mono text-[11px] text-[#9ca3af]">
                 {current.subtitle || current.filename}
               </p>
             )}
@@ -151,7 +151,7 @@ export default function Lightbox({
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-200 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+            className="rounded-[6px] border border-[#1f2937] bg-[#08080a] p-2 text-white hover:bg-[#11141c] disabled:opacity-40 cursor-pointer"
             onClick={() => setZoom((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
             disabled={zoom <= 0.5}
             title="Diminuir zoom (-)"
@@ -159,12 +159,12 @@ export default function Lightbox({
           >
             <ZoomOut className="w-4 h-4" />
           </button>
-          <span className="min-w-[3.2rem] text-center font-mono text-xs text-slate-300 tabular-nums">
+          <span className="min-w-[3.2rem] text-center font-mono text-xs text-[#9ca3af] tabular-nums">
             {Math.round(zoom * 100)}%
           </span>
           <button
             type="button"
-            className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-200 hover:bg-slate-800 disabled:opacity-40 cursor-pointer"
+            className="rounded-[6px] border border-[#1f2937] bg-[#08080a] p-2 text-white hover:bg-[#11141c] disabled:opacity-40 cursor-pointer"
             onClick={() => setZoom((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
             disabled={zoom >= 3}
             title="Aumentar zoom (+)"
@@ -174,7 +174,7 @@ export default function Lightbox({
           </button>
           <button
             type="button"
-            className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-200 hover:bg-slate-800 cursor-pointer"
+            className="rounded-[6px] border border-[#1f2937] bg-[#08080a] p-2 text-white hover:bg-[#11141c] cursor-pointer"
             onClick={() => setZoom(1)}
             title="Ajustar (0)"
             aria-label="Resetar zoom"
@@ -183,7 +183,7 @@ export default function Lightbox({
           </button>
           <button
             type="button"
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-xs font-medium text-slate-100 hover:bg-slate-800 cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-[6px] border border-[#1f2937] bg-[#08080a] px-3 py-2 text-xs font-medium text-white hover:bg-[#11141c] cursor-pointer disabled:opacity-50"
             onClick={handleDownload}
             disabled={downloading}
             title="Baixar imagem"
@@ -193,7 +193,7 @@ export default function Lightbox({
           </button>
           <button
             type="button"
-            className="rounded-lg border border-slate-700 bg-slate-900 p-2 text-slate-200 hover:bg-rose-500/20 hover:text-rose-200 cursor-pointer"
+            className="rounded-[6px] border border-[#1f2937] bg-[#08080a] p-2 text-white hover:bg-red-500/20 hover:text-red-300 cursor-pointer"
             onClick={onClose}
             aria-label="Fechar visualizador"
             title="Fechar (Esc)"
@@ -211,7 +211,7 @@ export default function Lightbox({
             onClick={prev}
             aria-label="Imagem anterior"
             title="Anterior (←)"
-            className="fixed left-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-slate-700 bg-slate-900/90 p-2.5 text-slate-100 shadow-lg hover:bg-slate-800 cursor-pointer"
+            className="fixed left-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-[#1f2937] bg-[#08080a]/95 p-2.5 text-white hover:bg-[#11141c] cursor-pointer"
           >
             <ChevronLeft className="w-5 h-5" />
           </button>
@@ -219,19 +219,19 @@ export default function Lightbox({
 
         <div className="flex max-h-full max-w-full items-center justify-center overflow-auto">
           {loading ? (
-            <div className="flex flex-col items-center gap-2 text-slate-400">
+            <div className="flex flex-col items-center gap-2 text-[#9ca3af]">
               <Loader2 className="w-8 h-8 animate-spin" />
               <span className="text-xs">Carregando evidência…</span>
             </div>
           ) : error || !src ? (
-            <div className="rounded-xl border border-slate-800 bg-slate-900 p-8 text-center text-sm text-slate-400">
+            <div className="rounded-[6px] border border-[#1f2937] bg-[#08080a] p-8 text-center text-sm text-[#9ca3af]">
               Não foi possível carregar esta imagem.
             </div>
           ) : (
             <img
               src={src}
               alt={displayName}
-              className="rounded-lg border border-slate-800 shadow-2xl transition-transform duration-150"
+              className="rounded-[6px] border border-[#1f2937] transition-transform duration-150"
               style={{
                 maxHeight: zoom === 1 ? '76vh' : 'none',
                 maxWidth: zoom === 1 ? '90vw' : 'none',
@@ -248,7 +248,7 @@ export default function Lightbox({
             onClick={next}
             aria-label="Próxima imagem"
             title="Próxima (→)"
-            className="fixed right-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-slate-700 bg-slate-900/90 p-2.5 text-slate-100 shadow-lg hover:bg-slate-800 cursor-pointer"
+            className="fixed right-3 top-1/2 z-10 -translate-y-1/2 rounded-full border border-[#1f2937] bg-[#08080a]/95 p-2.5 text-white hover:bg-[#11141c] cursor-pointer"
           >
             <ChevronRight className="w-5 h-5" />
           </button>
@@ -257,7 +257,7 @@ export default function Lightbox({
 
       {/* Footer Hints */}
       <div
-        className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 bg-[#050505] px-4 py-2 text-[11px] text-slate-400"
+        className="flex flex-wrap items-center justify-between gap-2 border-t border-[#1f2937] bg-[#050505] px-4 py-2 text-[11px] text-[#9ca3af]"
       >
         <span>Use as setas ← / → para navegar · +/- para zoom · Esc para fechar</span>
         {items.length > 1 && (
@@ -269,10 +269,10 @@ export default function Lightbox({
                 onClick={() => { setIndex(idx); setZoom(1); }}
                 className={`h-2 rounded-full transition-all cursor-pointer ${
                   idx === index
-                    ? 'w-6 bg-sky-400'
+                    ? 'w-6 bg-[#22d3ee]'
                     : isBugEvidence(item)
-                      ? 'w-2 bg-rose-400/70 hover:bg-rose-400'
-                      : 'w-2 bg-slate-600 hover:bg-slate-400'
+                      ? 'w-2 bg-red-400/70 hover:bg-red-400'
+                      : 'w-2 bg-[#1f2937] hover:bg-[#7b8494]'
                 }`}
                 aria-label={`Ir para evidência ${idx + 1}`}
               />

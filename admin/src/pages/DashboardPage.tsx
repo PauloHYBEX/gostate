@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -18,39 +18,16 @@ import {
   Box,
   Sparkles,
 } from 'lucide-react';
+import { formatBytes, formatDateTime, extractApiError } from '@shared';
 import { adminApi, qaHubApi, healthApi, AdminOverview, LoadBalancingStrategy } from '../api';
 import { useSocketConnected, useThrottledQueryInvalidation } from '../lib/socket';
-import { ToastBanner, ToastState } from '../components/Toast';
+import { useToast } from '../components/Toast';
 
 const LB_LABELS: Record<LoadBalancingStrategy, string> = {
   weighted_least_loaded: 'Menor carga ponderada',
   round_robin: 'Round-robin (rodízio)',
   resource_aware: 'Sensível a CPU/RAM',
 };
-
-function formatBytes(bytes: number | undefined | null): string {
-  const b = Number(bytes || 0);
-  if (b < 1024) return `${b} B`;
-  if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
-  if (b < 1024 * 1024 * 1024) return `${(b / (1024 * 1024)).toFixed(1)} MB`;
-  return `${(b / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-}
-
-function formatDateTime(d: string | null | undefined): string {
-  if (!d) return 'Nunca';
-  const normalized = d.includes('T') ? d : d.replace(' ', 'T') + 'Z';
-  try {
-    return new Intl.DateTimeFormat('pt-BR', {
-      day: '2-digit',
-      month: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    }).format(new Date(normalized));
-  } catch {
-    return d;
-  }
-}
 
 function formatUptime(sec: number | undefined): string {
   if (sec === undefined) return '—';
@@ -80,7 +57,7 @@ function MatrixMeter({
       aria-valuenow={clamped}
       aria-valuemin={0}
       aria-valuemax={100}
-      style={{ '--meter-color': color } as React.CSSProperties}
+      style={{ '--meter-color': color } as CSSProperties}
     >
       {Array.from({ length: cells }, (_, i) => (
         <span key={i} className="oc-meter-cell" data-active={i < activeCount ? 'true' : 'false'} />
@@ -92,12 +69,7 @@ function MatrixMeter({
 export default function DashboardPage() {
   const qc = useQueryClient();
   const socketConnected = useSocketConnected();
-  const [toast, setToast] = useState<ToastState | null>(null);
-
-  const notify = (message: string, tone: ToastState['tone'] = 'success') => {
-    setToast({ message, tone });
-    setTimeout(() => setToast(null), 4000);
-  };
+  const { notify } = useToast();
 
   const {
     data: overviewRes,
@@ -137,8 +109,8 @@ export default function DashboardPage() {
         `QA Hub sincronizado: ${d.specs} specs, ${d.sprints} sprints, ${d.runs} resultados e ${d.evidences} evidências.`
       );
     },
-    onError: (err: any) => {
-      notify(err?.response?.data?.error || 'Falha ao sincronizar pasta QA.', 'error');
+    onError: (err: unknown) => {
+      notify(extractApiError(err, 'Falha ao sincronizar pasta QA.'), 'error');
     },
   });
 
@@ -152,7 +124,6 @@ export default function DashboardPage() {
 
   return (
     <div className="admin-page">
-      <ToastBanner toast={toast} onClose={() => setToast(null)} />
 
       {/* Header */}
       <header className="page-header">
@@ -457,7 +428,7 @@ export default function DashboardPage() {
                   <div className="flex items-center justify-between gap-2">
                     <span style={{ color: 'var(--muted)' }}>ÚLTIMA SYNC:</span>
                     <span className="tabular-nums" style={{ color: 'var(--ink)' }}>
-                      {formatDateTime(overview.qa_hub.last_synced_at)}
+                      {formatDateTime(overview.qa_hub.last_synced_at, 'Nunca')}
                     </span>
                   </div>
                 </div>
@@ -598,7 +569,7 @@ export default function DashboardPage() {
                     </div>
                     <span className="flex items-center gap-1 font-mono text-[11px] tabular-nums" style={{ color: 'var(--muted)' }}>
                       <Clock className="h-3 w-3" aria-hidden="true" />
-                      <span>{formatDateTime(entry.created_at)}</span>
+                      <span>{formatDateTime(entry.created_at, 'Nunca')}</span>
                     </span>
                   </div>
                 ))}

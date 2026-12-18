@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Loader2, AlertCircle, Sun, Moon, ArrowUpRight, Terminal, ShieldCheck } from 'lucide-react';
-import { authApi, healthApi, MAIN_PORTAL_URL } from '../api';
+import { StarfieldBackdrop, extractApiError } from '@shared';
+import { AdminUser, healthApi, loginAdmin, logoutAdmin, MAIN_PORTAL_URL } from '../api';
 import { useTheme } from '../theme';
 import GoStateLogo from '../components/GoStateLogo';
-import StarfieldBackdrop from '../components/StarfieldBackdrop';
 
 const ROTATING_PHRASES = [
   'orquestra frotas Kiri e VPS em paralelo',
@@ -11,7 +11,7 @@ const ROTATING_PHRASES = [
   'calibra provedores de IA e rate limits',
 ];
 
-export default function LoginPage({ onLogin }: { onLogin: () => void }) {
+export default function LoginPage({ onLogin }: { onLogin: (user: AdminUser) => void }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -21,6 +21,8 @@ export default function LoginPage({ onLogin }: { onLogin: () => void }) {
   const { theme, toggleTheme } = useTheme();
 
   useEffect(() => {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    if (reduced) return;
     const id = setInterval(() => {
       setPhraseIdx((i) => (i + 1) % ROTATING_PHRASES.length);
     }, 3200);
@@ -47,17 +49,19 @@ export default function LoginPage({ onLogin }: { onLogin: () => void }) {
     setError('');
     setLoading(true);
     try {
-      const res = await authApi.login(email.trim(), password);
-      const { token, user } = res.data;
+      const { user } = await loginAdmin(email.trim(), password);
       if (user.role !== 'admin') {
+        try {
+          await logoutAdmin();
+        } catch {
+          // Ignore logout failure after rejected non-admin session
+        }
         setError('Acesso restrito a contas com perfil Administrador.');
         return;
       }
-      localStorage.setItem('admin_token', token);
-      localStorage.setItem('admin_user', JSON.stringify(user));
-      onLogin();
-    } catch (err: any) {
-      setError(err?.response?.data?.error || 'Credenciais inválidas. Verifique e tente novamente.');
+      onLogin(user);
+    } catch (err: unknown) {
+      setError(extractApiError(err, 'Credenciais inválidas. Verifique e tente novamente.'));
     } finally {
       setLoading(false);
     }
@@ -73,7 +77,6 @@ export default function LoginPage({ onLogin }: { onLogin: () => void }) {
     >
       <StarfieldBackdrop />
 
-      {/* Top utility strip */}
       <header
         className="relative z-10 border-b backdrop-blur-md"
         style={{ background: 'var(--nav-bg)', borderColor: 'var(--hair)' }}
@@ -83,7 +86,7 @@ export default function LoginPage({ onLogin }: { onLogin: () => void }) {
             <GoStateLogo size={24} />
             <span className="font-mono text-xs font-semibold tracking-wider" style={{ color: 'var(--ink)' }}>
               GOSTATE <span style={{ color: 'var(--brand)' }}>//</span> TORRE{' '}
-              <span className="inline-block animate-pulse" style={{ color: 'var(--brand)' }}>
+              <span className="inline-block animate-pulse motion-reduce:animate-none" style={{ color: 'var(--brand)' }}>
                 _
               </span>
             </span>
@@ -117,9 +120,7 @@ export default function LoginPage({ onLogin }: { onLogin: () => void }) {
         </div>
       </header>
 
-      {/* Split Stage */}
       <main className="relative z-10 mx-auto grid w-full max-w-6xl flex-1 grid-cols-1 items-center gap-8 px-4 py-8 sm:px-6 lg:grid-cols-12 lg:py-12">
-        {/* Left editorial hero */}
         <section className="space-y-5 lg:col-span-7">
           <div className="flex flex-wrap items-center gap-2">
             <span className="eyebrow">Torre de Controle Administrativa</span>
@@ -180,7 +181,6 @@ export default function LoginPage({ onLogin }: { onLogin: () => void }) {
           </div>
         </section>
 
-        {/* Right Terminal Auth Window */}
         <section className="lg:col-span-5">
           <div className="oc-pane overflow-hidden">
             <div className="oc-pane-head">

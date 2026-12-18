@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { AuthRequest } from '../../shared/middleware/auth';
 import { getDb } from '../../db/schema';
-import { readCatalog } from '../qa-authoring/essence-catalog.routes';
+import { readCatalog } from '../qa-authoring/application/essence-catalog.service';
 
 export const dashboardRoutes = Router();
 

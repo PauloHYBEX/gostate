@@ -6,7 +6,13 @@ const secret = () => process.env.JWT_SECRET || 'gostate-dev-secret-change-in-pro
 export function signArtifactUrl<T extends { execution_id: string; filename: string; url: string }>(artifact: T): T {
   const baseUrl = artifact.url.split('?')[0];
   if (baseUrl.startsWith('/api/qa-hub/media/')) {
-    const relPath = normalizeRelativePath(decodeURIComponent(baseUrl.slice('/api/qa-hub/media/'.length)));
+    let decodedPath = baseUrl.slice('/api/qa-hub/media/'.length);
+    try {
+      decodedPath = decodeURIComponent(decodedPath);
+    } catch {
+      // Keep raw segment if already unescaped or malformed
+    }
+    const relPath = normalizeRelativePath(decodedPath);
     const token = signQaMediaToken(relPath);
     return { ...artifact, url: `${baseUrl}?media_token=${encodeURIComponent(token)}` };
   }

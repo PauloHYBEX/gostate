@@ -44,8 +44,12 @@ export default function ProjectDetailPage() {
 
   const archiveQuery = useQuery({
     queryKey: ['qa-catalog-available', projectId],
-    queryFn: async () =>
-      (await api.head('/api/projects/' + encodeURIComponent(projectId) + '/qa-catalog')).status === 200,
+    queryFn: async () => {
+      const res = await api.get<{ available: boolean }>(
+        '/api/projects/' + encodeURIComponent(projectId) + '/qa-catalog/availability'
+      );
+      return Boolean(res.data?.available);
+    },
     enabled: Boolean(project),
     retry: false,
   });
@@ -162,7 +166,7 @@ export default function ProjectDetailPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {user?.role !== 'viewer' && !draft && (
+              {user?.role === 'admin' && !draft && (
                 <button
                   type="button"
                   className="btn-secondary"
@@ -193,7 +197,7 @@ export default function ProjectDetailPage() {
               }}
             >
               <div>
-                <label htmlFor="edit-project-name" className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1.5">
+                <label htmlFor="edit-project-name" className="oc-label">
                   Nome do projeto
                 </label>
                 <input
@@ -207,7 +211,7 @@ export default function ProjectDetailPage() {
               </div>
 
               <div>
-                <label htmlFor="edit-project-desc" className="block font-mono text-[11px] font-semibold uppercase tracking-wider mb-1.5">
+                <label htmlFor="edit-project-desc" className="oc-label">
                   Descrição
                 </label>
                 <textarea

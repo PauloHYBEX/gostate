@@ -22,12 +22,17 @@ class GoStateReporter {
     if (!this.fd && this.eventsFile) {
       try {
         this.fd = fs.openSync(this.eventsFile, 'a');
-      } catch { return; }
+      } catch (err) {
+        console.warn(`[goState Reporter] Falha ao abrir eventsFile: ${err instanceof Error ? err.message : String(err)}`);
+        return;
+      }
     }
     if (this.fd) {
       try {
         fs.writeSync(this.fd, JSON.stringify(obj) + '\n');
-      } catch {}
+      } catch (err) {
+        console.warn(`[goState Reporter] Falha ao gravar evento: ${err instanceof Error ? err.message : String(err)}`);
+      }
     }
   }
 
@@ -93,7 +98,11 @@ class GoStateReporter {
   onEnd(result) {
     this._write({ event: 'end', timestamp: Date.now(), status: result.status });
     if (this.fd) {
-      try { fs.closeSync(this.fd); } catch {}
+      try {
+        fs.closeSync(this.fd);
+      } catch (err) {
+        console.warn(`[goState Reporter] Falha ao fechar eventsFile: ${err instanceof Error ? err.message : String(err)}`);
+      }
       this.fd = null;
     }
   }

@@ -1,7 +1,8 @@
 import Database from 'better-sqlite3';
 import axios from 'axios';
 import { validateTestCaseQuality, CaseValidationResult } from './case-validator.service';
-import { validateInspectionTargetUrl } from './selector-inspector.service';
+import { validateTargetUrl } from '../../../shared/ssrf';
+import { redactSecrets } from '../../../shared/utils';
 
 export type AiProvider = 'local-heuristic' | 'openai' | 'gemini' | 'anthropic' | 'ollama';
 
@@ -114,13 +115,13 @@ async function callExternalProvider(
 ): Promise<{ summary: string; recommendations: string[] }> {
   if (cfg.provider === 'ollama') {
     const base = (cfg.baseUrl || 'http://localhost:11434').replace(/\/+$/, '');
-    const check = await validateInspectionTargetUrl(base);
+    const check = await validateTargetUrl(base, { allowLocalhostForOllama: true });
     if (!check.valid) throw new Error(check.reason);
 
     const resp = await axios.post(
       `${base}/api/generate`,
       { model: cfg.model || 'llama3.1', prompt, stream: false, options: { temperature: cfg.temperature } },
-      { timeout: 8000 },
+      { timeout: 8000, maxRedirects: 0 },
     );
     const text = String(resp.data?.response || '').trim();
     return parseAiRecommendations(text);
@@ -128,7 +129,7 @@ async function callExternalProvider(
 
   if (cfg.provider === 'openai') {
     const base = (cfg.baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
-    const check = await validateInspectionTargetUrl(base);
+    const check = await validateTargetUrl(base);
     if (!check.valid) throw new Error(check.reason);
 
     const resp = await axios.post(
@@ -141,7 +142,7 @@ async function callExternalProvider(
           { role: 'user', content: prompt },
         ],
       },
-      { headers: { Authorization: `Bearer ${cfg.apiKey}` }, timeout: 8000 },
+      { headers: { Authorization: `Bearer ${cfg.apiKey}` }, timeout: 8000, maxRedirects: 0 },
     );
     const text = String(resp.data?.choices?.[0]?.message?.content || '').trim();
     return parseAiRecommendations(text);
@@ -149,16 +150,20 @@ async function callExternalProvider(
 
   if (cfg.provider === 'gemini') {
     const base = (cfg.baseUrl || 'https://generativelanguage.googleapis.com/v1beta').replace(/\/+$/, '');
-    const check = await validateInspectionTargetUrl(base);
+    const check = await validateTargetUrl(base);
     if (!check.valid) throw new Error(check.reason);
     const model = cfg.model || 'gemini-2.0-flash';
     const resp = await axios.post(
-      `${base}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`,
+      `${base}/models/${encodeURIComponent(model)}:generateContent`,
       {
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: { temperature: cfg.temperature },
       },
-      { timeout: 8000 },
+      {
+        headers: { 'x-goog-api-key': cfg.apiKey },
+        timeout: 8000,
+        maxRedirects: 0,
+      },
     );
     const text = String(resp.data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
     return parseAiRecommendations(text);
@@ -166,7 +171,7 @@ async function callExternalProvider(
 
   if (cfg.provider === 'anthropic') {
     const base = (cfg.baseUrl || 'https://api.anthropic.com/v1').replace(/\/+$/, '');
-    const check = await validateInspectionTargetUrl(base);
+    const check = await validateTargetUrl(base);
     if (!check.valid) throw new Error(check.reason);
     const resp = await axios.post(
       `${base}/messages`,
@@ -179,6 +184,7 @@ async function callExternalProvider(
       {
         headers: { 'x-api-key': cfg.apiKey, 'anthropic-version': '2023-06-01' },
         timeout: 8000,
+        maxRedirects: 0,
       },
     );
     const text = String(resp.data?.content?.[0]?.text || '').trim();
@@ -289,7 +295,7 @@ export async function testAiConfiguration(
       provider,
       model,
       latencyMs: Date.now() - started,
-      message: `Falha ao conectar com ${provider}: ${err?.message || 'erro de rede'}`,
+      message: `Falha ao conectar com ${provider}: ${redactSecrets(String(err?.message || 'erro de rede'))}`,
     };
   }
 }

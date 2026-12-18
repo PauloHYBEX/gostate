@@ -1,12 +1,13 @@
 import { useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, ExternalLink, Loader2, XCircle } from 'lucide-react';
 import { formatDate, formatDuration } from '../../lib/utils';
+import type { Execution } from '../../lib/api';
 
 export default function RunsHistoryTab({
   execHistory,
   flakiness,
 }: {
-  execHistory: any[];
+  execHistory: Execution[];
   flakiness: number | null;
 }) {
   const navigate = useNavigate();
@@ -47,9 +48,10 @@ export default function RunsHistoryTab({
           execHistory.map((exec) => {
             const browserText = (() => {
               try {
+                if (Array.isArray(exec.browsers)) return exec.browsers.join(', ') || 'chromium';
                 return exec.browsers ? JSON.parse(exec.browsers).join(', ') : 'chromium';
               } catch {
-                return exec.browsers || 'chromium';
+                return typeof exec.browsers === 'string' ? exec.browsers || 'chromium' : 'chromium';
               }
             })();
             return (

@@ -1,4 +1,4 @@
-@import './styles/overclock-tokens.css';
+@import '@shared/overclock-tokens.css';
 
 @tailwind base;
 @tailwind components;

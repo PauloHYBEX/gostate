@@ -19,8 +19,30 @@ after(() => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test('qa-hub sync is idempotent and indexes all 7 sprints, 68 specs, 70 runs, 504 evidences, docs, and components', async () => {
+function countMatchingFiles(dir, predicate) {
+  if (!fs.existsSync(dir)) return 0;
+  let total = 0;
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name.startsWith('.') || ['node_modules', 'storage-state', 'auth-state'].includes(entry.name)) continue;
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) total += countMatchingFiles(full, predicate);
+    else if (entry.isFile() && !/(?:^|[_.-])(secret|credentials|storageState|cookies|\.env)(?:[_.-]|$)/i.test(entry.name) && predicate(entry.name)) {
+      total += 1;
+    }
+  }
+  return total;
+}
+
+test('qa-hub sync is idempotent and indexes all sprints, specs, runs, evidences, docs, and components', async () => {
   assert.equal(fs.existsSync(realQaPath), true, `Expected read-only QA path at ${realQaPath}`);
+
+  const expectedSpecs = countMatchingFiles(path.join(realQaPath, 'suites'), (n) => /\.spec\.(?:mjs|cjs|js|ts)$/i.test(n));
+  const expectedRuns = countMatchingFiles(path.join(realQaPath, 'resultados'), (n) => n.endsWith('.result.json'));
+  const expectedEvidences = countMatchingFiles(path.join(realQaPath, 'evidencias'), () => true);
+  const expectedChamadosSpecs = countMatchingFiles(path.join(realQaPath, 'suites', 'chamados_dez_2026'), (n) => /\.spec\.(?:mjs|cjs|js|ts)$/i.test(n));
+  assert.ok(expectedSpecs >= 68);
+  assert.ok(expectedRuns >= 70);
+  assert.ok(expectedEvidences >= 504);
 
   const db = getDb();
   const detected = resolveQaWorkspacePath(db, realQaPath);
@@ -28,10 +50,10 @@ test('qa-hub sync is idempotent and indexes all 7 sprints, 68 specs, 70 runs, 50
 
   const first = syncQaWorkspace(db, { workspacePath: realQaPath });
   assert.equal(first.ok, true);
-  assert.equal(first.sprints, 7);
-  assert.equal(first.specs, 68);
-  assert.equal(first.runs, 70);
-  assert.equal(first.evidences, 504);
+  assert.ok(first.sprints >= 7);
+  assert.equal(first.specs, expectedSpecs);
+  assert.equal(first.runs, expectedRuns);
+  assert.equal(first.evidences, expectedEvidences);
   assert.ok(first.docs >= 20);
   assert.ok(first.components >= 10);
 
@@ -51,12 +73,12 @@ test('qa-hub sync is idempotent and indexes all 7 sprints, 68 specs, 70 runs, 50
 
   // Re-run sync to verify idempotency
   const second = syncQaWorkspace(db, { workspacePath: realQaPath });
-  assert.equal(second.specs, 68);
-  assert.equal(second.runs, 70);
-  assert.equal(second.evidences, 504);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM qa_hub_specs').get().n, 68);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM qa_hub_runs').get().n, 70);
-  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM qa_hub_evidences').get().n, 504);
+  assert.equal(second.specs, expectedSpecs);
+  assert.equal(second.runs, expectedRuns);
+  assert.equal(second.evidences, expectedEvidences);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM qa_hub_specs').get().n, expectedSpecs);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM qa_hub_runs').get().n, expectedRuns);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM qa_hub_evidences').get().n, expectedEvidences);
 
   // Verify HTTP endpoints + signed media + traversal guard
   const app = createApp();
@@ -79,15 +101,15 @@ test('qa-hub sync is idempotent and indexes all 7 sprints, 68 specs, 70 runs, 50
     });
     assert.equal(summaryRes.status, 200);
     const summary = await summaryRes.json();
-    assert.equal(summary.counts.specs, 68);
-    assert.equal(summary.counts.evidences, 504);
+    assert.equal(summary.counts.specs, expectedSpecs);
+    assert.equal(summary.counts.evidences, expectedEvidences);
 
     const specsRes = await fetch(`${baseUrl}/api/qa-hub/specs?sprint=chamados_dez_2026`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     assert.equal(specsRes.status, 200);
     const specsData = await specsRes.json();
-    assert.equal(specsData.specs.length, 11);
+    assert.equal(specsData.specs.length, expectedChamadosSpecs);
 
     const detailRes = await fetch(`${baseUrl}/api/qa-hub/specs/${specsData.specs[0].id}`, {
       headers: { Authorization: `Bearer ${token}` },

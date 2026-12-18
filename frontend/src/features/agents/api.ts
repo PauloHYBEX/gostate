@@ -1,4 +1,6 @@
-import { api } from '../../lib/api';
+import { api, agentsApi } from '../../lib/api';
+
+type AgentRecord = Awaited<ReturnType<typeof agentsApi.list>>['data']['agents'][number];
 
 export interface ProvisionAgentPayload {
   name: string;
@@ -9,7 +11,7 @@ export interface ProvisionAgentPayload {
 }
 
 export interface ProvisionAgentResponse {
-  agent: any;
+  agent: AgentRecord;
   token: string;
   commands: {
     kiri_powershell?: string;
@@ -27,5 +29,5 @@ export const agentsFeatureApi = {
   provision: (payload: ProvisionAgentPayload) =>
     api.post<ProvisionAgentResponse>('/api/agents/provision', payload),
   patch: (id: string, payload: { name?: string; max_concurrent?: number; draining?: boolean; host_type?: string }) =>
-    api.patch<{ agent: any }>(`/api/agents/${encodeURIComponent(id)}`, payload),
+    api.patch<{ agent: AgentRecord }>(`/api/agents/${encodeURIComponent(id)}`, payload),
 };

@@ -5,21 +5,36 @@ import { API_BASE } from '../api';
 
 let sharedSocket: Socket | null = null;
 
+function createAdminSocket(): Socket {
+  return io(API_BASE || undefined, {
+    withCredentials: true,
+    transports: ['websocket', 'polling'],
+    autoConnect: false,
+  });
+}
+
 export function getSharedAdminSocket(): Socket {
   if (!sharedSocket) {
-    const token = localStorage.getItem('admin_token') || '';
-    sharedSocket = io(API_BASE || undefined, {
-      auth: { token },
-      transports: ['websocket', 'polling'],
-      autoConnect: Boolean(token),
-    });
-  } else {
-    const token = localStorage.getItem('admin_token') || '';
-    sharedSocket.auth = { token };
-    if (token && !sharedSocket.connected) {
-      sharedSocket.connect();
-    }
+    sharedSocket = createAdminSocket();
   }
+  return sharedSocket;
+}
+
+export function connectSharedAdminSocket(): Socket {
+  const socket = getSharedAdminSocket();
+  if (!socket.connected) {
+    socket.connect();
+  }
+  return socket;
+}
+
+export function reconnectSharedAdminSocket(): Socket {
+  if (sharedSocket) {
+    sharedSocket.disconnect();
+    sharedSocket = null;
+  }
+  sharedSocket = createAdminSocket();
+  sharedSocket.connect();
   return sharedSocket;
 }
 
@@ -54,8 +69,6 @@ export function useSocketConnected(): boolean {
 /**
  * Subscribes to Socket.IO events on the single shared connection and invalidates
  * the given React Query keys with trailing throttle (`800ms` default).
- * Pauses invalidations while `document.visibilityState === 'hidden'` and performs
- * one catch-up invalidation when the tab becomes visible again if events arrived.
  */
 export function useThrottledQueryInvalidation(
   events: string[],

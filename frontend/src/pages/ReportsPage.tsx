@@ -1,10 +1,22 @@
 import { useState, useRef, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import { executionsApi, projectsApi } from '../lib/api';
+import { executionsApi, projectsApi, type Execution } from '../lib/api';
+
+type ProjectItem = Awaited<ReturnType<typeof projectsApi.list>>['data']['projects'][number];
+type ReportExecution = Execution & { api_metrics?: unknown };
+interface ApiMetricItem {
+  endpoint?: string;
+  url?: string;
+  method?: string;
+  status?: number;
+  contractOk?: boolean;
+  durationMs?: number;
+}
 import { formatDate, formatDuration, statusBadgeClass, statusLabel } from '../lib/utils';
 import {
   Activity,
+  AlertTriangle,
   BarChart3,
   Calendar,
   ChevronDown,
@@ -13,6 +25,7 @@ import {
   FileSpreadsheet,
   FileText,
   Loader2,
+  RefreshCw,
 } from 'lucide-react';
 import {
   BarChart,
@@ -29,9 +42,6 @@ import {
   Line,
   ReferenceLine,
 } from 'recharts';
-import * as XLSX from 'xlsx';
-import jsPDF from 'jspdf';
-import autoTable from 'jspdf-autotable';
 
 type PeriodKey = '1' | '7' | '30' | '90' | 'custom';
 const PERIOD_OPTS: { key: PeriodKey; label: string }[] = [
@@ -52,13 +62,13 @@ export default function ReportsPage() {
   const exportRef = useRef<HTMLDivElement>(null);
 
   const { data: projectsData } = useQuery({ queryKey: ['projects'], queryFn: () => projectsApi.list() });
-  const projects: any[] = projectsData?.data?.projects || [];
+  const projects: ProjectItem[] = projectsData?.data?.projects || [];
 
-  const { data: execData, isLoading } = useQuery({
+  const { data: execData, isLoading, isError, refetch } = useQuery({
     queryKey: ['executions-report', filterProject],
     queryFn: () => executionsApi.list({ limit: 500, ...(filterProject ? { project_id: filterProject } : {}) }),
   });
-  const allExecs: any[] = execData?.data?.executions || [];
+  const allExecs: ReportExecution[] = execData?.data?.executions || [];
 
   const now = Date.now();
   const execs = allExecs.filter((e) => {
@@ -81,14 +91,14 @@ export default function ReportsPage() {
   const cancelled = execs.filter((e) => e.status === 'cancelled').length;
   const passRate = total > 0 ? Math.round((passed / total) * 100) : 0;
   const withDur = execs.filter((e) => e.duration_ms);
-  const avgDuration = withDur.length > 0 ? Math.round(withDur.reduce((s, e) => s + e.duration_ms, 0) / withDur.length) : 0;
+  const avgDuration = withDur.length > 0 ? Math.round(withDur.reduce((s, e) => s + (e.duration_ms ?? 0), 0) / withDur.length) : 0;
 
   const apiLatencyStats = useMemo(() => {
     const endpointMap = new Map<string, { method: string; endpoint: string; count: number; errors: number; latencies: number[] }>();
     const allLatencies: number[] = [];
 
     for (const ex of execs) {
-      let metrics: any[] = [];
+      let metrics: ApiMetricItem[] = [];
       try {
         if (Array.isArray(ex.api_metrics)) metrics = ex.api_metrics;
         else if (typeof ex.api_metrics === 'string' && ex.api_metrics.trim()) metrics = JSON.parse(ex.api_metrics);
@@ -163,15 +173,16 @@ export default function ReportsPage() {
     byTc[key].total++;
     if (e.status === 'passed') byTc[key].passed++;
     else if (e.status === 'failed') byTc[key].failed++;
-    if (!byTc[key].lastAt || e.created_at > byTc[key].lastAt) {
+    if (e.created_at && (!byTc[key].lastAt || e.created_at > byTc[key].lastAt)) {
       byTc[key].lastAt = e.created_at;
       byTc[key].lastStatus = e.status;
     }
   });
   const tcRows = Object.values(byTc).sort((a, b) => b.total - a.total);
 
-  function exportExcel() {
+  async function exportExcel() {
     setShowExportMenu(false);
+    const XLSX = await import('xlsx');
     const rows = execs.map((e) => ({
       Status: statusLabel(e.status),
       'Caso / Script': e.tc_title || e.script_filename || e.id.slice(0, 8),
@@ -198,8 +209,12 @@ export default function ReportsPage() {
     XLSX.writeFile(wb, `gostate-report-${new Date().toISOString().slice(0, 10)}.xlsx`);
   }
 
-  function exportPDF() {
+  async function exportPDF() {
     setShowExportMenu(false);
+    const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([
+      import('jspdf'),
+      import('jspdf-autotable'),
+    ]);
     const doc = new jsPDF({ orientation: 'landscape' });
     doc.setFontSize(16);
     doc.setTextColor(20, 20, 20);
@@ -320,7 +335,21 @@ export default function ReportsPage() {
         </div>
       </header>
 
-      {isLoading ? (
+      {isError ? (
+        <div
+          role="alert"
+          className="oc-pane oc-alert-error"
+          style={{ borderColor: 'var(--brand)', color: 'var(--brand)' }}
+        >
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            Não foi possível carregar os relatórios de execução.
+          </span>
+          <button type="button" className="btn-secondary min-h-8 py-1 px-2.5 text-xs" onClick={() => void refetch()}>
+            <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> Tentar novamente
+          </button>
+        </div>
+      ) : isLoading ? (
         <div className="oc-pane p-12 flex justify-center">
           <Loader2 className="w-6 h-6 animate-spin" style={{ color: 'var(--brand)' }} />
         </div>
