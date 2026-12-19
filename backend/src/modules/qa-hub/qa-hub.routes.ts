@@ -6,12 +6,8 @@ import { getDb } from '../../db/schema';
 import { authenticate, AuthRequest } from '../../shared/middleware/auth';
 import { canAccessProject } from '../../shared/middleware/project-scope';
 import { parsePagination } from '../../platform/pagination';
-import {
-  normalizeRelativePath,
-  resolveQaWorkspacePath,
-  syncQaWorkspace,
-  verifyQaMediaToken,
-} from './qa-sync.service';
+import { normalizeRelativePath, verifyQaMediaToken } from './qa-media';
+import { resolveQaWorkspacePath, syncQaWorkspace } from './qa-sync.service';
 import {
   getEssenceProjectId,
   getQaHubDocById,

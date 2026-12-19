@@ -523,52 +523,118 @@ export async function fireWebhooks(
       artifact_urls: artifactFiles?.map((a) => ({ filename: a.filename, url: a.url })),
     };
 
-    const deliveryId = uuidv4();
-    const payloadForLog = intg.type === 'smtp' ? webhookData : buildPayload(intg.type, webhookData);
-    db.prepare('INSERT INTO integration_deliveries (id, integration_id, event, payload, status) VALUES (?, ?, ?, ?, ?)')
-      .run(deliveryId, intg.id, event, JSON.stringify(payloadForLog), 'pending');
+    await deliverIntegrationNotification(db, intg, event, webhookData, {
+      artifactFiles,
+      timeoutMs: 10000,
+      logSuccess: true,
+    });
+  }
+}
 
-    try {
-      if (intg.type === 'smtp') {
-        const smtpCfg = parseJSON<SmtpConfig>(intg.smtp_config, {});
-        await sendSmtpEmail(smtpCfg, webhookData, false);
-        db.prepare("UPDATE integration_deliveries SET status='delivered', status_code=200 WHERE id=?").run(deliveryId);
+export type IntegrationEvent =
+  | 'execution.started'
+  | 'execution.passed'
+  | 'execution.failed'
+  | 'execution.error'
+  | 'plan.finished';
+
+export interface DispatchIntegrationsOptions {
+  db: Database.Database;
+  event: IntegrationEvent;
+  project_id: string | null;
+  data: WebhookData;
+}
+
+async function deliverIntegrationNotification(
+  db: Database.Database,
+  intg: IntegrationRow,
+  event: string,
+  webhookData: WebhookData,
+  options?: {
+    artifactFiles?: ArtifactFileRef[];
+    timeoutMs?: number;
+    errorPrefix?: string;
+    logSuccess?: boolean;
+  },
+): Promise<void> {
+  const deliveryId = uuidv4();
+  const payloadForLog = intg.type === 'smtp' ? { event, ...webhookData } : buildPayload(intg.type, webhookData);
+  db.prepare('INSERT INTO integration_deliveries (id, integration_id, event, payload, status) VALUES (?, ?, ?, ?, ?)')
+    .run(deliveryId, intg.id, event, JSON.stringify(payloadForLog), 'pending');
+
+  try {
+    if (intg.type === 'smtp') {
+      const smtpCfg = parseJSON<SmtpConfig>(intg.smtp_config, {});
+      await sendSmtpEmail(smtpCfg, webhookData, false);
+      db.prepare("UPDATE integration_deliveries SET status='delivered', status_code=200 WHERE id=?").run(deliveryId);
+      if (options?.logSuccess) {
         console.log(`[Webhook] ${intg.label} e-mail SMTP enviado com sucesso`);
-      } else {
-        if (!(await isSafeUrl(intg.webhook_url))) {
-          const maskedUrl = maskWebhookUrl(intg.webhook_url, intg.type);
-          console.warn(`[Webhook] Blocked unsafe/private webhook URL (SSRF prevention): ${maskedUrl}`);
-          db.prepare("UPDATE integration_deliveries SET status='failed', error='Blocked unsafe URL (SSRF prevention)' WHERE id=?")
-            .run(deliveryId);
-          continue;
-        }
-
-        const payload = buildPayload(intg.type, webhookData);
-        if (intg.type === 'discord' && artifactFiles && artifactFiles.length > 0) {
-          await sendDiscordWithFiles(intg.webhook_url, payload, artifactFiles);
-          db.prepare("UPDATE integration_deliveries SET status='delivered', status_code=200 WHERE id=?").run(deliveryId);
-        } else {
-          const resp = await fetch(intg.webhook_url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload),
-            redirect: 'error',
-          });
-          db.prepare('UPDATE integration_deliveries SET status=?, status_code=? WHERE id=?')
-            .run(resp.ok ? 'delivered' : 'failed', resp.status, deliveryId);
-          if (!resp.ok) {
-            const body = await resp.text().catch(() => '');
-            console.error(`[Webhook] ${intg.label} respondeu HTTP ${resp.status}: ${redactSecrets(body.slice(0, 300))}`);
-          } else {
-            console.log(`[Webhook] ${intg.label} disparado com sucesso (HTTP ${resp.status})`);
-          }
-        }
       }
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const safeMsg = redactSecrets(msg);
-      db.prepare("UPDATE integration_deliveries SET status='failed', error=? WHERE id=?").run(safeMsg, deliveryId);
-      console.error(`[Webhook] ERRO ao disparar ${intg.label}:`, safeMsg);
+      return;
     }
+
+    if (!(await isSafeUrl(intg.webhook_url))) {
+      const maskedUrl = maskWebhookUrl(intg.webhook_url, intg.type);
+      console.warn(`[Webhook] Blocked unsafe/private webhook URL (SSRF prevention): ${maskedUrl}`);
+      db.prepare("UPDATE integration_deliveries SET status='failed', error='Blocked unsafe URL (SSRF prevention)' WHERE id=?")
+        .run(deliveryId);
+      return;
+    }
+
+    const payload = buildPayload(intg.type, webhookData);
+    const artifactFiles = options?.artifactFiles;
+    if (intg.type === 'discord' && artifactFiles && artifactFiles.length > 0) {
+      await sendDiscordWithFiles(intg.webhook_url, payload, artifactFiles);
+      db.prepare("UPDATE integration_deliveries SET status='delivered', status_code=200 WHERE id=?").run(deliveryId);
+      return;
+    }
+
+    const resp = await fetch(intg.webhook_url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      redirect: 'error',
+      ...(options?.timeoutMs ? { signal: AbortSignal.timeout(options.timeoutMs) } : {}),
+    });
+    db.prepare('UPDATE integration_deliveries SET status=?, status_code=? WHERE id=?')
+      .run(resp.ok ? 'delivered' : 'failed', resp.status, deliveryId);
+    if (!resp.ok) {
+      const body = await resp.text().catch(() => '');
+      console.error(`[Webhook] ${intg.label} respondeu HTTP ${resp.status}: ${redactSecrets(body.slice(0, 300))}`);
+    } else if (options?.logSuccess) {
+      console.log(`[Webhook] ${intg.label} disparado com sucesso (HTTP ${resp.status})`);
+    }
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    const safeMsg = redactSecrets(msg);
+    db.prepare("UPDATE integration_deliveries SET status='failed', error=? WHERE id=?").run(safeMsg, deliveryId);
+    console.error(`[Webhook] ${options?.errorPrefix || 'ERRO ao disparar'} ${intg.label}:`, safeMsg);
+  }
+}
+
+export async function dispatchIntegrations(opts: DispatchIntegrationsOptions): Promise<void> {
+  const { db, event, project_id, data } = opts;
+
+  const integrations = db
+    .prepare(
+      `
+    SELECT * FROM integrations
+    WHERE enabled = 1
+      AND (project_id IS NULL OR project_id = ?)
+  `,
+    )
+    .all(project_id ?? null) as IntegrationRow[];
+
+  for (const integration of integrations) {
+    const events = parseJSON<string[]>(integration.events, []);
+    if (!events.includes(event)) continue;
+
+    const flags = parseJSON<Record<string, boolean>>(integration.include_flags, {});
+    const enriched: WebhookData = { ...data, event };
+    if (!flags.steps) delete enriched.steps;
+    if (!flags.detailed_report) delete enriched.detailed_report;
+    if (!flags.artifacts) delete enriched.artifacts;
+
+    await deliverIntegrationNotification(db, integration, event, enriched, { timeoutMs: 10000 });
   }
 }

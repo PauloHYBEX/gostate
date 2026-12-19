@@ -24,6 +24,15 @@ function isCookieSecure(req: Request): boolean {
   return Boolean(req.secure || req.headers['x-forwarded-proto'] === 'https' || process.env.COOKIE_SECURE === 'true');
 }
 
+interface AuthUserRow {
+  id: string;
+  email: string;
+  name: string;
+  role: 'admin' | 'tester' | 'viewer';
+  password_hash: string;
+  token_version: number | null;
+}
+
 router.post('/login', loginLimiter, (req: Request, res: Response) => {
   const parse = LoginSchema.safeParse(req.body);
   if (!parse.success) {
@@ -32,7 +41,7 @@ router.post('/login', loginLimiter, (req: Request, res: Response) => {
   }
   const { email, password } = parse.data;
   const db = getDb();
-  const user = db.prepare('SELECT * FROM users WHERE email = ? AND active = 1').get(email) as any;
+  const user = db.prepare('SELECT * FROM users WHERE email = ? AND active = 1').get(email) as AuthUserRow | undefined;
   if (!user || !bcrypt.compareSync(password, user.password_hash)) {
     res.status(401).json({ error: 'Credenciais inválidas' });
     return;
@@ -65,7 +74,9 @@ router.post('/logout', authenticate, (req: AuthRequest, res: Response) => {
 
   try {
     getIo().in(`user:${req.user!.id}`).disconnectSockets(true);
-  } catch {}
+  } catch (err) {
+    console.warn('[Auth] Falha ao desconectar sockets no logout:', err instanceof Error ? err.message : String(err));
+  }
 
   res.clearCookie('gostate_session', {
     httpOnly: true,
@@ -79,7 +90,13 @@ router.post('/logout', authenticate, (req: AuthRequest, res: Response) => {
 
 router.get('/me', authenticate, (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const user = db.prepare('SELECT id, email, name, role, created_at FROM users WHERE id = ?').get(req.user!.id) as any;
+  const user = db.prepare('SELECT id, email, name, role, created_at FROM users WHERE id = ?').get(req.user!.id) as {
+    id: string;
+    email: string;
+    name: string;
+    role: string;
+    created_at: string;
+  } | undefined;
   if (!user) {
     res.status(404).json({ error: 'Usuário não encontrado' });
     return;

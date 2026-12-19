@@ -2,7 +2,7 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import { parseJSON } from '../../shared/utils';
 import { signArtifactUrl } from '../../shared/artifact-url';
-import { ESSENCE_PROJECT_DEFAULT_ID, ESSENCE_PROJECT_DEFAULT_NAME, normalizeRelativePath, signQaMediaToken } from './qa-sync.service';
+import { ESSENCE_PROJECT_DEFAULT_ID, ESSENCE_PROJECT_DEFAULT_NAME, normalizeRelativePath, signQaMediaToken } from './qa-media';
 
 interface CountRow {
   n: number;

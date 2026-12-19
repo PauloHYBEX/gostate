@@ -5,7 +5,7 @@ import { resolveAndDispatch } from '../shared/dispatch';
 import { drainExecutionQueue, recomputeAgentCapacity, syncBatchStatus } from '../modules/execution-engine/queue-dispatcher';
 import { recordAgentOutcome } from '../modules/execution-engine/load-balancer';
 import { scheduleEphemeralDestroyWithVideoFlush } from '../modules/container-runtime/ephemeral-orchestrator';
-import { resolveInspectUrlResult } from '../modules/qa-authoring/application/selector-inspector.service';
+import { resolveInspectUrlResult } from '../modules/qa-authoring/application/inspect-rpc-store';
 import { emitPulseUpdate } from '../modules/stats/pulse.service';
 import { fireWebhooks } from '../modules/integrations/notification.service';
 import { syncLiveExecutionToQaHub } from '../modules/qa-hub/qa-sync.service';

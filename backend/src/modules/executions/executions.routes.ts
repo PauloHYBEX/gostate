@@ -4,28 +4,26 @@ import rateLimit from 'express-rate-limit';
 import { getDb } from '../../db/schema';
 import { authenticate, requireProjectAccess, AuthRequest } from '../../shared/middleware/auth';
 import { canAccessProject, executionProject } from '../../shared/middleware/project-scope';
-import { signArtifactUrl } from '../../shared/artifact-url';
-import { logAudit } from '../../shared/audit';
-import { readExecLog } from '../../shared/exec-logs';
 import { AutomationBaseSchema } from '../qa-hub/qa-automation-base';
 import { validateScriptContent } from '../scripts/script-security';
 import executionArtifactsRoutes from './execution-artifacts.routes';
 import {
-  formatExecutionJson,
-  getExecutionById,
-  getExecutionDetails,
-  insertExecutionComment,
-  insertExecutionIntervention,
-  listExecutions,
-  resolveExecutionTargetProject,
-} from './executions.repository';
-import {
+  addExecutionComment,
+  addExecutionIntervention,
   authenticateAgentOrUser,
   cancelExecution,
+  changeExecutionInterventionStatus,
   createExecution,
-  getIoOptional,
+  getExecutionById,
+  getExecutionDetailPayload,
+  getExecutionLogsPayload,
+  hasExecution,
+  hasExecutionIntervention,
+  listExecutions,
   rerunExecution,
   resolveAutomationBaseResponse,
+  resolveExecutionTargetProject,
+  reviewExecution,
   transitionExecutionStatus,
 } from './executions.service';
 
@@ -161,8 +159,8 @@ router.post(
 );
 
 router.get('/:id', authenticate, (req: AuthRequest, res: Response) => {
-  const details = getExecutionDetails(getDb(), req.params.id);
-  if (!details) {
+  const detail = getExecutionDetailPayload(getDb(), req.params.id);
+  if (!detail) {
     res.status(404).json({ error: 'Execução não encontrada' });
     return;
   }
@@ -171,18 +169,7 @@ router.get('/:id', authenticate, (req: AuthRequest, res: Response) => {
     return;
   }
 
-  res.json({
-    execution: formatExecutionJson(details.execution),
-    steps: details.steps,
-    artifacts: details.artifacts.map((art) =>
-      signArtifactUrl({
-        ...art,
-        url: art.url || `/api/artifacts/${art.execution_id}/${art.filename}`,
-      }),
-    ),
-    comments: details.comments,
-    interventions: details.interventions,
-  });
+  res.json(detail);
 });
 
 router.get('/:id/automation-base', authenticate, (req: AuthRequest, res: Response) => {
@@ -247,8 +234,7 @@ router.patch('/:id/review', authenticate, (req: AuthRequest, res: Response) => {
   }
 
   const db = getDb();
-  const execution = db.prepare('SELECT id FROM executions WHERE id = ?').get(req.params.id) as { id: string } | undefined;
-  if (!execution) {
+  if (!hasExecution(db, req.params.id)) {
     res.status(404).json({ error: 'Execução não encontrada' });
     return;
   }
@@ -257,37 +243,20 @@ router.patch('/:id/review', authenticate, (req: AuthRequest, res: Response) => {
     return;
   }
 
-  db.prepare('UPDATE executions SET quality_review_status = ?, quality_review_note = ? WHERE id = ?').run(
-    parse.data.quality_review_status,
-    parse.data.quality_review_note ?? null,
+  const execution = reviewExecution(
+    db,
     req.params.id,
+    parse.data.quality_review_status,
+    parse.data.quality_review_note,
+    req.user!.id,
+    req.ip,
   );
-
-  const updated = getExecutionById(db, req.params.id)!;
-  getIoOptional()?.emit('exec:update', {
-    id: req.params.id,
-    quality_review_status: updated.quality_review_status,
-    quality_review_note: updated.quality_review_note,
-  });
-
-  logAudit({
-    user_id: req.user!.id,
-    action: 'review',
-    entity: 'execution',
-    entity_id: req.params.id,
-    detail: parse.data.quality_review_status,
-    ip: req.ip,
-  });
-
-  res.json({ execution: formatExecutionJson(updated) });
+  res.json({ execution });
 });
 
 router.get('/:id/logs', authenticate, (req: AuthRequest, res: Response) => {
-  const db = getDb();
-  const execution = db
-    .prepare('SELECT id, logs, status FROM executions WHERE id = ?')
-    .get(req.params.id) as { id: string; logs: string | null; status: string } | undefined;
-  if (!execution) {
+  const payload = getExecutionLogsPayload(getDb(), req.params.id);
+  if (!payload) {
     res.status(404).json({ error: 'Execução não encontrada' });
     return;
   }
@@ -295,8 +264,7 @@ router.get('/:id/logs', authenticate, (req: AuthRequest, res: Response) => {
     res.status(403).json({ error: 'Acesso negado ao projeto', code: 'PROJECT_ACCESS_DENIED' });
     return;
   }
-  const fileLogs = readExecLog(req.params.id);
-  res.json({ logs: fileLogs || execution.logs || '', status: execution.status });
+  res.json(payload);
 });
 
 router.post('/:id/cancel', authenticate, (req: AuthRequest, res: Response) => {
@@ -321,8 +289,7 @@ router.post('/:id/cancel', authenticate, (req: AuthRequest, res: Response) => {
 
 router.post('/:id/comments', authenticate, (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const execution = db.prepare('SELECT id FROM executions WHERE id = ?').get(req.params.id) as { id: string } | undefined;
-  if (!execution) {
+  if (!hasExecution(db, req.params.id)) {
     res.status(404).json({ error: 'Execução não encontrada' });
     return;
   }
@@ -337,7 +304,7 @@ router.post('/:id/comments', authenticate, (req: AuthRequest, res: Response) => 
     return;
   }
 
-  const comment = insertExecutionComment(db, {
+  const comment = addExecutionComment(db, {
     executionId: req.params.id,
     userId: req.user!.id,
     content: parse.data.content,
@@ -345,16 +312,12 @@ router.post('/:id/comments', authenticate, (req: AuthRequest, res: Response) => 
     timestampMs: parse.data.timestamp_ms,
   });
 
-  getIoOptional()?.emit('exec:comment', { execId: req.params.id, comment });
   res.status(201).json({ comment });
 });
 
 router.post('/:id/interventions', authenticate, (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const execution = db.prepare('SELECT id, status FROM executions WHERE id = ?').get(req.params.id) as
-    | { id: string; status: string }
-    | undefined;
-  if (!execution) {
+  if (!hasExecution(db, req.params.id)) {
     res.status(404).json({ error: 'Execução não encontrada' });
     return;
   }
@@ -369,7 +332,7 @@ router.post('/:id/interventions', authenticate, (req: AuthRequest, res: Response
     return;
   }
 
-  const intervention = insertExecutionIntervention(db, {
+  const intervention = addExecutionIntervention(db, {
     executionId: req.params.id,
     userId: req.user!.id,
     type: parse.data.type,
@@ -379,16 +342,12 @@ router.post('/:id/interventions', authenticate, (req: AuthRequest, res: Response
     targetTimestampMs: parse.data.target_timestamp_ms,
   });
 
-  getIoOptional()?.emit('exec:intervention', { execId: req.params.id, intervention });
   res.status(201).json({ intervention });
 });
 
 router.patch('/:id/interventions/:interventionId', authenticate, (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const intervention = db
-    .prepare('SELECT id FROM execution_interventions WHERE id = ? AND execution_id = ?')
-    .get(req.params.interventionId, req.params.id) as { id: string } | undefined;
-  if (!intervention) {
+  if (!hasExecutionIntervention(db, req.params.interventionId, req.params.id)) {
     res.status(404).json({ error: 'Intervenção não encontrada' });
     return;
   }
@@ -403,26 +362,12 @@ router.patch('/:id/interventions/:interventionId', authenticate, (req: AuthReque
     return;
   }
 
-  db.prepare(
-    `
-    UPDATE execution_interventions
-    SET status = ?, resolved_at = CASE WHEN ? IN ('applied','rejected','cancelled') THEN datetime('now') ELSE resolved_at END
-    WHERE id = ?
-  `,
-  ).run(parse.data.status, parse.data.status, req.params.interventionId);
-
-  const updated = db
-    .prepare(
-      `
-    SELECT i.*, u.name as user_name
-    FROM execution_interventions i
-    JOIN users u ON u.id = i.user_id
-    WHERE i.id = ?
-  `,
-    )
-    .get(req.params.interventionId);
-
-  getIoOptional()?.emit('exec:intervention', { execId: req.params.id, intervention: updated });
+  const updated = changeExecutionInterventionStatus(
+    db,
+    req.params.id,
+    req.params.interventionId,
+    parse.data.status,
+  );
   res.json({ intervention: updated });
 });
 

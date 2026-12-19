@@ -107,7 +107,9 @@ function resolveRuntimeBase() {
     if (process.env.GOSTATE_AUTOMATION_BASE) {
       return { ...bakedBase, ...JSON.parse(process.env.GOSTATE_AUTOMATION_BASE) };
     }
-  } catch {}
+  } catch (err) {
+    console.warn('[qa-automation-base] GOSTATE_AUTOMATION_BASE inválido, usando bakedBase:', err instanceof Error ? err.message : String(err));
+  }
   return bakedBase;
 }
 

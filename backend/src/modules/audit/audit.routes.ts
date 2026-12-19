@@ -10,7 +10,7 @@ router.get('/', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const { user_id, entity, action, limit = '100', offset = '0' } = req.query as Record<string, string>;
 
   const conditions: string[] = [];
-  const params: any[] = [];
+  const params: string[] = [];
 
   if (user_id) { conditions.push('al.user_id = ?'); params.push(user_id); }
   if (entity) { conditions.push('al.entity = ?'); params.push(entity); }
@@ -25,9 +25,9 @@ router.get('/', requireRole('admin'), (req: AuthRequest, res: Response) => {
     ${where}
     ORDER BY al.created_at DESC
     LIMIT ? OFFSET ?
-  `).all(...params, parseInt(limit), parseInt(offset)) as any[];
+  `).all(...params, parseInt(limit), parseInt(offset)) as Array<Record<string, unknown>>;
 
-  const total = (db.prepare(`SELECT COUNT(*) as c FROM audit_logs al ${where}`).get(...params) as any)?.c ?? 0;
+  const total = (db.prepare(`SELECT COUNT(*) as c FROM audit_logs al ${where}`).get(...params) as { c: number } | undefined)?.c ?? 0;
 
   res.json({ logs, total });
 });

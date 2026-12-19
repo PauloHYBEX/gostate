@@ -34,7 +34,7 @@ router.get('/', (req: AuthRequest, res: Response) => {
     ORDER BY pm.created_at ASC
   `).all(req.params.projectId);
 
-  res.json({ members, total: (members as any[]).length });
+  res.json({ members, total: members.length });
 });
 
 // POST /api/projects/:projectId/members — invite by email
@@ -50,7 +50,9 @@ router.post('/', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const project = db.prepare('SELECT id FROM projects WHERE id = ?').get(req.params.projectId);
   if (!project) { res.status(404).json({ error: 'Projeto não encontrado', code: 'NOT_FOUND' }); return; }
 
-  const targetUser = db.prepare('SELECT id, name, email FROM users WHERE email = ?').get(parse.data.email) as any;
+  const targetUser = db.prepare('SELECT id, name, email FROM users WHERE email = ?').get(parse.data.email) as
+    | { id: string; name: string; email: string }
+    | undefined;
   if (!targetUser) {
     res.status(404).json({ error: 'Usuário não encontrado com este e-mail', code: 'USER_NOT_FOUND' });
     return;
@@ -86,7 +88,7 @@ router.put('/:memberId', requireRole('admin'), (req: AuthRequest, res: Response)
 
   const db = getDb();
   const member = db.prepare('SELECT id, user_id FROM project_members WHERE id = ? AND project_id = ?')
-    .get(req.params.memberId, req.params.projectId) as any;
+    .get(req.params.memberId, req.params.projectId) as { id: string; user_id: string } | undefined;
   if (!member) { res.status(404).json({ error: 'Membro não encontrado', code: 'NOT_FOUND' }); return; }
 
   // Prevent demoting self
@@ -103,7 +105,7 @@ router.put('/:memberId', requireRole('admin'), (req: AuthRequest, res: Response)
 router.delete('/:memberId', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const db = getDb();
   const member = db.prepare('SELECT id, user_id FROM project_members WHERE id = ? AND project_id = ?')
-    .get(req.params.memberId, req.params.projectId) as any;
+    .get(req.params.memberId, req.params.projectId) as { id: string; user_id: string } | undefined;
   if (!member) { res.status(404).json({ error: 'Membro não encontrado', code: 'NOT_FOUND' }); return; }
 
   if (member.user_id === req.user!.id) {

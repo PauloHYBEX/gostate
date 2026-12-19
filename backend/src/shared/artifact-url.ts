@@ -1,5 +1,5 @@
 import jwt from 'jsonwebtoken';
-import { normalizeRelativePath, signQaMediaToken } from '../modules/qa-hub/qa-sync.service';
+import { normalizeRelativePath, signQaMediaToken } from '../modules/qa-hub/qa-media';
 
 const secret = () => process.env.JWT_SECRET || 'gostate-dev-secret-change-in-production';
 
@@ -24,7 +24,7 @@ export function signArtifactUrl<T extends { execution_id: string; filename: stri
 export function verifyArtifactToken(token: unknown, executionId: string, filename: string): boolean {
   try {
     if (typeof token !== 'string') return false;
-    const payload = jwt.verify(token, secret()) as any;
+    const payload = jwt.verify(token, secret()) as { scope?: string; executionId?: string; filename?: string };
     return payload.scope === 'artifact' && payload.executionId === executionId && payload.filename === filename;
   } catch { return false; }
 }

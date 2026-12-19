@@ -1,5 +1,5 @@
 // Deterministic compilation. User values are serialized, never inserted as code.
-type Step = { type: string; label?: string; params?: Record<string, any> };
+type Step = { type: string; label?: string; params?: Record<string, unknown> };
 const q = JSON.stringify;
 const runtime = `const { test, expect } = require('@playwright/test');
 const path = require('path');
@@ -18,7 +18,7 @@ test.afterEach(async ({}, testInfo) => {
 });
 `;
 
-function apiCode(p: Record<string, any>): string {
+function apiCode(p: Record<string, unknown>): string {
   const status = Number(p.expectedStatus);
   if (!Number.isInteger(status) || status < 100 || status > 599) throw new Error('Informe o status HTTP esperado (100–599)');
   if (!p.url) throw new Error('Informe a URL da API');
@@ -94,9 +94,35 @@ export function compileStepsToPlaywright(steps: Step[]): string {
   return runtime + `test('goState Test', async ({page}) => {\n${stepsCode(steps)}\n});\n`;
 }
 
-export function compileGraphToPlaywright(graph: any): string {
-  const nodes: any[] = graph.nodes || [];
-  const edges: any[] = graph.edges || [];
+interface FlowGraphNodeData {
+  selector?: string;
+  url?: string;
+  steps?: Step[];
+  message?: string;
+  label?: string;
+  [key: string]: unknown;
+}
+
+interface FlowGraphNode {
+  id: string;
+  type: string;
+  data?: FlowGraphNodeData;
+}
+
+interface FlowGraphEdge {
+  source: string;
+  target: string;
+  sourceHandle?: string | null;
+}
+
+interface FlowGraph {
+  nodes?: FlowGraphNode[];
+  edges?: FlowGraphEdge[];
+}
+
+export function compileGraphToPlaywright(graph: FlowGraph): string {
+  const nodes: FlowGraphNode[] = graph.nodes || [];
+  const edges: FlowGraphEdge[] = graph.edges || [];
   if (!nodes.length) throw new Error('Canvas vazio');
   const ids = new Set(nodes.map(n => n.id));
   if (ids.size !== nodes.length) throw new Error('IDs de nós duplicados');
@@ -109,12 +135,14 @@ export function compileGraphToPlaywright(graph: any): string {
     if (ancestors.has(id)) throw new Error('Ciclo no Canvas');
     reached.add(id);
     const n = nodes.find(n => n.id === id)!;
-    const p = n.data || {};
+    const p: FlowGraphNodeData = n.data || {};
     const next = edges.filter(e => e.source === id);
     const stack = new Set(ancestors).add(id);
     if (n.type === 'ifCondition') {
-      if (next.length !== 2 || !next.some(e => e.sourceHandle === 'true') || !next.some(e => e.sourceHandle === 'false')) throw new Error('Condição exige saídas true e false');
-      return `if (await page.locator(value(${q(p.selector || 'body')})).isVisible()) {\n${visit(next.find(e => e.sourceHandle === 'true').target, stack)}\n} else {\n${visit(next.find(e => e.sourceHandle === 'false').target, stack)}\n}`;
+      const trueEdge = next.find(e => e.sourceHandle === 'true');
+      const falseEdge = next.find(e => e.sourceHandle === 'false');
+      if (next.length !== 2 || !trueEdge || !falseEdge) throw new Error('Condição exige saídas true e false');
+      return `if (await page.locator(value(${q(p.selector || 'body')})).isVisible()) {\n${visit(trueEdge.target, stack)}\n} else {\n${visit(falseEdge.target, stack)}\n}`;
     }
     if (next.length > 1) throw new Error('Múltiplas saídas exigem um nó de condição');
     let code = '';

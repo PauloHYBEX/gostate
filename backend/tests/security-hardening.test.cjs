@@ -426,18 +426,33 @@ test('Security Hardening: RBAC, IDOR isolation, dual-auth pre-multer, CSRF, sess
     assert.equal(victimRow.agent_id, agent1Id, 'Non-ephemeral agent must NOT hijack victimExecId');
     assert.equal(victimRow.status, 'queued', 'victimExecId must NOT be dispatched to hijacking agent');
 
-    // 11. Cookie CSRF protection + JWT logout revocation
-    const csrfBlocked = await fetch(`${baseUrl}/api/executions/${execA}/cancel`, {
-      method: 'POST',
-      headers: { Cookie: testerAAuth.cookie, Origin: 'https://evil.example' },
-    });
-    assert.equal(csrfBlocked.status, 403);
+    // 11. Cookie CSRF protection + loopback Origin pairing + JWT logout revocation
+    const prevCorsOrigin = process.env.CORS_ORIGIN;
+    process.env.CORS_ORIGIN = 'http://localhost:5173';
+    try {
+      const csrfLoopbackAllowed = await fetch(`${baseUrl}/api/executions/${execA}/cancel`, {
+        method: 'POST',
+        headers: { Cookie: testerAAuth.cookie, Origin: 'http://127.0.0.1:5173' },
+      });
+      assert.notEqual(csrfLoopbackAllowed.status, 403, 'Loopback peer Origin 127.0.0.1:5173 must be allowed when CORS_ORIGIN=http://localhost:5173');
 
-    const csrfMissingOrigin = await fetch(`${baseUrl}/api/executions/${execA}/cancel`, {
-      method: 'POST',
-      headers: { Cookie: testerAAuth.cookie },
-    });
-    assert.equal(csrfMissingOrigin.status, 403);
+      const csrfBlocked = await fetch(`${baseUrl}/api/executions/${execA}/cancel`, {
+        method: 'POST',
+        headers: { Cookie: testerAAuth.cookie, Origin: 'https://evil.example' },
+      });
+      assert.equal(csrfBlocked.status, 403);
+      assert.equal((await csrfBlocked.json()).code, 'CSRF_FORBIDDEN');
+
+      const csrfMissingOrigin = await fetch(`${baseUrl}/api/executions/${execA}/cancel`, {
+        method: 'POST',
+        headers: { Cookie: testerAAuth.cookie },
+      });
+      assert.equal(csrfMissingOrigin.status, 403);
+      assert.equal((await csrfMissingOrigin.json()).code, 'CSRF_FORBIDDEN');
+    } finally {
+      if (prevCorsOrigin === undefined) delete process.env.CORS_ORIGIN;
+      else process.env.CORS_ORIGIN = prevCorsOrigin;
+    }
 
     const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
       method: 'POST',

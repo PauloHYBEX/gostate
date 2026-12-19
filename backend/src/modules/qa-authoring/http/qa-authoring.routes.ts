@@ -33,8 +33,8 @@ router.post('/inspect-selectors', requireRole('admin', 'tester'), async (req: Au
   try {
     const result = await inspectSelectorsForUrl(parse.data);
     res.json(result);
-  } catch (err: any) {
-    res.status(400).json({ error: err?.message || 'Falha ao inspecionar seletores da URL' });
+  } catch (err: unknown) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Falha ao inspecionar seletores da URL' });
   }
 });
 
@@ -42,11 +42,11 @@ const ValidateCaseSchema = z.object({
   title: z.string().max(300).optional(),
   url: z.string().max(1000).optional(),
   browser: z.string().max(60).optional(),
-  steps: z.array(z.any()).optional(),
+  steps: z.array(z.unknown()).optional(),
   gherkin: z.string().max(50000).optional(),
   script: z.string().max(100000).optional(),
   selector: z.string().max(500).optional(),
-  automationBase: z.record(z.any()).optional(),
+  automationBase: z.record(z.unknown()).optional(),
 });
 
 router.post('/validate-case', (req: AuthRequest, res: Response) => {
@@ -160,8 +160,8 @@ router.post('/from-essence-routine', (req: AuthRequest, res: Response) => {
   try {
     const generated = generateFromEssenceRoutine(db, req.user!.id, parse.data);
     res.status(parse.data.save ? 201 : 200).json(generated);
-  } catch (err: any) {
-    res.status(400).json({ error: err?.message || 'Falha ao gerar caso a partir da rotina Essence' });
+  } catch (err: unknown) {
+    res.status(400).json({ error: err instanceof Error ? err.message : 'Falha ao gerar caso a partir da rotina Essence' });
   }
 });
 

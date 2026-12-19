@@ -31,7 +31,26 @@ export function resolveCorsOrigin(raw: string | undefined): string | string[] {
   const origins = trimmed.split(',').map((s) => s.trim()).filter(Boolean);
   if (origins.length === 0) return '*';
   if (origins.includes('*')) return '*';
-  return origins.length === 1 ? origins[0] : origins;
+  const expanded = new Set<string>();
+  for (const origin of origins) {
+    expanded.add(origin);
+    try {
+      const parsed = new URL(origin);
+      if (parsed.hostname === 'localhost') {
+        const paired = new URL(parsed.origin);
+        paired.hostname = '127.0.0.1';
+        expanded.add(paired.origin);
+      } else if (parsed.hostname === '127.0.0.1') {
+        const paired = new URL(parsed.origin);
+        paired.hostname = 'localhost';
+        expanded.add(paired.origin);
+      }
+    } catch {
+      // Non-URL entries are kept as-is without loopback pairing
+    }
+  }
+  const result = Array.from(expanded);
+  return result.length === 1 ? result[0] : result;
 }
 
 function normalizeStrategy(value: string | undefined): LoadBalancingStrategy {

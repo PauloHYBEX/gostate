@@ -1,38 +1,224 @@
+<div align="center">
+
 # goState
 
-Plataforma unificada de automação Playwright, observabilidade em tempo real, containers efêmeros autodestrutivos, Hub QA Essence e **Overclock ADE Cockpit** (Obsidian `#000000` / Swiss Light `#fafafa`, Workspace Tabs `Alt+1..8`, Rail Zen `Ctrl+B`, **Multi-Watch `2×2`**, arquitetura modular em camadas com **`packages/shared-ui`** e **Torre Admin `:4001`**).
+**Plataforma unificada de automação Playwright, containers efêmeros autodestrutivos e observabilidade em tempo real.**
+
+<p>
+  <img alt="Node.js 20+" src="https://img.shields.io/badge/Node.js-20%2B-339933?style=flat-square&logo=nodedotjs&logoColor=white" />
+  <img alt="TypeScript 0 any" src="https://img.shields.io/badge/TypeScript-0%20any-3178C6?style=flat-square&logo=typescript&logoColor=white" />
+  <img alt="Playwright" src="https://img.shields.io/badge/Playwright-Chromium-2EAD33?style=flat-square&logo=playwright&logoColor=white" />
+  <img alt="React 18 + Vite" src="https://img.shields.io/badge/React%2018-Vite-61DAFB?style=flat-square&logo=react&logoColor=0B0D12" />
+  <img alt="Kiri / Docker" src="https://img.shields.io/badge/Runtime-Kiri%20%2F%20Docker-2496ED?style=flat-square&logo=docker&logoColor=white" />
+  <img alt="Tests 53/53 Passing" src="https://img.shields.io/badge/Tests-53%2F53%20passing-10B981?style=flat-square&logo=checkmarx&logoColor=white" />
+  <img alt="Zero-Leak Hardened" src="https://img.shields.io/badge/Security-Zero--Leak%20Hardened-E11D48?style=flat-square&logo=shield&logoColor=white" />
+</p>
+
+<p>
+  <a href="#arquitetura">Arquitetura</a> ·
+  <a href="#tour-visual">Tour Visual</a> ·
+  <a href="#inicio-rapido">Início Rápido</a> ·
+  <a href="#guia-por-perfil">Recursos por Perfil</a> ·
+  <a href="#seguranca-e-garantias">Segurança</a> ·
+  <a href="#documentacao-e-benchmarks">Documentação</a> ·
+  <a href="#comandos">Comandos</a>
+</p>
+
+</div>
 
 ---
 
-## Visão Geral & Arquitetura
+O **goState** combina o cockpit visual **Overclock ADE** (Obsidian `#000000` / Swiss Light `#fafafa`, Workspace Tabs `Alt+1..8`, Rail Zen `Ctrl+B` e **Multi-Watch `2×2`**) com execução distribuída via agentes Playwright em **Kiri/Docker**, criação guiada em português, **Hub QA Essence** e a **Torre Admin `:4001`** para governança completa.
 
-Arquitetura **Monólito Modular Multi-Serviço em Camadas** composta por 4 serviços orquestrados via Kiri/Docker Compose e um pacote compartilhado de interface (`@shared`):
+<p align="center">
+  <img src="docs/manual-completo/assets/png/02-dashboard-dark.png" alt="Dashboard do goState em modo Obsidian Dark" width="100%" />
+</p>
 
-| Pacote / Serviço | Porta | Stack | Função |
+---
+
+<a id="tour-visual"></a>
+## Tour Visual
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/manual-completo/assets/01-criacao-guiada-seletores-ia.gif" alt="Criação guiada com inspetor de seletores e validação por IA" width="100%" />
+      <br /><sub><b>Criação Guiada &amp; Seletores:</b> passos em português, inspetor DOM real e validação determinística + IA configurável.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/manual-completo/assets/02-execucao-efemera-video-ao-vivo.gif" alt="Execução efêmera com stream ao vivo e vídeo webm" width="100%" />
+      <br /><sub><b>Execução Efêmera ao Vivo:</b> containers isolados autodestrutivos com stream JPEG e consolidação de vídeo <code>.webm</code>.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="docs/manual-completo/assets/png/17b-executions-multiwatch-2x2.png" alt="Multi-Watch 2x2 de execuções simultâneas" width="100%" />
+      <br /><sub><b>Multi-Watch 2×2:</b> acompanhe até quatro execuções paralelas em tempo real na mesma grade.</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src="docs/manual-completo/assets/png/33-admin-dashboard.png" alt="Torre Admin goState na porta 4001" width="100%" />
+      <br /><sub><b>Torre Admin (:4001):</b> governança de frota, containers/imagens Kiri, usuários, tokens, auditoria e IA.</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+<a id="arquitetura"></a>
+## Arquitetura
+
+Arquitetura **Monólito Modular Multi-Serviço em Camadas** com pacote compartilhado de interface (`@shared`), sem ciclos de import e sem inversões entre `repository`/`shared` e `service`.
+
+```mermaid
+flowchart TB
+  subgraph UI["Camada Web (Nginx + CSP Estrito)"]
+    FE["Portal Principal (:5173)\nReact 18 · Vite · TanStack Query"]
+    AD["Torre Admin (:4001)\nReact 18 · Vite · TanStack Query"]
+    SH["packages/shared-ui (@shared)\nTokens Overclock · Dialogs · Toast"]
+    FE --> SH
+    AD --> SH
+  end
+
+  subgraph API["Backend Modular (:4000)"]
+    RT["Routes & Middleware\nHttpOnly · CSRF · Rate Limit · Helmet"]
+    SV["Services\nCompilador · QA Hub · CI/CD · Notificações"]
+    RP["Repositories\nQueries tipadas sem SQL em rotas"]
+    GW["Realtime Gateway\nSocket.IO · Salas isoladas"]
+    DB[("SQLite (WAL + mmap)\nVolume gostate_backend_data")]
+    RT --> SV --> RP --> DB
+    GW --> SV
+  end
+
+  subgraph FLEET["Frota Kiri / Docker"]
+    AG1["agente-local\nPlaywright Chromium"]
+    AG2["gostate-bot-02\nPlaywright Chromium"]
+    AG3["gostate-bot-03\nPlaywright Chromium"]
+    EPH["Containers Efêmeros\nCapDrop: ALL · Autodestruição"]
+  end
+
+  FE -- "Cookie HttpOnly + WS" --> RT
+  AD -- "Cookie HttpOnly + WS" --> RT
+  FE -. "exec:watch" .-> GW
+  AD -. "admin telemetry" .-> GW
+  GW <-- "X-Agent-Token (SHA-256)" --> FLEET
+```
+
+| Pacote / Serviço | Porta | Stack | Responsabilidade |
 |---|---|---|---|
-| **`packages/shared-ui`** | Compartilhado | React, TypeScript, CSS Tokens | Tokens Overclock, diálogos acessíveis (`TechnicalDialog`), `StarfieldBackdrop`, transições e formatadores compartilhados entre Portal e Admin. |
-| **Backend API & Gateway** | `4000` | Node.js, Express, TypeScript, SQLite (WAL + mmap + índices v27), Socket.IO | API REST modular (`routes` → `service` → `repository`), autenticação Zero-Leak (`HttpOnly` cookie), compilador determinístico de passos, balanceamento de frota, orquestrador efêmero (`/var/run/docker.sock`), CI/CD, QA Hub e Autoria/IA. |
-| **Portal Principal** | `5173` | React 18, Vite (code-splitting), TanStack Query, Tailwind CSS, React Flow, Nginx | Cockpit ADE (T0–T4): Workspace Tabs (`Alt+1..8`), Rail Zen (`Ctrl+B`), criação guiada, rotinas Essence 1-clique, inspetor DOM, canvas opaco `--deep`, **Multi-Watch `2×2`**, vídeo `.webm`, QA Hub e CI/CD. |
-| **Console Administrativo (Torre)** | `4001` | React 18, Vite (code-splitting), TanStack Query, Nginx | Topologia T5 (`GOSTATE // TORRE _`) com barra horizontal (`>=1024px`), matrix meters, agentes, containers/imagens/templates Kiri, usuários, auditoria, rate limits e IA configurável. |
-| **Agente Executor (`strict: true`)** | Interno | Node.js, Playwright Chromium, Socket.IO Client | Semáforo dinâmico multi-slot (`AGENT_MAX_CONCURRENT`), modo efêmero one-shot (`AGENT_EPHEMERAL_ONCE`), inspetor ao vivo (com guarda SSRF/DNS) e stream JPEG + vídeo `.webm`. |
+| **`packages/shared-ui`** | Interno (`@shared`) | React, TypeScript, CSS Tokens | Tokens visuais, `TechnicalDialog`, `Toast`, `StarfieldBackdrop`, transições e formatadores compartilhados entre Portal e Admin. |
+| **`backend`** | `4000` | Node.js, Express, TypeScript, SQLite (WAL), Socket.IO | API REST em camadas (`routes → service → repository`), autenticação `HttpOnly`, balanceamento de frota, orquestrador efêmero, CI/CD, QA Hub e autoria/IA. |
+| **`frontend`** | `5173` | React 18, Vite, Tailwind CSS, React Flow, Nginx | Cockpit ADE (T0–T4): Workspace Tabs, busca `Ctrl+K`, autoria guiada, rotinas Essence 1-clique, editor visual, Multi-Watch `2×2`, vídeo `.webm` e relatórios. |
+| **`admin`** | `4001` | React 18, Vite, Tailwind CSS, TanStack Query, Nginx | Torre Admin (`GOSTATE // TORRE _`): frota de agentes, containers/imagens Kiri, usuários, rate limits, tokens, auditoria e IA configurável. |
+| **`agent`** | Interno | Node.js, Playwright Chromium, Socket.IO Client | Semáforo multi-slot (`AGENT_MAX_CONCURRENT`), execução efêmera one-shot, inspetor DOM com guarda SSRF/DNS e upload de vídeo/screenshots. |
 
 ---
 
-## Início Rápido (Kiri Compose no Windows)
+<a id="inicio-rapido"></a>
+## Início Rápido
+
+Suba toda a stack no Windows usando **Kiri Compose** com um único comando:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\iniciar-kiri.ps1
 ```
 
-O inicializador gera um `.env` local seguro caso ainda não exista, constrói as quatro imagens e sobe o stack:
+O script gera o `.env` local (nunca versionado) caso ainda não exista, compila as quatro imagens e inicia os serviços com volume persistente único `gostate_backend_data`:
 
-- **Portal Principal:** http://localhost:5173
-- **Console Admin:** http://localhost:4001
-- **Healthcheck API:** http://localhost:4000/api/health
+| Serviço | URLs de Acesso |
+|---|---|
+| **Portal Principal** | `http://localhost:5173` ou `http://127.0.0.1:5173` |
+| **Torre Admin** | `http://localhost:4001` ou `http://127.0.0.1:4001` |
+| **Healthcheck API** | `http://localhost:4000/api/health` |
 
-> As credenciais iniciais do administrador são lidas de `ADMIN_EMAIL` e `ADMIN_PASSWORD` no `.env` local (nunca versionado). Nos portais Web e Admin a autenticação utiliza cookies `HttpOnly; SameSite=Lax` (`X-Auth-Mode: cookie`), sem exposição de JWT em `localStorage`. O volume `gostate_backend_data` preserva o SQLite e os artefatos ao vivo.
+> **Acesso inicial:** o e-mail e a senha do administrador são definidos em `ADMIN_EMAIL` e `ADMIN_PASSWORD` no arquivo `.env` local. A autenticação web utiliza cookies `HttpOnly; SameSite=Lax` (`X-Auth-Mode: cookie`), sem gravação de JWT em `localStorage`.
 
-Comandos operacionais úteis:
+<details>
+<summary><b>Desenvolvimento local sem containers (Node.js)</b></summary>
+
+```powershell
+# Instalar dependências em todos os pacotes
+npm.cmd run install:all
+
+# Subir backend + frontend + admin simultaneamente
+npm.cmd run dev:all
+
+# Em outro terminal, subir o agente Playwright
+npm.cmd run agent
+```
+
+</details>
+
+---
+
+<a id="guia-por-perfil"></a>
+## Guia por Perfil
+
+| Perfil | O que faz no goState | Principais áreas |
+|---|---|---|
+| **Usuário Leigo / Negócios** | Cria cenários em português natural sem código, acompanha execuções em vídeo `.webm` e registra parecer de homologação humana. | Busca `Ctrl+K`, Modo Guiado, Rotinas Essence 1-clique, Evidências |
+| **Analista de QA** | Organiza suítes e planos, inspeciona seletores reais no Chromium, compara execuções e re-executa com base editável. | Catálogo, Coleções, Planos, Inspetor DOM, QA Hub, Relatórios |
+| **Engenheiro SDET** | Modela fluxos espaciais no canvas React Flow, edita scripts Playwright, analisa métricas de API (`ms`) e investiga flakiness. | Estúdio Visual, Passos & Código, IDE `/scripts`, Detalhe de Execução |
+| **DevOps / CI-CD** | Dispara suítes via tokens escopados (`ci:trigger`, `read:reports`), publica JUnit XML/badges SVG e escala agentes efêmeros. | CI/CD & Pipelines, Tokens, Agendamentos, `deploy/` |
+| **Administrador** | Gerencia usuários, frota de agentes, containers/imagens Kiri, rate limits, trilha de auditoria e provedor de IA. | Torre Admin (`:4001`), Containers, Operações & IA, Auditoria |
+
+---
+
+<a id="seguranca-e-garantias"></a>
+## Segurança Zero-Leak & Garantias Arquiteturais
+
+| Garantia | Estado Verificado |
+|---|---|
+| **Ciclos de import (`backend/src`)** | **`0`** — garantido automaticamente em `backend/tests/architecture-boundaries.test.cjs` |
+| **Inversões `repository/shared → service`** | **`0`** — módulos neutros (`qa-media.ts`, `inspect-rpc-store.ts`) e dispatcher unificado |
+| **Uso de `any` em código fonte** | **`0`** nos 5 pacotes (`backend`, `agent`, `frontend`, `admin`, `packages/shared-ui`) |
+| **Blocos `catch {}` vazios** | **`0`** em todos os pacotes |
+| **Sessão & Armazenamento** | Cookie `HttpOnly; SameSite=Lax`, zero JWT em `localStorage`, `Cache-Control: no-store` sem `ETag` |
+| **CSRF & WebSocket Loopback** | Nginx preserva `Host: $http_host` (com porta) e `resolveCorsOrigin` auto-pareia `localhost ↔ 127.0.0.1` rejeitando origens externas (`403 CSRF_FORBIDDEN`) |
+| **Isolamento de Execução & SSRF** | Guarda SSRF/DNS no inspetor e integrações; containers efêmeros com `no-new-privileges:true` e `CapDrop: ALL` |
+| **Build de Produção** | **`0` sourcemaps (`.map`)** em `dist/`; variáveis `secret: true` mascaradas nas respostas da API |
+| **Testes Automatizados** | **`53/53 PASS`** (`36/36` backend + `17/17` agent em Node 22 LTS) |
+
+---
+
+## Estrutura do Repositório
+
+```text
+gostate/
+├── admin/                 # Console Torre Admin (:4001) — React 18 + Vite + Nginx
+├── agent/                 # Agente executor Playwright (strict: true, multi-slot)
+├── backend/               # API REST modular + Socket.IO + SQLite (WAL)
+├── deploy/                # Manifests Compose para VPS, agente remoto e escala Kiri
+├── design-system/         # Tokens e especificações visuais Overclock ADE
+├── docs/                  # Guias 01–09, Manual PDF (45 pág.), HTML/MD e relatórios ativos
+├── frontend/              # Portal Principal (:5173) — Cockpit ADE + Nginx
+├── packages/shared-ui/    # Biblioteca compartilhada (@shared) entre Portal e Admin
+├── scripts/               # Operação ao vivo, execução paralela, stress/carga e gerador de PDF
+├── .env.example           # Modelo de variáveis de ambiente (sem segredos)
+├── docker-compose.yml     # Orquestração local completa (volume gostate_backend_data)
+└── iniciar-kiri.ps1       # Inicializador Windows/Kiri em 1 comando
+```
+
+---
+
+<a id="documentacao-e-benchmarks"></a>
+## Documentação & Benchmarks
+
+| Recurso | Link |
+|---|---|
+| **Manual Completo em PDF (45 páginas · 18 capítulos)** | [docs/goState-Documentacao-Completa.pdf](docs/goState-Documentacao-Completa.pdf) |
+| **Manual Completo (Markdown & HTML)** | [MANUAL-COMPLETO-GOSTATE.md](docs/manual-completo/MANUAL-COMPLETO-GOSTATE.md) · [HTML](docs/manual-completo/MANUAL-COMPLETO-GOSTATE.html) |
+| **Índice de Guias (`01` a `09`)** | [docs/README.md](docs/README.md) · [Arquitetura](docs/01-arquitetura.md) · [API REST](docs/08-api-reference.md) |
+| **Validação Essence 1-a-1 ao Vivo (`109/109`)** | [essence-one-by-one-live-report.json](docs/validation/essence-one-by-one-live-report.json) |
+| **Capacidade Paralela de Bots** | [AGENT-PARALLEL-CAPACITY-REPORT.md](docs/validation/AGENT-PARALLEL-CAPACITY-REPORT.md) |
+| **Benchmark de Stress & Carga** | [STRESS-LOAD-REPORT.md](docs/validation/STRESS-LOAD-REPORT.md) |
+| **Design System (Overclock ADE)** | [design-system/gostate/MASTER.md](design-system/gostate/MASTER.md) |
+
+---
+
+<a id="comandos"></a>
+## Comandos Úteis
+
+### Operação Kiri / Docker
 
 ```powershell
 kiri compose ps
@@ -41,51 +227,31 @@ kiri compose stop
 powershell -NoProfile -ExecutionPolicy Bypass -File .\iniciar-kiri.ps1 -NoBuild
 ```
 
-Para deploy em VPS ou escala de agentes, consulte os manifests em [`deploy/`](deploy/).
+Para deploy em VPS ou escala de agentes remotos, consulte [`deploy/`](deploy/).
 
----
-
-## Principais Recursos
-
-- **Projeto `Essence` Sincronizado em Estado Limpo (Zero Evidências Estáticas):** sincronização idempotente a partir de `essence-qa-automation/qa-playwright` importando **9 sprints**, **109 specs**, **109 scripts Playwright**, **10 planos de teste**, **32 docs** e **30 componentes** sem importar evidências ou resultados estáticos; todas as evidências passam a ser geradas exclusivamente por execuções ao vivo (`109/109` validadas 1 por 1 com vídeos `.webm` e screenshots `.png` automáticas).
-- **Autoria Guiada, Rotinas Essence & Inspetor de Seletores:** criação sem código em português, scaffolding em 1 clique de fluxos Essence mapeados (`GET /api/qa-authoring/essence-routines`), captura real de seletores no Chromium com pontuação `0–100` (`POST /api/qa-authoring/inspect-selectors`) e auditoria determinística + IA configurável (`validate-case` / `ai-validate`).
-- **Fluxo Visual Espacial:** editor React Flow categorizado com badges inline de validação nos nós e inspetor lateral acoplado.
-- **Execução Paralela & Containers Efêmeros Autodestrutivos:** lotes paralelos distribuídos por balanceamento (`weighted_least_loaded`, `round_robin`, `resource_aware`), containers isolados `gostate-eph-*` com `no-new-privileges:true` e `CapDrop: ALL`, stream JPEG ao vivo (`exec:live`), consolidação de vídeo `.webm` e auto-destruição imediata.
-- **Hub QA & Re-execução com Base Editável:** Lightbox com zoom, player `.webm` ao vivo e modal **Alterar Base & Re-executar** para validar aprovação fiel ou regressão simulada com propagação automática dos resultados em `qa_hub_runs`.
-- **CI/CD, Zero-Leak & Observabilidade:** tokens com escopo (`ci:trigger`, `read:reports`), disparo via API (`POST /api/cicd/trigger`), relatórios JUnit XML, badges SVG públicos, rate limiting, Helmet CSP sem `ETag` e zero sourcemaps em produção.
-
----
-
-## Documentação Completa, Relatórios & PDF
-
-- **PDF Consolidado Wave 4 (45 páginas · 18 capítulos · Obsidian & Signal Crimson):** [docs/goState-Documentacao-Completa.pdf](docs/goState-Documentacao-Completa.pdf) — cabeçalho e rodapé institucionais Overclock ADE, mapa de perfis (usuário leigo, QA, SDET, DevOps e Admin), rotinas passo a passo de usabilidade, 42 capturas reais e 4 storyboards passo a passo.
-- **Manual Completo:** [docs/manual-completo/MANUAL-COMPLETO-GOSTATE.md](docs/manual-completo/MANUAL-COMPLETO-GOSTATE.md) e [docs/manual-completo/MANUAL-COMPLETO-GOSTATE.html](docs/manual-completo/MANUAL-COMPLETO-GOSTATE.html)
-- **Validação ao Vivo 1-a-1 (109/109 specs · Vídeo + Screenshots):** [`docs/validation/essence-one-by-one-live-report.json`](docs/validation/essence-one-by-one-live-report.json)
-- **Capacidade Paralela & Stress/Carga:** [`docs/validation/AGENT-PARALLEL-CAPACITY-REPORT.md`](docs/validation/AGENT-PARALLEL-CAPACITY-REPORT.md) e [docs/validation/STRESS-LOAD-REPORT.md](docs/validation/STRESS-LOAD-REPORT.md)
-- **Design System:** [design-system/gostate/MASTER.md](design-system/gostate/MASTER.md)
-
----
-
-## Builds, Testes e Scripts de Verificação
+### Typecheck, Build e Testes
 
 ```powershell
-# Builds dos 4 pacotes
-npm.cmd run build --prefix backend
-npm.cmd run build --prefix frontend
-npm.cmd run build --prefix admin
-npm.cmd run build --prefix agent
+# Verificação de tipos e build dos 4 pacotes
+npm.cmd run typecheck
+npm.cmd run build:all
 
 # Testes automatizados (Node 22 LTS para ABI nativa do better-sqlite3)
 node --test backend/tests/*.test.cjs
 node --test agent/tests/*.test.cjs
+```
 
-# Geração e validação ao vivo 1 por 1 do projeto Essence (vídeo .webm + screenshots automáticas)
+### Scripts de Validação & Documentação
+
+```powershell
+# Execução 1-a-1 ao vivo com vídeo .webm e screenshots automáticas
 node scripts/generate-essence-live-one-by-one.mjs
 
-# Execução paralela 6x multi-bot no Kiri (3 bots x 2 slots)
+# Execução paralela multi-bot no Kiri
 node scripts/run-essence-parallel-kiri.mjs
 
-# Campanha de stress/carga e documentação PDF
+# Campanhas de carga/capacidade e regeneração do PDF
 node scripts/stress-load-suite.mjs
+node scripts/stress-agents-and-parallel-capacity.mjs
 node scripts/generate-full-docs-and-pdf.mjs
 ```

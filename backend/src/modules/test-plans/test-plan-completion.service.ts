@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { dispatchIntegrations } from '../../shared/integrations-dispatcher';
+import { dispatchIntegrations } from '../integrations/notification.service';
 
 interface PlanStatsRow {
   total: number;

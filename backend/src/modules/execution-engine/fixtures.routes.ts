@@ -241,7 +241,8 @@ router.all('/qa-scenario/:specKey/api', async (req: Request, res: Response) => {
 });
 
 router.get('/qa-scenario/:specKey*', (req: Request, res: Response) => {
-  const rawParam = req.params.specKey + ((req.params as any)[0] || '');
+  const wildcard = (req.params as Record<string, string | undefined>)[0] || '';
+  const rawParam = req.params.specKey + wildcard;
   const specKey = decodeURIComponent(rawParam || 'custom');
   const state = resolveScenarioState(specKey, req);
   const badgeColor = state.effectiveOutcome === 'REPROVADO' ? '#dc2626' : (state.effectiveOutcome.includes('RESSALVA') ? '#d97706' : '#16a34a');

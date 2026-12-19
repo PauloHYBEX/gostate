@@ -206,7 +206,9 @@ function parseAiRecommendations(rawText: string): { summary: string; recommendat
         };
       }
     }
-  } catch {}
+  } catch (err) {
+    console.warn('[AI Validator] Resposta JSON inválida do provedor; usando fallback de linhas:', err instanceof Error ? err.message : String(err));
+  }
 
   const lines = rawText.split(/\r?\n/).map((l) => l.replace(/^[-*\d.]+\s*/, '').trim()).filter(Boolean);
   return {
@@ -215,7 +217,7 @@ function parseAiRecommendations(rawText: string): { summary: string; recommendat
   };
 }
 
-function buildLocalCognitiveCritique(baseline: CaseValidationResult, input: { selector?: string; steps?: any[] }) {
+function buildLocalCognitiveCritique(baseline: CaseValidationResult, input: { selector?: string; steps?: unknown[] }) {
   const recommendations: string[] = [];
   for (const issue of baseline.issues) {
     recommendations.push(issue.suggestion ? `${issue.message} → ${issue.suggestion}` : issue.message);
@@ -289,13 +291,14 @@ export async function testAiConfiguration(
       latencyMs: Date.now() - started,
       message: `Conexão validada com ${provider} (${model}).`,
     };
-  } catch (err: any) {
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'erro de rede';
     return {
       ok: false,
       provider,
       model,
       latencyMs: Date.now() - started,
-      message: `Falha ao conectar com ${provider}: ${redactSecrets(String(err?.message || 'erro de rede'))}`,
+      message: `Falha ao conectar com ${provider}: ${redactSecrets(msg)}`,
     };
   }
 }
@@ -306,11 +309,11 @@ export async function validateCaseWithAi(
     title?: string;
     url?: string;
     browser?: string;
-    steps?: any[];
+    steps?: unknown[];
     gherkin?: string;
     script?: string;
     selector?: string;
-    automationBase?: Record<string, any>;
+    automationBase?: Record<string, unknown>;
   },
 ) {
   const baseline = validateTestCaseQuality(input);

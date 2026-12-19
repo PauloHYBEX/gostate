@@ -5,18 +5,14 @@ import { getIo } from '../../../realtime/gateway';
 import { getEnvConfig } from '../../../platform/env-config';
 import { validateTargetUrl } from '../../../shared/ssrf';
 
-export interface SelectorCandidate {
-  selector: string;
-  playwrightLocator?: string;
-  strategy: 'data-testid' | 'role' | 'label' | 'placeholder' | 'id' | 'css';
-  tag: string;
-  role?: string;
-  text: string;
-  label: string;
-  score: number;
-  matchCount: number;
-  boundingBox?: { x: number; y: number; width: number; height: number } | null;
-}
+import {
+  InspectSelectorCandidate,
+  registerInspectRpc,
+  resolveInspectUrlResult,
+} from './inspect-rpc-store';
+
+export type SelectorCandidate = InspectSelectorCandidate;
+export { resolveInspectUrlResult };
 
 export interface InspectSelectorsResult {
   source: 'agent' | 'http_fallback';
@@ -25,35 +21,6 @@ export interface InspectSelectorsResult {
   title: string;
   selectors: SelectorCandidate[];
   customMatchCount: number | null;
-}
-
-interface PendingInspectRpc {
-  agentId: string;
-  resolve: (value: any) => void;
-  timer: NodeJS.Timeout;
-}
-
-const pendingInspectRpcs = new Map<string, PendingInspectRpc>();
-
-export function resolveInspectUrlResult(payload: {
-  requestId?: string;
-  ok?: boolean;
-  url?: string;
-  title?: string;
-  selectors?: SelectorCandidate[];
-  customMatchCount?: number | null;
-  error?: string;
-}, fromAgentId?: string): boolean {
-  if (!payload?.requestId) return false;
-  const pending = pendingInspectRpcs.get(payload.requestId);
-  if (!pending) return false;
-  if (fromAgentId && pending.agentId !== fromAgentId) {
-    return false;
-  }
-  clearTimeout(pending.timer);
-  pendingInspectRpcs.delete(payload.requestId);
-  pending.resolve(payload);
-  return true;
 }
 
 export async function validateInspectionTargetUrl(rawUrl: string): Promise<{ valid: true; normalizedUrl: string } | { valid: false; reason: string }> {
@@ -280,19 +247,14 @@ export async function inspectSelectorsForUrl(params: {
 
     if (io) {
       const requestId = uuidv4();
-      const agentResponse = await new Promise<any>((resolve) => {
-        const timer = setTimeout(() => {
-          pendingInspectRpcs.delete(requestId);
-          resolve(null);
-        }, 12000);
-        pendingInspectRpcs.set(requestId, { agentId: onlineAgent.id, resolve, timer });
-        io!.to(`agent:${onlineAgent.id}`).emit('agent:inspect_url', {
-          requestId,
-          url: urlCheck.normalizedUrl,
-          customSelector: params.customSelector,
-          targetHint: params.targetHint,
-        });
+      const responsePromise = registerInspectRpc(requestId, onlineAgent.id, 12000);
+      io.to(`agent:${onlineAgent.id}`).emit('agent:inspect_url', {
+        requestId,
+        url: urlCheck.normalizedUrl,
+        customSelector: params.customSelector,
+        targetHint: params.targetHint,
       });
+      const agentResponse = await responsePromise;
 
       if (agentResponse && agentResponse.ok && Array.isArray(agentResponse.selectors)) {
         return {

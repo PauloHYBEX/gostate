@@ -436,3 +436,64 @@ export function insertExecutionIntervention(
     )
     .get(id);
 }
+
+export function executionExists(db: Database.Database, executionId: string): boolean {
+  return Boolean(db.prepare('SELECT id FROM executions WHERE id = ?').get(executionId));
+}
+
+export function getExecutionLogsRecord(
+  db: Database.Database,
+  executionId: string,
+): { id: string; logs: string | null; status: string } | undefined {
+  return db
+    .prepare('SELECT id, logs, status FROM executions WHERE id = ?')
+    .get(executionId) as { id: string; logs: string | null; status: string } | undefined;
+}
+
+export function updateExecutionReview(
+  db: Database.Database,
+  executionId: string,
+  status: string,
+  note: string | null,
+): void {
+  db.prepare('UPDATE executions SET quality_review_status = ?, quality_review_note = ? WHERE id = ?').run(
+    status,
+    note,
+    executionId,
+  );
+}
+
+export function getExecutionInterventionById(
+  db: Database.Database,
+  interventionId: string,
+  executionId: string,
+): { id: string } | undefined {
+  return db
+    .prepare('SELECT id FROM execution_interventions WHERE id = ? AND execution_id = ?')
+    .get(interventionId, executionId) as { id: string } | undefined;
+}
+
+export function updateExecutionInterventionStatus(
+  db: Database.Database,
+  interventionId: string,
+  status: string,
+) {
+  db.prepare(
+    `
+    UPDATE execution_interventions
+    SET status = ?, resolved_at = CASE WHEN ? IN ('applied','rejected','cancelled') THEN datetime('now') ELSE resolved_at END
+    WHERE id = ?
+  `,
+  ).run(status, status, interventionId);
+
+  return db
+    .prepare(
+      `
+    SELECT i.*, u.name as user_name
+    FROM execution_interventions i
+    JOIN users u ON u.id = i.user_id
+    WHERE i.id = ?
+  `,
+    )
+    .get(interventionId);
+}

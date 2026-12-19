@@ -81,9 +81,18 @@ router.post('/', requireRole('admin'), (req: AuthRequest, res: Response) => {
   res.status(201).json({ project });
 });
 
+interface ProjectRow {
+  id: string;
+  name: string;
+  description: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
 router.get('/:id', (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(req.params.id) as any;
+  const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(req.params.id) as ProjectRow | undefined;
   if (!project) { res.status(404).json({ error: 'Projeto não encontrado' }); return; }
   res.json({ project });
 });
@@ -92,7 +101,7 @@ router.put('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const parse = ProjectSchema.safeParse(req.body);
   if (!parse.success) { res.status(400).json({ error: 'Dados inválidos', details: parse.error.flatten() }); return; }
   const db = getDb();
-  const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(req.params.id) as any;
+  const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(req.params.id) as ProjectRow | undefined;
   if (!project) { res.status(404).json({ error: 'Projeto não encontrado' }); return; }
   const { name, description } = parse.data;
   db.prepare('UPDATE projects SET name = ?, description = ?, updated_at = datetime(\'now\') WHERE id = ?').run(name, description || null, req.params.id);
@@ -102,7 +111,7 @@ router.put('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
 
 router.delete('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(req.params.id) as any;
+  const project = db.prepare('SELECT * FROM projects WHERE id = ?').get(req.params.id) as ProjectRow | undefined;
   if (!project) { res.status(404).json({ error: 'Projeto não encontrado' }); return; }
   const projectId = req.params.id;
   db.transaction(() => {

@@ -80,8 +80,9 @@ router.get('/', (req: AuthRequest, res: Response) => {
           ORDER BY s.created_at DESC
         `).all(req.user!.id);
     res.json({ schedules: rows });
-  } catch (err: any) {
-    console.error('[schedules] Erro ao listar agendamentos:', redactSecrets(err?.message || 'Erro interno'));
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Erro interno';
+    console.error('[schedules] Erro ao listar agendamentos:', redactSecrets(msg));
     res.status(500).json({ error: 'Erro interno ao listar agendamentos' });
   }
 });
@@ -116,8 +117,9 @@ router.post('/', (req: AuthRequest, res: Response) => {
     if (body.data.environment_id) db.prepare('UPDATE schedules SET environment_id=? WHERE id=?').run(body.data.environment_id, id);
     const schedule = db.prepare('SELECT * FROM schedules WHERE id = ?').get(id);
     res.status(201).json({ schedule });
-  } catch (err: any) {
-    console.error('[schedules] Erro ao criar agendamento:', redactSecrets(err?.message || 'Erro interno'));
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Erro interno';
+    console.error('[schedules] Erro ao criar agendamento:', redactSecrets(msg));
     res.status(500).json({ error: 'Erro interno ao criar agendamento' });
   }
 });
@@ -125,7 +127,7 @@ router.post('/', (req: AuthRequest, res: Response) => {
 router.patch('/:id', (req: AuthRequest, res: Response) => {
   const { id } = req.params;
   const db = getDb();
-  const schedule: any = db.prepare('SELECT * FROM schedules WHERE id = ?').get(id);
+  const schedule = db.prepare('SELECT id FROM schedules WHERE id = ?').get(id) as { id: string } | undefined;
   if (!schedule) return res.status(404).json({ error: 'Agendamento não encontrado' });
 
   const resolvedProjectId = scheduleProject(id);
@@ -154,8 +156,9 @@ router.patch('/:id', (req: AuthRequest, res: Response) => {
     if (body.data.environment_id !== undefined) db.prepare('UPDATE schedules SET environment_id=? WHERE id=?').run(body.data.environment_id, id);
     const updated = db.prepare('SELECT * FROM schedules WHERE id = ?').get(id);
     res.json({ schedule: updated });
-  } catch (err: any) {
-    console.error('[schedules] Erro ao atualizar agendamento:', redactSecrets(err?.message || 'Erro interno'));
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : 'Erro interno';
+    console.error('[schedules] Erro ao atualizar agendamento:', redactSecrets(msg));
     res.status(500).json({ error: 'Erro interno ao atualizar agendamento' });
   }
 });

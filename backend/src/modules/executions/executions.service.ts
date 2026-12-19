@@ -33,11 +33,31 @@ import { checkPlanCompletion } from '../test-plans/test-plan-completion.service'
 import { parseJSON, redactSecrets } from '../../shared/utils';
 import {
   ExecStepInput,
+  executionExists,
   formatExecutionJson,
   getExecutionById,
+  getExecutionDetails,
+  getExecutionInterventionById,
+  getExecutionLogsRecord,
   getExecutionWithProjectInfo,
+  insertExecutionComment,
+  insertExecutionIntervention,
+  listExecutions,
+  resolveExecutionTargetProject,
+  updateExecutionInterventionStatus,
+  updateExecutionReview,
   upsertExecutionSteps,
 } from './executions.repository';
+import { signArtifactUrl } from '../../shared/artifact-url';
+import { readExecLog } from '../../shared/exec-logs';
+
+export {
+  formatExecutionJson,
+  getExecutionById,
+  getExecutionDetails,
+  listExecutions,
+  resolveExecutionTargetProject,
+};
 import { z } from 'zod';
 
 export const SAFE_EXEC_ID_REGEX = /^[a-zA-Z0-9-]{8,64}$/;
@@ -520,4 +540,106 @@ export function transitionExecutionStatus(
   }
 
   return { statusCode: 200 as const, execution: formatExecutionJson(updatedExec) };
+}
+
+export function getExecutionDetailPayload(db: Database.Database, executionId: string) {
+  const details = getExecutionDetails(db, executionId);
+  if (!details) return null;
+  return {
+    execution: formatExecutionJson(details.execution),
+    steps: details.steps,
+    artifacts: details.artifacts.map((art) =>
+      signArtifactUrl({
+        ...art,
+        url: art.url || `/api/artifacts/${art.execution_id}/${art.filename}`,
+      }),
+    ),
+    comments: details.comments,
+    interventions: details.interventions,
+  };
+}
+
+export function reviewExecution(
+  db: Database.Database,
+  executionId: string,
+  status: string,
+  note: string | undefined,
+  userId: string,
+  ip: string | undefined,
+) {
+  updateExecutionReview(db, executionId, status, note ?? null);
+  const updated = getExecutionById(db, executionId)!;
+  getIoOptional()?.emit('exec:update', {
+    id: executionId,
+    quality_review_status: updated.quality_review_status,
+    quality_review_note: updated.quality_review_note,
+  });
+  logAudit({
+    user_id: userId,
+    action: 'review',
+    entity: 'execution',
+    entity_id: executionId,
+    detail: status,
+    ip,
+  });
+  return formatExecutionJson(updated);
+}
+
+export function hasExecution(db: Database.Database, executionId: string): boolean {
+  return executionExists(db, executionId);
+}
+
+export function getExecutionLogsPayload(
+  db: Database.Database,
+  executionId: string,
+): { logs: string; status: string } | null {
+  const record = getExecutionLogsRecord(db, executionId);
+  if (!record) return null;
+  const fileLogs = readExecLog(executionId);
+  return { logs: fileLogs || record.logs || '', status: record.status };
+}
+
+export function addExecutionComment(
+  db: Database.Database,
+  input: { executionId: string; userId: string; content: string; stepIndex?: number; timestampMs?: number },
+) {
+  const comment = insertExecutionComment(db, input);
+  getIoOptional()?.emit('exec:comment', { execId: input.executionId, comment });
+  return comment;
+}
+
+export function addExecutionIntervention(
+  db: Database.Database,
+  input: {
+    executionId: string;
+    userId: string;
+    type: string;
+    label: string;
+    payload: Record<string, unknown>;
+    targetStepIndex?: number;
+    targetTimestampMs?: number;
+  },
+) {
+  const intervention = insertExecutionIntervention(db, input);
+  getIoOptional()?.emit('exec:intervention', { execId: input.executionId, intervention });
+  return intervention;
+}
+
+export function hasExecutionIntervention(
+  db: Database.Database,
+  interventionId: string,
+  executionId: string,
+): boolean {
+  return Boolean(getExecutionInterventionById(db, interventionId, executionId));
+}
+
+export function changeExecutionInterventionStatus(
+  db: Database.Database,
+  executionId: string,
+  interventionId: string,
+  status: string,
+) {
+  const updated = updateExecutionInterventionStatus(db, interventionId, status);
+  getIoOptional()?.emit('exec:intervention', { execId: executionId, intervention: updated });
+  return updated;
 }

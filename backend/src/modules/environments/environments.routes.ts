@@ -47,6 +47,17 @@ function maskEnvVariables(rawVariables: string | EnvVariable[] | null | undefine
   });
 }
 
+interface EnvRow {
+  id: string;
+  project_id: string;
+  name: string;
+  variables: string;
+  created_by: string;
+  created_by_name?: string;
+  created_at: string;
+  updated_at: string;
+}
+
 // GET /api/projects/:projectId/environments
 router.get('/', requireProjectAccess('viewer'), (req: AuthRequest, res: Response) => {
   const db = getDb();
@@ -57,7 +68,7 @@ router.get('/', requireProjectAccess('viewer'), (req: AuthRequest, res: Response
     WHERE e.project_id = ?
     ORDER BY e.name ASC
     LIMIT 200
-  `).all(req.params.projectId) as any[];
+  `).all(req.params.projectId) as EnvRow[];
 
   res.json({
     items: envs.map((e) => ({
@@ -76,7 +87,7 @@ router.get('/:envId', requireProjectAccess('viewer'), (req: AuthRequest, res: Re
     FROM environments e
     JOIN users u ON u.id = e.created_by
     WHERE e.id = ? AND e.project_id = ?
-  `).get(req.params.envId, req.params.projectId) as any;
+  `).get(req.params.envId, req.params.projectId) as EnvRow | undefined;
 
   if (!env) { res.status(404).json({ error: 'Ambiente não encontrado', code: 'NOT_FOUND' }); return; }
 
@@ -109,7 +120,7 @@ router.post('/', requireProjectAccess('editor'), (req: AuthRequest, res: Respons
     VALUES (?, ?, ?, ?, ?, ?, ?)
   `).run(id, req.params.projectId, name, JSON.stringify(variables), req.user!.id, now, now);
 
-  const created = db.prepare('SELECT * FROM environments WHERE id = ?').get(id) as any;
+  const created = db.prepare('SELECT * FROM environments WHERE id = ?').get(id) as EnvRow | undefined;
   res.status(201).json({
     data: { ...created, variables: maskEnvVariables(variables) },
   });

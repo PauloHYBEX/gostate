@@ -98,7 +98,7 @@ export function dispatchToAgent(
       config.scriptContent?.trim() ||
       (Array.isArray(config.steps)
         ? compileStepsToPlaywright(config.steps as Parameters<typeof compileStepsToPlaywright>[0])
-        : compileGraphToPlaywright(config.steps as Parameters<typeof compileGraphToPlaywright>[0]));
+        : compileGraphToPlaywright(config.steps as unknown as Parameters<typeof compileGraphToPlaywright>[0]));
   } catch (error) {
     db.prepare("UPDATE executions SET status = 'error', logs = ?, finished_at = datetime('now') WHERE id = ?").run(
       error instanceof Error ? error.message : String(error),

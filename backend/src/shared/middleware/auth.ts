@@ -67,10 +67,18 @@ function isAllowedCsrfOrigin(req: Request, requestOrigin: string): boolean {
 
   if (Array.isArray(corsRaw)) {
     for (const o of corsRaw) {
-      try { allowed.add(new URL(o).origin); } catch {}
+      try {
+        allowed.add(new URL(o).origin);
+      } catch {
+        // Ignore non-URL CORS entries (e.g. regex or wildcard literals)
+      }
     }
   } else if (typeof corsRaw === 'string' && corsRaw !== '*') {
-    try { allowed.add(new URL(corsRaw).origin); } catch {}
+    try {
+      allowed.add(new URL(corsRaw).origin);
+    } catch {
+      // Ignore non-URL CORS entry
+    }
   }
 
   const host = req.get('host');
@@ -127,7 +135,15 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
         FROM user_api_tokens t
         JOIN users u ON u.id = t.user_id
         WHERE t.token_hash = ? AND u.active = 1
-      `).get(hash) as any;
+      `).get(hash) as {
+        id: string;
+        user_id: string;
+        expires_at: string | null;
+        scopes: string | null;
+        email: string;
+        name: string;
+        role: JwtPayload['role'];
+      } | undefined;
 
       if (!row) { res.status(401).json({ error: 'API token inválido' }); return; }
       if (row.expires_at && new Date(row.expires_at) < new Date()) {
@@ -141,7 +157,9 @@ export function authenticate(req: AuthRequest, res: Response, next: NextFunction
       try {
         const parsed = JSON.parse(row.scopes || '[]');
         if (Array.isArray(parsed) && parsed.length > 0) scopes = parsed;
-      } catch {}
+      } catch {
+        console.warn(`[Auth] Escopos inválidos no API token ${row.id}; aplicando padrão.`);
+      }
 
       req.user = { id: row.user_id, email: row.email, name: row.name, role: row.role };
       req.tokenScopes = scopes;

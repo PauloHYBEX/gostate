@@ -28,11 +28,21 @@ function generateApiToken(): { raw: string; hash: string; prefix: string } {
   return { raw, hash, prefix };
 }
 
+interface ApiTokenRow {
+  id: string;
+  name: string;
+  token_prefix: string;
+  scopes: string | null;
+  last_used_at: string | null;
+  expires_at: string | null;
+  created_at: string;
+}
+
 router.get('/', (req: AuthRequest, res: Response) => {
   const db = getDb();
   const tokens = db.prepare(
     'SELECT id, name, token_prefix, scopes, last_used_at, expires_at, created_at FROM user_api_tokens WHERE user_id = ? ORDER BY created_at DESC'
-  ).all(req.user!.id) as any[];
+  ).all(req.user!.id) as ApiTokenRow[];
   res.json({
     tokens: tokens.map((t) => ({
       ...t,
@@ -63,7 +73,7 @@ router.post('/', (req: AuthRequest, res: Response) => {
   const id = uuidv4();
   const db = getDb();
 
-  const existing = db.prepare('SELECT COUNT(*) as n FROM user_api_tokens WHERE user_id = ?').get(req.user!.id) as any;
+  const existing = db.prepare('SELECT COUNT(*) as n FROM user_api_tokens WHERE user_id = ?').get(req.user!.id) as { n: number };
   if (existing.n >= 20) { res.status(400).json({ error: 'Limite de 20 tokens por usuário atingido' }); return; }
 
   db.prepare(

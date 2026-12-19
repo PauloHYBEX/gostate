@@ -124,8 +124,10 @@ const CURATED_ROUTINES: EssenceRoutineDefinition[] = [
 export function listEssenceRoutines(db: Database.Database) {
   let specs: Array<{ spec_key: string; sprint: string; title: string }> = [];
   try {
-    specs = db.prepare('SELECT spec_key, sprint, title FROM qa_hub_specs').all() as any[];
-  } catch {}
+    specs = db.prepare('SELECT spec_key, sprint, title FROM qa_hub_specs').all() as Array<{ spec_key: string; sprint: string; title: string }>;
+  } catch (err) {
+    console.warn('[EssenceRoutines] qa_hub_specs indisponível:', err instanceof Error ? err.message : String(err));
+  }
 
   return CURATED_ROUTINES.map((routine) => {
     const matched = specs.filter((sp) => {
@@ -196,7 +198,7 @@ export function generateFromEssenceRoutine(
     `    Então todas as validações de tela e API devem ser aprovadas`,
   ].join('\n');
 
-  let savedCase: any = null;
+  let savedCase: Record<string, unknown> | null = null;
   if (input.save && input.suiteId) {
     const suite = db.prepare('SELECT id FROM suites WHERE id = ?').get(input.suiteId);
     if (!suite) throw new Error('Suite não encontrada para salvar o caso');
@@ -214,7 +216,7 @@ export function generateFromEssenceRoutine(
       JSON.stringify(automationBase),
       userId,
     );
-    savedCase = db.prepare('SELECT * FROM test_cases WHERE id = ?').get(tcId);
+    savedCase = (db.prepare('SELECT * FROM test_cases WHERE id = ?').get(tcId) as Record<string, unknown> | undefined) ?? null;
   }
 
   return {

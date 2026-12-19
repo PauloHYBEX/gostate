@@ -42,16 +42,23 @@ const ASSERT_STEP_TYPES = new Set([
   'api_call',
 ]);
 
+interface ValidatedStep {
+  type?: string;
+  params?: Record<string, unknown>;
+}
+
 export function validateTestCaseQuality(input: {
   title?: string;
   url?: string;
   browser?: string;
-  steps?: any[];
+  steps?: unknown[];
   gherkin?: string;
   script?: string;
-  automationBase?: Record<string, any>;
+  automationBase?: Record<string, unknown>;
 }): CaseValidationResult {
-  const steps = Array.isArray(input.steps) ? input.steps : [];
+  const steps: ValidatedStep[] = Array.isArray(input.steps)
+    ? input.steps.map((s) => (typeof s === 'object' && s !== null ? (s as ValidatedStep) : {}))
+    : [];
   const script = typeof input.script === 'string' ? input.script : '';
   const gherkin = typeof input.gherkin === 'string' ? input.gherkin : '';
   const title = typeof input.title === 'string' ? input.title.trim() : '';
@@ -189,14 +196,15 @@ export function validateTestCaseQuality(input: {
     let syntaxOk = true;
     try {
       new vm.Script(script);
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'código inválido';
       syntaxOk = false;
       score -= 25;
       hasBlocker = true;
       issues.push({
         id: 'script_syntax_error',
         severity: 'error',
-        message: `Erro de sintaxe no script Playwright: ${err?.message || 'código inválido'}`,
+        message: `Erro de sintaxe no script Playwright: ${msg}`,
       });
     }
     checks.push({ id: 'script_syntax', label: 'Sintaxe JavaScript válida', passed: syntaxOk, severity: 'error' });

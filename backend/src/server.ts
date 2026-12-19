@@ -27,7 +27,7 @@ function startAgentHeartbeatSweep() {
         WHERE status != 'offline'
           AND last_heartbeat IS NOT NULL
           AND (julianday('now') - julianday(last_heartbeat)) * 86400 > ?
-      `).all(TIMEOUT_SECS) as any[];
+      `).all(TIMEOUT_SECS) as Array<{ id: string; name: string }>;
 
       for (const agent of staleAgents) {
         console.warn(`[AgentSweep] Agente ${agent.name} sem heartbeat > ${TIMEOUT_SECS}s — marcando offline`);
@@ -39,7 +39,9 @@ function startAgentHeartbeatSweep() {
           const io = getIo();
           io.emit('agent:offline', { agentId: agent.id, agentName: agent.name });
           io.emit('exec:update', { agentId: agent.id });
-        } catch {}
+        } catch (err) {
+          console.warn('[AgentSweep] Falha ao emitir evento socket:', err instanceof Error ? err.message : String(err));
+        }
       }
     } catch (err) {
       console.error('[AgentSweep] Erro:', err);
@@ -61,7 +63,7 @@ function startExecutionWatchdog() {
         WHERE status IN ('running', 'queued')
           AND started_at IS NOT NULL
           AND (julianday('now') - julianday(started_at)) * 86400 > ?
-      `).all(MAX_RUNNING_SECS) as any[];
+      `).all(MAX_RUNNING_SECS) as Array<{ id: string; agent_id: string | null }>;
 
       let freedAny = false;
       for (const exec of stuck) {
@@ -77,7 +79,9 @@ function startExecutionWatchdog() {
         freedAny = true;
         try {
           io?.emit('exec:finished', { id: exec.id, status: 'error' });
-        } catch {}
+        } catch (err) {
+          console.warn('[Watchdog] Falha ao emitir exec:finished:', err instanceof Error ? err.message : String(err));
+        }
       }
       if (freedAny) {
         try { drainExecutionQueue(db, getIo()); } catch { drainExecutionQueue(db, null); }
@@ -88,7 +92,7 @@ function startExecutionWatchdog() {
         WHERE status = 'queued'
           AND started_at IS NULL
           AND (julianday('now') - julianday(created_at)) * 86400 > 300
-      `).all() as any[];
+      `).all() as Array<{ id: string; agent_id: string | null }>;
 
       for (const exec of stuckQueued) {
         console.warn(`[Watchdog] Execução ${exec.id} na fila > 5min sem agente — marcando como error`);
@@ -98,7 +102,9 @@ function startExecutionWatchdog() {
         try {
           const io = getIo();
           io.emit('exec:finished', { id: exec.id, status: 'error' });
-        } catch {}
+        } catch (err) {
+          console.warn('[Watchdog] Falha ao emitir exec:finished (fila):', err instanceof Error ? err.message : String(err));
+        }
       }
     } catch (err) {
       console.error('[Watchdog] Erro:', err);
@@ -148,7 +154,7 @@ server.listen(PORT, () => {
     const db = getDb();
     const settings = getPlatformSettings(db);
     if (settings.auto_sync_qa) {
-      const specsCount = (db.prepare('SELECT COUNT(*) AS n FROM qa_hub_specs').get() as any)?.n ?? 0;
+      const specsCount = (db.prepare('SELECT COUNT(*) AS n FROM qa_hub_specs').get() as { n: number } | undefined)?.n ?? 0;
       const qaPath = resolveQaWorkspacePath(db);
       if (specsCount === 0 && qaPath) {
         const res = syncQaWorkspace(db, {
@@ -161,8 +167,8 @@ server.listen(PORT, () => {
         console.log(`[goState Backend] AUTO_SYNC_QA concluído: ${res.specs} specs, ${res.runs} runs, ${res.evidences} evidências`);
       }
     }
-  } catch (err: any) {
-    console.warn('[goState Backend] AUTO_SYNC_QA ignorado:', err?.message || err);
+  } catch (err: unknown) {
+    console.warn('[goState Backend] AUTO_SYNC_QA ignorado:', err instanceof Error ? err.message : String(err));
   }
 });
 
@@ -179,13 +185,17 @@ function gracefulShutdown(signal: string) {
   try {
     const db = getDb();
     db.prepare("UPDATE agents SET status = 'offline'").run();
-  } catch {}
+  } catch (err) {
+    console.warn('[goState Backend] Falha ao marcar agentes offline no shutdown:', err instanceof Error ? err.message : String(err));
+  }
 
   // Close Socket.IO
   try {
     const io = getIo();
     io.close();
-  } catch {}
+  } catch (err) {
+    console.warn('[goState Backend] Falha ao fechar Socket.IO no shutdown:', err instanceof Error ? err.message : String(err));
+  }
 
   // Close HTTP server
   server.close(() => {
@@ -195,7 +205,9 @@ function gracefulShutdown(signal: string) {
     try {
       const db = getDb();
       db.close();
-    } catch {}
+    } catch (err) {
+      console.warn('[goState Backend] Falha ao fechar SQLite no shutdown:', err instanceof Error ? err.message : String(err));
+    }
 
     process.exit(0);
   });

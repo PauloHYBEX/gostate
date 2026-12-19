@@ -50,7 +50,9 @@ router.post('/', requireRole('admin'), (req: AuthRequest, res: Response) => {
 
 router.get('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
   const db = getDb();
-  const user = db.prepare('SELECT id, email, name, role, active, created_at FROM users WHERE id = ?').get(req.params.id) as any;
+  const user = db.prepare('SELECT id, email, name, role, active, created_at FROM users WHERE id = ?').get(req.params.id) as
+    | { id: string; email: string; name: string; role: string; active: number; created_at: string }
+    | undefined;
   if (!user) { res.status(404).json({ error: 'Usuário não encontrado' }); return; }
   res.json({ user });
 });
@@ -62,12 +64,12 @@ router.put('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
     return;
   }
   const db = getDb();
-  const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id) as any;
+  const user = db.prepare('SELECT id FROM users WHERE id = ?').get(req.params.id) as { id: string } | undefined;
   if (!user) { res.status(404).json({ error: 'Usuário não encontrado' }); return; }
 
   const { name, role, active, password } = parse.data;
   const updates: string[] = [];
-  const values: any[] = [];
+  const values: Array<string | number> = [];
 
   if (name !== undefined) { updates.push('name = ?'); values.push(name); }
   if (role !== undefined) { updates.push('role = ?'); values.push(role); }
@@ -81,7 +83,11 @@ router.put('/:id', requireRole('admin'), (req: AuthRequest, res: Response) => {
 
   db.prepare(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`).run(...values);
   if (password !== undefined || role !== undefined || active === false) {
-    try { getIo().in(`user:${req.params.id}`).disconnectSockets(true); } catch {}
+    try {
+      getIo().in(`user:${req.params.id}`).disconnectSockets(true);
+    } catch (err) {
+      console.warn(`[Users] Falha ao desconectar sockets do usuário ${req.params.id}:`, err instanceof Error ? err.message : String(err));
+    }
   }
   const updated = db.prepare('SELECT id, email, name, role, active FROM users WHERE id = ?').get(req.params.id);
   res.json({ user: updated });
@@ -94,7 +100,11 @@ router.delete('/:id', requireRole('admin'), (req: AuthRequest, res: Response) =>
   }
   const db = getDb();
   db.prepare("UPDATE users SET active = 0, token_version = COALESCE(token_version, 1) + 1, updated_at = datetime('now') WHERE id = ?").run(req.params.id);
-  try { getIo().in(`user:${req.params.id}`).disconnectSockets(true); } catch {}
+  try {
+    getIo().in(`user:${req.params.id}`).disconnectSockets(true);
+  } catch (err) {
+    console.warn(`[Users] Falha ao desconectar sockets na desativação de ${req.params.id}:`, err instanceof Error ? err.message : String(err));
+  }
   res.json({ message: 'Usuário desativado com sucesso' });
 });
 

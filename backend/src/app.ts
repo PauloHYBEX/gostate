@@ -32,7 +32,7 @@ import qaAuthoringRoutes from './modules/qa-authoring/http/qa-authoring.routes';
 import batchesRoutes from './modules/execution-engine/batches.routes';
 import fixturesRoutes from './modules/execution-engine/fixtures.routes';
 import qaHubRoutes from './modules/qa-hub/qa-hub.routes';
-import { verifyQaMediaToken, normalizeRelativePath } from './modules/qa-hub/qa-sync.service';
+import { verifyQaMediaToken, normalizeRelativePath } from './modules/qa-hub/qa-media';
 import cicdRoutes from './modules/cicd/cicd.routes';
 import { resolveCorsOrigin } from './platform/env-config';
 import { authLimiter, heavyMutationLimiter, readApiLimiter } from './platform/rate-limits';
@@ -216,7 +216,8 @@ export function createApp() {
     const filePath = path.join(__dirname, '..', 'data', 'artifacts', `exec_${execId}`, sanitizedFilename);
     res.sendFile(filePath, (err) => {
       if (err && !res.headersSent) {
-        const statusCode = typeof (err as any)?.statusCode === 'number' ? (err as any).statusCode : 404;
+        const maybeStatus = (err as { statusCode?: unknown }).statusCode;
+        const statusCode = typeof maybeStatus === 'number' ? maybeStatus : 404;
         res.status(statusCode).json({ error: 'Artefato não encontrado' });
       }
     });

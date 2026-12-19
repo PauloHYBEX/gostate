@@ -23,7 +23,7 @@ if (-not (Test-Path -LiteralPath $envFile)) {
     'ADMIN_EMAIL=admin@gostate.dev',
     "ADMIN_PASSWORD=$(New-LocalSecret)",
     "DEFAULT_AGENT_TOKEN=$(New-LocalSecret)",
-    'CORS_ORIGIN=http://localhost:5173,http://localhost:4001',
+    'CORS_ORIGIN=http://localhost:5173,http://127.0.0.1:5173,http://localhost:4001,http://127.0.0.1:4001',
     'VITE_API_BASE=',
     'BACKEND_URL=http://localhost:4000',
     'INTERNAL_BACKEND_URL=http://backend:4000',

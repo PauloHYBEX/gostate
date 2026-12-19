@@ -147,10 +147,12 @@ test('cicd trigger, token scopes, JUnit XML, public SVG badge, fixtures, and exe
     assert.ok(overview.settings);
     assert.ok(overview.storage);
 
-    // Multi-origin CORS helper
+    // Multi-origin CORS helper (auto-pairs explicit loopback origins)
     assert.deepEqual(resolveCorsOrigin('http://localhost:5173, http://localhost:4001'), [
       'http://localhost:5173',
+      'http://127.0.0.1:5173',
       'http://localhost:4001',
+      'http://127.0.0.1:4001',
     ]);
     assert.equal(resolveCorsOrigin('*'), '*');
 

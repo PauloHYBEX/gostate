@@ -1,10 +1,15 @@
 import Database from 'better-sqlite3';
 import crypto from 'crypto';
-import jwt from 'jsonwebtoken';
-import { getEnvConfig } from '../../platform/env-config';
 import { queryCache } from '../../platform/query-cache';
 import { parseJSON } from '../../shared/utils';
 import { resolveQaWorkspacePath, scanQaWorkspace } from './qa-workspace-scanner';
+import {
+  ESSENCE_PROJECT_DEFAULT_ID,
+  ESSENCE_PROJECT_DEFAULT_NAME,
+  normalizeRelativePath,
+  signQaMediaToken,
+  verifyQaMediaToken,
+} from './qa-media';
 import {
   ensureSprintSuites,
   resetQaRunsPhase,
@@ -14,10 +19,14 @@ import {
   syncSpecsPhase,
 } from './qa-sync-phases';
 
-export { resolveQaWorkspacePath };
-
-export const ESSENCE_PROJECT_DEFAULT_ID = 'bceeb440-0aae-4729-a86d-ced5cc1a7ae5';
-export const ESSENCE_PROJECT_DEFAULT_NAME = 'Essence';
+export {
+  resolveQaWorkspacePath,
+  ESSENCE_PROJECT_DEFAULT_ID,
+  ESSENCE_PROJECT_DEFAULT_NAME,
+  normalizeRelativePath,
+  signQaMediaToken,
+  verifyQaMediaToken,
+};
 
 export function deterministicUuid(seed: string): string {
   const hex = crypto.createHash('sha256').update(seed).digest('hex');
@@ -28,27 +37,6 @@ export function deterministicUuid(seed: string): string {
     `8${hex.slice(17, 20)}`,
     hex.slice(20, 32),
   ].join('-');
-}
-
-export function normalizeRelativePath(input: string): string {
-  return input.replace(/\\/g, '/').replace(/^\/+/, '');
-}
-
-export function signQaMediaToken(relativePath: string): string {
-  const normalized = normalizeRelativePath(relativePath);
-  const { jwtSecret } = getEnvConfig();
-  return jwt.sign({ scope: 'qa-media', path: normalized }, jwtSecret, { expiresIn: '2h' });
-}
-
-export function verifyQaMediaToken(token: unknown, relativePath: string): boolean {
-  try {
-    if (typeof token !== 'string' || !token) return false;
-    const { jwtSecret } = getEnvConfig();
-    const payload = jwt.verify(token, jwtSecret) as { scope?: string; path?: string };
-    return payload?.scope === 'qa-media' && payload?.path === normalizeRelativePath(relativePath);
-  } catch {
-    return false;
-  }
 }
 
 export interface SyncQaResult {
